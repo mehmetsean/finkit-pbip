@@ -203,10 +203,7 @@ def test_required_file_as_symlink_is_reported(tmp_path: Path) -> None:
     (root / "definition" / "database.tmdl").unlink()
     (root / "definition" / "database.tmdl").symlink_to(target)
     messages = [(p.path, p.message) for p in check_folder(root)]
-    assert messages == [
-        ("definition/database.tmdl", "file is missing"),
-        ("definition/database.tmdl", "symbolic link is not allowed"),
-    ]
+    assert messages == [("definition/database.tmdl", "symbolic link is not allowed")]
 
 
 @pytest.mark.skipif(os.geteuid() == 0, reason="root can read any file")
@@ -388,3 +385,33 @@ def test_check_folder_never_raises(
             for path in reversed(changed):
                 path.chmod(0o700)
         assert all(isinstance(p, Problem) for p in problems)
+        assert len(set(problems)) == len(problems)
+
+
+def test_problems_are_sorted_after_the_required_files(tmp_path: Path) -> None:
+    root = make_model(tmp_path)
+    (root / "a.pbix").write_bytes(b"PK")
+    (root / "m.pbit").write_bytes(b"PK")
+    folder = root / "zdir"
+    folder.mkdir()
+    (folder / "b.pbix").write_bytes(b"PK")
+    (root / "definition" / "model.tmdl").unlink()
+    if os.geteuid() != 0:
+        folder.chmod(0)
+    try:
+        problems = check_folder(root)
+    finally:
+        folder.chmod(0o700)
+    paths = [p.path for p in problems]
+    assert paths[0] == "definition/model.tmdl"
+    assert paths[1:] == sorted(paths[1:])
+    assert "a.pbix" in paths and "m.pbit" in paths
+
+
+def test_empty_folder_argument_is_refused(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit) as info:
+        main(["check", ""])
+    assert info.value.code == 2
+    assert "the folder name is empty" in capsys.readouterr().err

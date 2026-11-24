@@ -4,7 +4,7 @@ A finance semantic model written as TMDL text, with a Python reference and check
 
 ## What is built
 
-- `finkit check <model folder>`: file rules for a model folder (UTF-8 without BOM, no PBIX or PBIT files, required files present).
+- `finkit check <model folder>`: file rules for a model folder (UTF-8 without BOM, no PBIX or PBIT files, required files present, no symbolic links, .tmdl files up to 5 MB, and a clear line for every file or folder it cannot read).
 - A one-table model in `model/FinKit.SemanticModel` (TMDL).
 - `scripts/tmdl_check.sh`: a small .NET program reads the model with the Microsoft TMDL serializer, writes it back and compares the two folders, so a syntax error or formatting drift fails. The script also runs a broken line and a drifted file and fails if either passes.
 

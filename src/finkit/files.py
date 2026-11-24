@@ -34,18 +34,20 @@ def check_folder(root: Path) -> list[Problem]:
         kind = _kind(root / "definition" / required)
         if kind == "error":
             problems.append(Problem(name, "file cannot be read"))
-        elif kind != "file":
+        elif kind not in ("file", "link"):
             problems.append(Problem(name, "file is missing"))
     paths: list[Path] = []
+    found: list[Problem] = []
 
     def on_error(error: OSError) -> None:
         folder = Path(str(error.filename)).relative_to(root).as_posix()
-        problems.append(Problem(folder, "folder cannot be read"))
+        found.append(Problem(folder, "folder cannot be read"))
 
     for folder_name, folders, files in os.walk(root, onerror=on_error):
         paths.extend(Path(folder_name) / entry for entry in folders + files)
-    for path in sorted(paths):
-        problems.extend(_check_path(path, path.relative_to(root).as_posix()))
+    for path in paths:
+        found.extend(_check_path(path, path.relative_to(root).as_posix()))
+    problems.extend(sorted(found, key=lambda problem: problem.path))
     return problems
 
 

@@ -10,12 +10,18 @@ from finkit import __version__
 from finkit.files import check_folder
 
 
+def folder_argument(text: str) -> Path:
+    if not text:
+        raise argparse.ArgumentTypeError("the folder name is empty")
+    return Path(text)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="finkit")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="check the files of a model folder")
-    check.add_argument("model", type=Path)
+    check.add_argument("model", type=folder_argument)
     args = parser.parse_args(argv)
     problems = check_folder(args.model)
     for problem in problems:
