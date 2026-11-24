@@ -1,6 +1,6 @@
 # ADR 2: Data-driven statement layout
 
-Status: accepted. Not built yet.
+Status: accepted. The account map (mapping/statement_map.csv and its loader) is built. The bridge and the layout graph are not built yet.
 
 Context: statements need subtotals and signs. One measure per line would repeat logic in DAX and in Python.
 
