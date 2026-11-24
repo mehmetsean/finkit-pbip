@@ -414,3 +414,53 @@ def test_source_and_map_are_unchanged(tmp_path: Path) -> None:
     build_data(source, map_path, tmp_path / "out")
     assert {p.name: p.read_bytes() for p in source.iterdir()} == before
     assert CUSTOMERS.encode() == before["customers.csv"]
+
+
+def test_force_refuses_directory_named_like_a_model_file(tmp_path: Path) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    build_data(source, map_path, out)
+    before = {n: (out / n).read_bytes() for n in FILE_NAMES}
+    (out / "DimVendor.csv").unlink()
+    (out / "DimVendor.csv").mkdir()
+    message = "output file is not a regular file: DimVendor.csv"
+    with pytest.raises(ValueError, match=re.escape(message)):
+        build_data(source, map_path, out, force=True)
+    after = {n: (out / n).read_bytes() for n in FILE_NAMES if n != "DimVendor.csv"}
+    assert after == {n: b for n, b in before.items() if n != "DimVendor.csv"}
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["map.csv", "out", "src"]
+
+
+def test_force_refuses_symlink_named_like_a_model_file(tmp_path: Path) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    target = tmp_path / "elsewhere.csv"
+    target.write_text("keep", encoding="utf-8")
+    (out / "FactGL.csv").symlink_to(target)
+    message = "output file is not a regular file: FactGL.csv"
+    with pytest.raises(ValueError, match=re.escape(message)):
+        build_data(source, map_path, out, force=True)
+    assert target.read_text(encoding="utf-8") == "keep"
+
+
+def test_output_symlink_to_folder_is_refused(tmp_path: Path) -> None:
+    source, map_path = make(tmp_path)
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "out"
+    link.symlink_to(real)
+    message = f"output path is a symbolic link: {link}"
+    with pytest.raises(ValueError, match=re.escape(message)):
+        build_data(source, map_path, link)
+    assert list(real.iterdir()) == []
+
+
+def test_output_dangling_symlink_is_refused(tmp_path: Path) -> None:
+    source, map_path = make(tmp_path)
+    link = tmp_path / "out"
+    link.symlink_to(tmp_path / "nowhere")
+    message = f"output path is a symbolic link: {link}"
+    with pytest.raises(ValueError, match=re.escape(message)):
+        build_data(source, map_path, link)
+    assert not (tmp_path / "nowhere").exists()

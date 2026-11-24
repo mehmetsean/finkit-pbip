@@ -16,6 +16,7 @@ from finkit.model import (
     Settlement,
     Vendor,
 )
+from finkit.readfile import FileTooLarge, open_regular, read_limited
 from helpers import (
     AP_INVOICES,
     AP_PAYMENTS,
@@ -611,3 +612,26 @@ def test_fifo_is_not_a_regular_file(tmp_path: Path) -> None:
         ValueError, match=re.escape("customers.csv: not a regular file")
     ):
         load_inputs(folder)
+
+
+def test_open_regular_refuses_symlink_and_fifo(tmp_path: Path) -> None:
+    real = tmp_path / "real.csv"
+    real.write_text("x", encoding="utf-8")
+    link = tmp_path / "link.csv"
+    link.symlink_to(real)
+    with pytest.raises(OSError, match=re.escape("Too many levels of symbolic links")):
+        open_regular(link)
+    fifo = tmp_path / "pipe.csv"
+    os.mkfifo(fifo)
+    with pytest.raises(OSError, match=re.escape("not a regular file")):
+        open_regular(fifo)
+    with open_regular(real) as f:
+        assert f.read() == b"x"
+
+
+def test_read_limited_counts_what_it_reads(tmp_path: Path) -> None:
+    path = tmp_path / "a.bin"
+    path.write_bytes(b"abcd")
+    assert read_limited(path, 4) == b"abcd"
+    with pytest.raises(FileTooLarge, match=re.escape("larger than 3 bytes")):
+        read_limited(path, 3)

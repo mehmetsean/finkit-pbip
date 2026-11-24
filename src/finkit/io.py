@@ -1,13 +1,13 @@
 """CSV loader."""
 
 import csv
+import io
 import re
 from datetime import date
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
-from finkit.colmap import ColumnMap, plain
-from finkit.files import kind_of
+from finkit.colmap import ColumnMap
 from finkit.model import (
     Account,
     BudgetLine,
@@ -19,6 +19,7 @@ from finkit.model import (
     Settlement,
     Vendor,
 )
+from finkit.readfile import find_file, kind_of, open_regular, plain
 from finkit.tables import (
     CENTS,
     CENTS_NONNEG,
@@ -33,10 +34,10 @@ from finkit.tables import (
     Spec,
 )
 
-MAX_ROWS_PER_FILE = 3_000_000
-MAX_TOTAL_ROWS = 5_000_000
-MAX_FILE_BYTES = 500_000_000
-MAX_TOTAL_BYTES = 1_000_000_000
+MAX_ROWS_PER_FILE = 1_000_000
+MAX_TOTAL_ROWS = 2_000_000
+MAX_FILE_BYTES = 200_000_000
+MAX_TOTAL_BYTES = 400_000_000
 FIELD_CAP = 128
 NAME_CAP = 256
 
@@ -52,10 +53,10 @@ class _Budget:
         self.rows = 0
         self.bytes = 0
 
-    def add_bytes(self, name: str, size: int) -> None:
-        if size > MAX_FILE_BYTES:
+    def add_bytes(self, name: str, count: int, file_size: int) -> None:
+        if file_size > MAX_FILE_BYTES:
             raise ValueError(f"{name}: file is larger than {MAX_FILE_BYTES} bytes")
-        self.bytes += size
+        self.bytes += count
         if self.bytes > MAX_TOTAL_BYTES:
             raise ValueError(f"{name}: folder has more than {MAX_TOTAL_BYTES} bytes")
 
@@ -63,6 +64,29 @@ class _Budget:
         self.rows += 1
         if self.rows > MAX_TOTAL_ROWS:
             raise ValueError(f"{name}: folder has more than {MAX_TOTAL_ROWS} rows")
+
+
+class _Counted(io.RawIOBase):
+    def __init__(self, raw: BinaryIO, budget: _Budget, name: str) -> None:
+        super().__init__()
+        self.raw = raw
+        self.budget = budget
+        self.name = name
+        self.size = 0
+
+    def readable(self) -> bool:
+        return True
+
+    def readinto(self, buffer: Any) -> int:
+        data = self.raw.read(len(buffer))
+        self.size += len(data)
+        self.budget.add_bytes(self.name, len(data), self.size)
+        buffer[: len(data)] = data
+        return len(data)
+
+    def close(self) -> None:
+        self.raw.close()
+        super().close()
 
 
 def _show(value: str) -> str:
@@ -136,8 +160,10 @@ def _read_rows(
     name = plain(path.name)
     rows: list[Row] = []
     try:
-        budget.add_bytes(name, path.stat().st_size)
-        with path.open(newline="", encoding="utf-8-sig") as f:
+        counted = _Counted(open_regular(path), budget, name)
+        with io.TextIOWrapper(
+            io.BufferedReader(counted), encoding="utf-8-sig", newline=""
+        ) as f:
             reader = csv.reader(f, strict=True)
             header = next(reader, None)
             if header is None:
@@ -172,22 +198,6 @@ def _read_rows(
     return rows
 
 
-def _find(path: Path, required: bool) -> Path | None:
-    shown = plain(path.name)
-    kind = kind_of(path)
-    if kind == "link":
-        raise ValueError(f"{shown}: is a symbolic link, not read")
-    if kind == "error":
-        raise ValueError(f"{shown}: could not read the file")
-    if kind == "missing":
-        if required:
-            raise ValueError(f"{shown}: required file not found")
-        return None
-    if kind != "file":
-        raise ValueError(f"{shown}: not a regular file")
-    return path
-
-
 def _unique(file: str, rows: list[Row], column: str, key: int = 0) -> dict[str, int]:
     seen: dict[str, int] = {}
     for line, values in rows:
@@ -219,7 +229,7 @@ class _Source:
 
     def table(self, table: str) -> tuple[str, list[Row]]:
         file_name = f"{table}.csv"
-        path = _find(self.folder / file_name, table in REQUIRED)
+        path = find_file(self.folder / file_name, table in REQUIRED)
         if path is None:
             return file_name, []
         names = self.column_map.get(table, {})
@@ -295,7 +305,7 @@ def load_inputs(folder: Path, column_map: ColumnMap | None = None) -> Inputs:
 
 def load_statement_map(path: Path) -> tuple[MapRow, ...]:
     name = plain(path.name)
-    rows = _read_rows(_find(path, True) or path, MAP_SPEC, {}, _Budget())
+    rows = _read_rows(find_file(path, True) or path, MAP_SPEC, {}, _Budget())
     _unique(name, rows, "account_id")
     for line, (_, statement, _, cf_class) in rows:
         if statement == "BS" and cf_class == "":

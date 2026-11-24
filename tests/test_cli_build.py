@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -47,14 +48,14 @@ def test_bad_as_of_is_a_usage_error(
 ) -> None:
     source, map_path = setup(tmp_path)
     args = ["build-data", str(source), "--map", str(map_path), "--out", "o"]
-    with pytest.raises(SystemExit, match="^2$") as stop:
+    with pytest.raises(SystemExit, match=re.escape("2")) as stop:
         main([*args, "--as-of", "2025-02-30"])
     assert stop.value.code == 2
     assert "not a date in the form YYYY-MM-DD" in capsys.readouterr().err
 
 
 def test_missing_map_option_is_a_usage_error(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit, match="^2$") as stop:
+    with pytest.raises(SystemExit, match=re.escape("2")) as stop:
         main(["build-data", str(tmp_path), "--out", "o"])
     assert stop.value.code == 2
 

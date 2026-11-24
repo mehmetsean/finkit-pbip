@@ -442,4 +442,4 @@ def test_empty_folder_argument_is_refused(
     with pytest.raises(SystemExit) as info:
         main(["check", ""])
     assert info.value.code == 2
-    assert "the folder name is empty" in capsys.readouterr().err
+    assert "the path is empty" in capsys.readouterr().err

@@ -6,10 +6,10 @@ import secrets
 from datetime import date
 from pathlib import Path
 
-from finkit.colmap import load_column_map, plain
-from finkit.files import kind_of
+from finkit.colmap import load_column_map
 from finkit.io import load_inputs, load_statement_map
 from finkit.model import Inputs, Invoice, MapRow, Settlement
+from finkit.readfile import kind_of, plain
 
 FILE_NAMES = (
     "DimAccount.csv",
@@ -187,11 +187,16 @@ def _clean(folder: Path) -> None:
 
 def write_tables(out: Path, tables: dict[str, Table], force: bool) -> None:
     shown = plain(str(out))
+    if kind_of(out) == "link":
+        raise ValueError(f"output path is a symbolic link: {shown}")
     kind = kind_of(out, follow=True)
     if kind not in ("missing", "folder"):
         raise ValueError(f"output path is not a folder: {shown}")
     if kind_of(out.parent, follow=True) != "folder":
         raise ValueError(f"output parent folder not found: {shown}")
+    for name in FILE_NAMES:
+        if kind_of(out / name) not in ("missing", "file"):
+            raise ValueError(f"output file is not a regular file: {name}")
     try:
         if kind == "folder" and any(out.iterdir()) and not force:
             raise ValueError(

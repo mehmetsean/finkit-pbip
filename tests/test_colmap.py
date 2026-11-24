@@ -1,3 +1,4 @@
+import os
 import re
 import tempfile
 from pathlib import Path
@@ -7,7 +8,8 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 import finkit.colmap as colmap
-from finkit.colmap import load_column_map, parse_column_map, plain
+from finkit.colmap import load_column_map, parse_column_map
+from finkit.readfile import plain
 
 
 def write(tmp_path: Path, data: bytes) -> Path:
@@ -40,7 +42,7 @@ def test_not_utf8(tmp_path: Path) -> None:
 
 
 def test_missing_file(tmp_path: Path) -> None:
-    message = "cm.json: could not read the file (No such file or directory)"
+    message = "cm.json: required file not found"
     with pytest.raises(ValueError, match=re.escape(message)):
         load_column_map(tmp_path / "cm.json")
 
@@ -50,6 +52,64 @@ def test_file_too_large(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     message = "cm.json: file is larger than 5 bytes"
     with pytest.raises(ValueError, match=re.escape(message)):
         load_column_map(write(tmp_path, b'{"a": 1}'))
+
+
+def test_symlink_not_read(tmp_path: Path) -> None:
+    real = write(tmp_path, b"{}")
+    link = tmp_path / "link.json"
+    link.symlink_to(real)
+    message = "link.json: is a symbolic link, not read"
+    with pytest.raises(ValueError, match=re.escape(message)):
+        load_column_map(link)
+
+
+def test_fifo_not_read(tmp_path: Path) -> None:
+    path = tmp_path / "cm.json"
+    os.mkfifo(path)
+    with pytest.raises(ValueError, match=re.escape("cm.json: not a regular file")):
+        load_column_map(path)
+
+
+def test_folder_not_read(tmp_path: Path) -> None:
+    (tmp_path / "cm.json").mkdir()
+    with pytest.raises(ValueError, match=re.escape("cm.json: not a regular file")):
+        load_column_map(tmp_path / "cm.json")
+
+
+def test_size_limit_applies_to_what_is_read(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(colmap, "MAX_BYTES", 8)
+    ok = write(tmp_path, b'{"a":  1}'[:8].ljust(8, b" "))
+    with pytest.raises(ValueError, match=re.escape("cm.json: not valid JSON")):
+        load_column_map(ok)
+    write(tmp_path, b" " * 9)
+    message = "cm.json: file is larger than 8 bytes"
+    with pytest.raises(ValueError, match=re.escape(message)):
+        load_column_map(tmp_path / "cm.json")
+
+
+def test_two_columns_one_source() -> None:
+    text = '{"journal_lines": {"line_id": "X", "je_id": "X"}}'
+    message = (
+        "cm.json: table journal_lines: columns line_id and je_id "
+        "read the same source column 'X'"
+    )
+    fail(text, message)
+
+
+def test_mapped_name_equal_to_unmapped_column() -> None:
+    text = '{"journal_lines": {"line_id": "je_id"}}'
+    message = (
+        "cm.json: table journal_lines: columns line_id and je_id "
+        "read the same source column 'je_id'"
+    )
+    fail(text, message)
+
+
+def test_swap_is_allowed() -> None:
+    text = '{"journal_lines": {"line_id": "je_id", "je_id": "line_id"}}'
+    assert parse_column_map(text, "cm.json")["journal_lines"]["je_id"] == "line_id"
 
 
 def test_bad_json() -> None:
