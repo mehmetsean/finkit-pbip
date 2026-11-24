@@ -1,0 +1,13 @@
+# ADR 3: Two references and accounting identities
+
+Status: accepted. Not built yet.
+
+Context: DAX cannot run on Linux CI, so the numbers need another oracle.
+
+Options:
+- A DAX interpreter for a subset: large, and it would prove the interpreter, not the engine.
+- Two independent implementations (pure Python and DuckDB SQL) that must agree to the cent, plus identities such as assets equal liabilities plus equity.
+
+Decision: the second option.
+
+Consequences: both references share only the inputs and the layout. The identities are planned to run on every seed.

@@ -1,0 +1,18 @@
+table FactGL
+
+	measure 'Total Cents' = SUM(FactGL[amount_cents])
+		formatString: #,0
+
+	column amount_cents
+		dataType: int64
+		summarizeBy: none
+		sourceColumn: amount_cents
+
+	partition FactGL = m
+		mode: import
+		source =
+				let
+				    Source = #table({"amount_cents"}, {{100}})
+				in
+				    Source
+
