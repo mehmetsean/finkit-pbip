@@ -1,0 +1,37 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "finkit-pbip"
+version = "0.0.1"
+description = "A finance semantic model written as TMDL text, with a Python reference and checks."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "LicenseRef-Proprietary"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-cov", "hypothesis", "ruff", "mypy"]
+
+[project.scripts]
+finkit = "finkit.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/finkit"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--cov=finkit --cov-report=term-missing --cov-fail-under=90"
+
+[tool.ruff]
+line-length = 88
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.mypy]
+strict = true
+files = ["src"]
