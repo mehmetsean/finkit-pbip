@@ -23,7 +23,7 @@ packages = ["src/finkit"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--cov=finkit --cov-report=term-missing --cov-fail-under=90"
+addopts = "--cov=finkit --cov-branch --cov-report=term-missing --cov-fail-under=90"
 
 [tool.ruff]
 line-length = 88
