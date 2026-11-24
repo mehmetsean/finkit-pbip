@@ -1,0 +1,73 @@
+# finkit-pbip spec
+
+Status: version 0.0.1 is a scaffold. Built today: the file checks (`finkit check`), a one-table model in TMDL, and the TMDL round trip check (`scripts/tmdl_check_docker.sh`). Everything else in this spec is planned and is not built. Read every section below as a plan.
+
+## Problem
+Finance models in Power BI are rebuilt for each project: a star schema, an account to statement map, statement lines with subtotals, a cash flow, aging and budget against actual. Power BI projects can be stored as text (PBIP with TMDL), so a model can be parsed in CI. A parse check says the text is valid. It does not say that the balance sheet balances or that the cash flow ties to the change in cash.
+finkit-pbip is planned to ship a finance semantic model written as TMDL text, plus a Python reference that recomputes every contracted measure from the same CSV inputs and checks accounting identities on a Linux machine. It is planned to use the Microsoft TMDL serializer for parsing and to add the finance contract.
+
+## Planned scope (v0.1)
+Model (text only, under model/FinKit.SemanticModel/definition/):
+- Tables: FactGL (journal lines, integer cents), DimAccount (accounts joined to statement_map.csv), DimDate (generated CSV, fiscal year start as a parameter), DimStatementLine and BridgeStatementLine (layout lines and which lines roll into which subtotal, with sign), FactBudget, FactAROpen and FactAPOpen (invoices less receipts or payments as of a date), DimCustomer, DimVendor.
+- Power Query is planned to read CSVs from one folder path parameter. Relationships are planned to be single direction, one to many, and listed in a contract file.
+- About 15 base DAX measures: Actual, Budget, Variance, Variance percent, YTD, prior year, Statement Amount (one measure that walks the layout bridge, so statement subtotals come from data, not from one measure per line), Balance Check, Cash Tie Check, AR and AP aging buckets (current, 1 to 30, 31 to 60, 61 to 90, over 90 days past due).
+- Cash flow, indirect method, from a cf_class column in statement_map.csv (operating working capital, non-cash, investing, financing, cash).
+- queries/*.dax: EVALUATE queries for every contracted measure, so anyone with a DAX engine can run them and compare.
+
+Python (3.11 or newer, standard library plus duckdb). Planned commands:
+`finkit build-data`, `finkit reference`, `finkit check` (built for files only), `finkit compare`, `finkit mutate`.
+
+Planned check layers on a Linux machine:
+1. Files (built): UTF-8 without BOM, no PBIX or PBIT binaries, expected folder layout.
+2. Parse (built): a small .NET console calls the Microsoft TOM TmdlSerializer (DeserializeDatabaseFromFolder), serializes back and diffs, so formatting drift fails. The package comes from NuGet at check time and is not committed.
+3. Hygiene (planned): the Best Practice Analyzer rule set, if its terms allow use in CI.
+4. Contract (planned): the model is exported as JSON and Python asserts every contracted table, column, relationship, measure name and format string, and snapshots each DAX expression hash. A changed expression fails until the snapshot and expected values change in the same PR.
+5. Numbers (planned): two independent reference implementations (pure Python integer cents, DuckDB SQL) must agree to the cent with each other and with golden expected.json for synthbiz seeds 42, 101 and 102, and must pass these identities: assets equal liabilities plus equity plus current earnings; cash flow total equals the change in cash accounts; aging buckets sum to the open subledger balance; subledger open balance equals the control account balance; net income equals the change in retained earnings after close.
+
+## Design options and choice
+- (a) Parse and hygiene checks only. They catch syntax and hygiene problems, not wrong numbers.
+- (b) Write an own TMDL parser or linter: rejected, because the Microsoft serializer already parses TMDL.
+- (c) Write a DAX interpreter for a subset: rejected, because its results would prove the interpreter, not the engine.
+- (d) Run DAX in CI against a Fabric or Power BI workspace through XMLA: end to end, but it needs a tenant and secrets. Kept as an optional workflow, off by default, with no secrets in the repo.
+- (e) Chosen: a data-driven layout (statement_map.csv and the bridge) read by both DAX and the Python reference, so most finance logic lives in tested data and the DAX surface stays at about 15 generic measures. The serializer checks syntax, the contract and identities check finance meaning, and shipped DAX query files plus `finkit compare` check the engine result on any machine that has one.
+- The Python core is planned to be pure functions over typed frozen dataclasses, with no file IO inside. The layout is planned to be a directed acyclic graph where cycles and orphan lines are errors.
+
+## Complexity (planned)
+n GL lines, a accounts, p periods, L layout lines, E bridge edges, m open items. Account and period aggregation O(n) with hash maps, memory O(a p). Layout rollup: topological sort O(L + E), then evaluation O((L + E) p). Aging O(m) when receipts carry invoice_id, plus O(m log m) to sort for output. Identity checks O(a p). Contract check O(size of model JSON). Mutation benchmark O(k times one check run) for k mutants.
+
+## Benchmark (planned)
+benchmarks/mutations.py is planned to apply 40 defects, each a small text patch to the model or the map, in 8 classes: syntax error, BOM, wrong relationship direction or cardinality, missing relationship, account mapped to the wrong line, sign flip in the bridge, aging bucket boundary off by one day, renamed or deleted measure, changed DAX expression. The metric is the share caught per class by layers 1 and 2 against layers 1 to 5, with the layer that caught each. A changed DAX expression is planned to be reported as "changed, not verified" on Linux. A second table is planned for reference run time at 10,000, 100,000 and 1,000,000 GL lines, pure Python against DuckDB against a pandas groupby, on one labeled machine. scripts/reproduce_readme.py is planned to regenerate every README number.
+
+## Synthetic data (planned)
+All data is planned to come from synthbiz output, labeled "synthetic data". synthbiz 0.3.0 has a budget_lines table and fixed asset, loan and equity entries behind the `--budget-and-cash-flow` option. Check: `gh release view v0.3.0 -R mehmetsean/synthbiz`. finkit-pbip is planned never to import synthbiz at runtime.
+
+## Non-goals
+No report pages or visuals in v0.1, semantic model only. No own linter, TMDL parser or DAX engine. No ERP connectors, CSV only. No consolidation, intercompany eliminations, multi-currency or tax. No write-back. No deployment pipeline. No claim that the model opens in Power BI Desktop until a check on Windows is done and its output is committed.
+
+## Test plan (planned)
+- Property tests (hypothesis) on generated ledgers: balanced entries give Balance Check 0 for every period; cash flow total equals the change in cash; aging buckets sum to the open balance and are disjoint; Python and DuckDB agree to the cent; shuffling rows or relabeling ids leaves every statement unchanged; an account with zero activity changes nothing; doubling all cents doubles every amount measure and leaves percent measures unchanged; the layout evaluator rejects every cycle.
+- Unit and regression: each statement line on a hand-built ledger; aging at exactly 30, 31, 60, 61, 90 and 91 days; credit notes and partial receipts; an unmapped account fails with its id; a fiscal year start other than January; golden expected.json for three seeds.
+- Check commands planned for CI: ruff, mypy --strict, pytest with a 90 percent line coverage gate, the TMDL round trip, a workflow linter.
+
+## Demo plan (planned)
+A static site is planned to show P&L, balance sheet, cash flow, aging and budget against actual for synthbiz seeds, each number linked to its measure, its DAX text, its Python reference and the identity checks it passed. A local-first page is planned to run the Python reference on the user's own GL CSV in the browser, with files that never leave the page. Default data is planned to carry a "synthetic data" banner.
+
+## Decisions
+Status of each: 1 is built, 2 to 8 are planned.
+1. Build on the Microsoft serializer, no own parser.
+2. Data-driven statement layout (map plus bridge graph) shared by DAX and Python.
+3. Two independent references (Python and DuckDB) plus accounting identities as the numbers oracle.
+4. DAX expression snapshot gate: changed means "not verified" until checked on an engine.
+5. Integer cents in every table, display scaling only in format strings.
+6. Semantic model only in v0.1.
+7. An optional engine check through a personal workspace, off by default, no secrets in the repo.
+8. A local-first demo with no server and no external data calls.
+
+## License
+All rights reserved. See LICENSE. Outside code contributions are not accepted; bug reports by issue are fine. Third-party parts keep their own licenses and are listed in THIRD_PARTY_NOTICES.md.
+
+## Liability
+Every output is planned to carry: "Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements." The README is planned to say that the model was written as text and its DAX was not run on an engine unless a committed compare result says so. Account mapping is the user's judgment. Synthetic data only in the repo.
+
+## Honest limits
+A Linux machine cannot run DAX, so DAX correctness is planned to rest on the shared layout, the snapshot gate and a manual or optional engine compare. Results on synthetic data show that the checks work on generated ledgers, not on any real company.
