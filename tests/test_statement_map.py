@@ -100,7 +100,7 @@ def test_empty_file(tmp_path: Path) -> None:
 
 def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(
-        ValueError, match=re.escape("statement_map.csv: file not found")
+        ValueError, match=re.escape("statement_map.csv: required file not found")
     ):
         load_statement_map(tmp_path / "statement_map.csv")
 

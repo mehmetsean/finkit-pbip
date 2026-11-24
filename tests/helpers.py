@@ -1,4 +1,4 @@
-"""Small hand-built ledger used by the loader and build tests."""
+"""Test fixtures."""
 
 from pathlib import Path
 

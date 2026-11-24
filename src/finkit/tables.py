@@ -1,4 +1,4 @@
-"""Column lists for the source tables and the statement map."""
+"""Table columns."""
 
 ID = "id"
 TEXT = "text"

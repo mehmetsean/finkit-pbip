@@ -1,4 +1,4 @@
-"""Read source CSV tables into typed rows. Only the listed columns are read."""
+"""CSV loader."""
 
 import csv
 import re
@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from finkit.colmap import ColumnMap, plain
+from finkit.files import kind_of
 from finkit.model import (
     Account,
     BudgetLine,
@@ -74,8 +75,11 @@ def _fail(name: str, line: int, column: str, message: str) -> ValueError:
 
 def parse_date(value: str) -> date:
     if not ISO_RE.fullmatch(value):
-        raise ValueError(value)
-    return date.fromisoformat(value)
+        raise ValueError("not a date")
+    try:
+        return date.fromisoformat(value)
+    except ValueError:
+        raise ValueError("not a date") from None
 
 
 def _convert(
@@ -168,16 +172,18 @@ def _read_rows(
     return rows
 
 
-def _find(folder: Path, file_name: str, required: bool) -> Path | None:
-    path = folder / file_name
-    shown = plain(file_name)
-    if path.is_symlink():
+def _find(path: Path, required: bool) -> Path | None:
+    shown = plain(path.name)
+    kind = kind_of(path)
+    if kind == "link":
         raise ValueError(f"{shown}: is a symbolic link, not read")
-    if not path.exists():
+    if kind == "error":
+        raise ValueError(f"{shown}: could not read the file")
+    if kind == "missing":
         if required:
             raise ValueError(f"{shown}: required file not found")
         return None
-    if not path.is_file():
+    if kind != "file":
         raise ValueError(f"{shown}: not a regular file")
     return path
 
@@ -213,7 +219,7 @@ class _Source:
 
     def table(self, table: str) -> tuple[str, list[Row]]:
         file_name = f"{table}.csv"
-        path = _find(self.folder, file_name, table in REQUIRED)
+        path = _find(self.folder / file_name, table in REQUIRED)
         if path is None:
             return file_name, []
         names = self.column_map.get(table, {})
@@ -245,7 +251,7 @@ def _settlements(
 
 
 def load_inputs(folder: Path, column_map: ColumnMap | None = None) -> Inputs:
-    if not folder.is_dir():
+    if kind_of(folder, follow=True) != "folder":
         raise ValueError(f"folder not found: {plain(str(folder))}")
     src = _Source(folder, column_map or {})
     file, rows = src.table("chart_of_accounts")
@@ -289,13 +295,7 @@ def load_inputs(folder: Path, column_map: ColumnMap | None = None) -> Inputs:
 
 def load_statement_map(path: Path) -> tuple[MapRow, ...]:
     name = plain(path.name)
-    if path.is_symlink():
-        raise ValueError(f"{name}: is a symbolic link, not read")
-    if not path.exists():
-        raise ValueError(f"{name}: file not found")
-    if not path.is_file():
-        raise ValueError(f"{name}: not a regular file")
-    rows = _read_rows(path, MAP_SPEC, {}, _Budget())
+    rows = _read_rows(_find(path, True) or path, MAP_SPEC, {}, _Budget())
     _unique(name, rows, "account_id")
     for line, (_, statement, _, cf_class) in rows:
         if statement == "BS" and cf_class == "":

@@ -53,11 +53,17 @@ def test_file_too_large(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_bad_json() -> None:
-    fail("{", "cm.json: not valid JSON, Expecting property name")
+    fail(
+        "{",
+        "cm.json: not valid JSON, Expecting property name enclosed in double quotes",
+    )
 
 
 def test_bom_text() -> None:
-    fail("﻿{}", "cm.json: not valid JSON, Unexpected UTF-8 BOM")
+    fail(
+        chr(0xFEFF) + "{}",
+        "cm.json: not valid JSON, Unexpected UTF-8 BOM (decode using utf-8-sig)",
+    )
 
 
 def test_too_deep() -> None:
@@ -65,7 +71,7 @@ def test_too_deep() -> None:
 
 
 def test_huge_integer() -> None:
-    fail("1" * 5000, "cm.json: not valid JSON, Exceeds the limit (4300 digits)")
+    fail("1" * 5000, "cm.json: not valid JSON, number too long")
 
 
 def test_duplicate_top_key() -> None:

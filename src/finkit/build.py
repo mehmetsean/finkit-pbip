@@ -1,4 +1,4 @@
-"""Turn typed inputs and the statement map into the model CSV files."""
+"""Model CSV files."""
 
 import csv
 import os
@@ -7,6 +7,7 @@ from datetime import date
 from pathlib import Path
 
 from finkit.colmap import load_column_map, plain
+from finkit.files import kind_of
 from finkit.io import load_inputs, load_statement_map
 from finkit.model import Inputs, Invoice, MapRow, Settlement
 
@@ -186,12 +187,13 @@ def _clean(folder: Path) -> None:
 
 def write_tables(out: Path, tables: dict[str, Table], force: bool) -> None:
     shown = plain(str(out))
-    if out.exists() and not out.is_dir():
+    kind = kind_of(out, follow=True)
+    if kind not in ("missing", "folder"):
         raise ValueError(f"output path is not a folder: {shown}")
-    if not out.parent.is_dir():
+    if kind_of(out.parent, follow=True) != "folder":
         raise ValueError(f"output parent folder not found: {shown}")
     try:
-        if out.exists() and any(out.iterdir()) and not force:
+        if kind == "folder" and any(out.iterdir()) and not force:
             raise ValueError(
                 f"output folder is not empty: {shown} (use --force to overwrite "
                 "the model files, other files are left alone)"
@@ -203,7 +205,7 @@ def write_tables(out: Path, tables: dict[str, Table], force: bool) -> None:
     try:
         for name in FILE_NAMES:
             _write_csv(stage / name, tables[name])
-        if not out.exists():
+        if kind == "missing":
             os.rename(stage, out)
         else:
             for name in FILE_NAMES:

@@ -19,7 +19,7 @@ class Problem:
 
 
 def check_folder(root: Path) -> list[Problem]:
-    kind = _kind(root, follow=True)
+    kind = kind_of(root, follow=True)
     if kind == "missing":
         return [Problem(str(root), "folder does not exist")]
     if kind == "error":
@@ -31,7 +31,7 @@ def check_folder(root: Path) -> list[Problem]:
     problems: list[Problem] = []
     for required in ("database.tmdl", "model.tmdl"):
         name = "definition/" + required
-        kind = _kind(root / "definition" / required)
+        kind = kind_of(root / "definition" / required)
         if kind == "error":
             problems.append(Problem(name, "file cannot be read"))
         elif kind not in ("file", "link", "other"):
@@ -52,7 +52,7 @@ def check_folder(root: Path) -> list[Problem]:
 
 
 def _check_path(path: Path, name: str) -> list[Problem]:
-    kind = _kind(path)
+    kind = kind_of(path)
     if kind == "link":
         return [Problem(name, "symbolic link is not allowed")]
     if kind == "error":
@@ -82,7 +82,7 @@ def _check_path(path: Path, name: str) -> list[Problem]:
     return problems
 
 
-def _kind(path: Path, follow: bool = False) -> str:
+def kind_of(path: Path, follow: bool = False) -> str:
     try:
         mode = path.stat().st_mode if follow else path.lstat().st_mode
     except (FileNotFoundError, NotADirectoryError):

@@ -30,7 +30,7 @@ Rules:
 - A receipt or payment names its invoice with invoice_id. Its customer or vendor column is not read.
 - An open amount is computed per invoice: amount minus the settlements dated on or before the as-of date. An invoice dated after the as-of date is left out. A settlement larger than its invoice gives a negative open amount.
 
-Every error names the file, the line and the column, for example `journal_lines.csv: line 4: column account_id: account not found: '9999'`. The loader checks: a duplicate key in any table, a journal line or budget line whose account is not in the chart, an invoice whose customer or vendor is not in its master table, a receipt or payment whose invoice is not found, a negative debit or credit, a wrong date, a wrong integer, a field longer than its cap, a wrong number of fields, a duplicate or missing header, bad UTF-8 and bad CSV quoting. Every one of these has a test in tests/test_io.py.
+Every row error names the file, the line and the column, for example `journal_lines.csv: line 4: column account_id: account not found: '9999'`. The loader checks: a duplicate key in any table, a journal line or budget line whose account is not in the chart, an invoice whose customer or vendor is not in its master table, a receipt or payment whose invoice is not found, a negative debit or credit, a wrong date, a wrong integer, a field longer than its cap, a wrong number of fields, a duplicate or missing header, bad UTF-8 and bad CSV quoting. A file-level error (an empty file, a missing header) names the file. Every one of these has a test in tests/test_io.py.
 
 ## Column map
 
@@ -81,8 +81,8 @@ It writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor
 - DimAccount.csv: the chart joined to the map.
 - FactGL.csv: the journal lines with period and amount_cents (debit minus credit).
 - FactAROpen.csv and FactAPOpen.csv: one row per invoice with amount_cents, settled_cents and open_cents as of the as-of date. The default as-of date is the last posting date in the journal.
-- An existing output folder that is not empty is refused unless you give `--force`. With `--force` only the seven file names above are replaced and nothing else is touched or deleted.
-- All seven files are first written to a hidden temporary folder next to the output folder. A new output folder appears in one rename. With `--force` on an existing folder the files are moved in one by one, so a failure in that last step can leave some files new and some old. A failure while writing leaves the old files unchanged (tests/test_build.py).
+- An existing output folder that is not empty is refused unless you give `--force`. With `--force` only the file names above are replaced and nothing else is touched or deleted.
+- All the files are first written to a hidden temporary folder next to the output folder. A new output folder appears in one rename. With `--force` on an existing folder the files are moved in one by one, so a failure in that last step can leave some files new and some old. A failure while writing leaves the old files unchanged (tests/test_build.py).
 - On a bad input the command prints one `Error:` line and exits with status 1.
 
 Check it on synthetic data:

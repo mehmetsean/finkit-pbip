@@ -4,7 +4,7 @@ A finance semantic model written as TMDL text, with a Python reference and check
 
 ## What is built
 
-- Typed inputs and a CSV loader (standard library only): a source folder of CSV files is read into frozen dataclasses with integer cents. Every error names the file, line and column. See docs/mapping.md.
+- Typed inputs and a CSV loader (standard library only): a source folder of CSV files is read into frozen dataclasses with integer cents. Every row error names the file, line and column. See docs/mapping.md.
 - A column map: `--column-map map.json` renames source headers to the model columns.
 - `mapping/statement_map.csv`: the account to statement map for the synthbiz 0.3.0 chart of accounts.
 - `finkit build-data SOURCE --map mapping/statement_map.csv --out OUTDIR`: writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor.csv, FactAROpen.csv and FactAPOpen.csv.

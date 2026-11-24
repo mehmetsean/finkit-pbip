@@ -1,9 +1,11 @@
 import csv
+import os
 import tempfile
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -276,3 +278,34 @@ def test_loader_random_rows_only_value_error(
     head = names if valid_header else ["a", "b"]
     text = ",".join(head) + "\n" + "".join(",".join(r) + "\n" for r in rows)
     loader_outcome(name, text.encode("utf-8"))
+
+
+MODES = st.sampled_from([0o000, 0o200, 0o400, 0o444, 0o500, 0o555, 0o644, 0o700, 0o755])
+TARGETS = 13
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file modes")
+@settings(deadline=None, max_examples=60)
+@given(st.lists(MODES, min_size=TARGETS, max_size=TARGETS))
+def test_file_modes_only_give_value_error(modes: list[int]) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        source = write_source(root / "src")
+        map_path = root / "map.csv"
+        map_path.write_text(MAP, encoding="utf-8", newline="")
+        cmap = root / "cm.json"
+        cmap.write_text("{}", encoding="utf-8")
+        parent = root / "parent"
+        parent.mkdir()
+        targets = [source, *sorted(source.iterdir()), map_path, cmap, parent]
+        assert len(targets) == TARGETS
+        try:
+            for path, mode in reversed(list(zip(targets, modes, strict=True))):
+                os.chmod(path, mode)
+            try:
+                build_data(source, map_path, parent / "out", cmap)
+            except ValueError:
+                pass
+        finally:
+            for path in targets:
+                os.chmod(path, 0o755)

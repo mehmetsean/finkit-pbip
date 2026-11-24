@@ -1,4 +1,4 @@
-"""Typed input rows. Pure data, integer cents."""
+"""Typed rows."""
 
 from dataclasses import dataclass
 from datetime import date

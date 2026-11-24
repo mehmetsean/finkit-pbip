@@ -1,4 +1,4 @@
-"""Column map file: {"table": {"model_column": "source_column"}}."""
+"""Column map."""
 
 import json
 from pathlib import Path
@@ -19,11 +19,15 @@ def plain(text: str) -> str:
     return "".join(keep)
 
 
+class DuplicateKeyError(ValueError):
+    pass
+
+
 def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in pairs:
         if key in out:
-            raise ValueError(f"duplicate key {ascii(key[:80])}")
+            raise DuplicateKeyError(f"duplicate key {ascii(key[:80])}")
         out[key] = value
     return out
 
@@ -35,8 +39,10 @@ def parse_column_map(text: str, name: str) -> ColumnMap:
         raise ValueError(f"{name}: not valid JSON, {e.msg}") from None
     except RecursionError:
         raise ValueError(f"{name}: not valid JSON, nested too deep") from None
-    except ValueError as e:
+    except DuplicateKeyError as e:
         raise ValueError(f"{name}: not valid JSON, {e}") from None
+    except ValueError:
+        raise ValueError(f"{name}: not valid JSON, number too long") from None
     if not isinstance(data, dict):
         raise ValueError(f"{name}: top level must be an object")
     result: ColumnMap = {}

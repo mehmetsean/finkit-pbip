@@ -101,7 +101,8 @@ def test_folder_not_found(tmp_path: Path) -> None:
 
 
 def test_folder_name_is_plain(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match=re.escape("folder not found: ") + ".*x1b"):
+    message = f"folder not found: {tmp_path}/a\\x1bb"
+    with pytest.raises(ValueError, match=re.escape(message)):
         load_inputs(tmp_path / "a\x1bb")
 
 
@@ -176,7 +177,7 @@ def test_duplicate_unused_header_is_fine(tmp_path: Path) -> None:
 
 
 def test_bom_and_extra_columns(tmp_path: Path) -> None:
-    text = "﻿vendor_id,junk,vendor_name\nV-1,zzz,Cedar\n"
+    text = chr(0xFEFF) + "vendor_id,junk,vendor_name\nV-1,zzz,Cedar\n"
     inputs = load_inputs(
         write_source(tmp_path, vendors=text, ap_invoices=None, ap_payments=None)
     )
@@ -287,10 +288,12 @@ def test_date_limits() -> None:
     assert parse_date("0001-01-01") == date(1, 1, 1)
     assert parse_date("9999-12-31") == date(9999, 12, 31)
     assert parse_date("2024-02-29") == date(2024, 2, 29)
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=re.escape("not a date")):
         parse_date("2025-02-29")
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=re.escape("not a date")):
         parse_date("0000-01-01")
+    with pytest.raises(ValueError, match=re.escape("not a date")):
+        parse_date("2025-2-9")
 
 
 @pytest.mark.parametrize(
@@ -581,3 +584,30 @@ def test_total_byte_cap(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     limit = len(CHART) + len(JOURNAL)
     monkeypatch.setattr(fio, "MAX_TOTAL_BYTES", limit)
     fail(tmp_path, f"customers.csv: folder has more than {limit} bytes")
+
+
+def test_negative_budget_allowed(tmp_path: Path) -> None:
+    text = edit(BUDGET, ",8000\n", ",-8000\n")
+    inputs = load_inputs(write_source(tmp_path, budget_lines=text))
+    assert inputs.budget_lines[1].amount_cents == -8000
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root ignores file modes")
+def test_unreadable_folder(tmp_path: Path) -> None:
+    folder = write_source(tmp_path / "src")
+    os.chmod(folder, 0)
+    try:
+        message = "chart_of_accounts.csv: could not read the file"
+        with pytest.raises(ValueError, match=re.escape(message)):
+            load_inputs(folder)
+    finally:
+        os.chmod(folder, 0o755)
+
+
+def test_fifo_is_not_a_regular_file(tmp_path: Path) -> None:
+    folder = write_source(tmp_path / "src", customers=None)
+    os.mkfifo(folder / "customers.csv")
+    with pytest.raises(
+        ValueError, match=re.escape("customers.csv: not a regular file")
+    ):
+        load_inputs(folder)
