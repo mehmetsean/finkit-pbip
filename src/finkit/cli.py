@@ -19,7 +19,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     problems = check_folder(args.model)
     for problem in problems:
-        print(f"{problem.path}: {problem.message}")
+        line = f"{problem.path}: {problem.message}"
+        print(line.encode("utf-8", "backslashreplace").decode("utf-8"))
     if problems:
         return 1
     print("files: PASS")

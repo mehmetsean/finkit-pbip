@@ -7,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from finkit.cli import main
-from finkit.files import BOM, MAX_BYTES, check_folder
+from finkit.files import BOM, MAX_BYTES, Problem, check_folder
 
 MODEL = Path(__file__).resolve().parent.parent / "model" / "FinKit.SemanticModel"
 
@@ -99,7 +99,7 @@ def test_cli_needs_a_command() -> None:
 def test_root_that_is_a_file(tmp_path: Path) -> None:
     path = tmp_path / "file.txt"
     path.write_text("x", encoding="utf-8")
-    assert [p.message for p in check_folder(path)] == ["folder does not exist"]
+    assert [p.message for p in check_folder(path)] == ["not a folder"]
 
 
 def test_only_model_file_missing(tmp_path: Path) -> None:
@@ -231,3 +231,36 @@ def test_large_file_is_reported(tmp_path: Path) -> None:
     assert [(p.path, p.message) for p in problems] == [
         ("definition/big.tmdl", "file is larger than 5 MB")
     ]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any folder")
+def test_unreadable_folder_is_reported(tmp_path: Path) -> None:
+    root = make_model(tmp_path)
+    folder = root / "priv"
+    folder.mkdir()
+    (folder / "p.pbix").write_bytes(b"PK")
+    folder.chmod(0)
+    try:
+        problems = check_folder(root)
+    finally:
+        folder.chmod(0o700)
+    assert [(p.path, p.message) for p in problems] == [
+        ("priv", "folder cannot be read")
+    ]
+
+
+def test_surrogate_in_a_name_does_not_crash_the_cli(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from finkit import cli
+
+    problem = Problem("a\udcffb.pbix", "binary Power BI file is not allowed")
+    original = cli.check_folder
+    cli.check_folder = lambda _root: [problem]  # type: ignore[assignment]
+    try:
+        assert main(["check", "x"]) == 1
+    finally:
+        cli.check_folder = original
+    assert capsys.readouterr().out == (
+        "a\\udcffb.pbix: binary Power BI file is not allowed\n"
+    )

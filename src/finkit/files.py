@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,6 +19,8 @@ class Problem:
 
 def check_folder(root: Path) -> list[Problem]:
     problems: list[Problem] = []
+    if root.exists() and not root.is_dir():
+        return [Problem(str(root), "not a folder")]
     if not root.is_dir():
         return [Problem(str(root), "folder does not exist")]
     definition = root / "definition"
@@ -25,7 +28,15 @@ def check_folder(root: Path) -> list[Problem]:
         problems.append(Problem("definition/database.tmdl", "file is missing"))
     if not _is_plain_file(definition / "model.tmdl"):
         problems.append(Problem("definition/model.tmdl", "file is missing"))
-    for path in sorted(root.rglob("*")):
+    paths: list[Path] = []
+
+    def on_error(error: OSError) -> None:
+        folder = Path(str(error.filename)).relative_to(root).as_posix()
+        problems.append(Problem(folder, "folder cannot be read"))
+
+    for folder_name, folders, files in os.walk(root, onerror=on_error):
+        paths.extend(Path(folder_name) / entry for entry in folders + files)
+    for path in sorted(paths):
         name = path.relative_to(root).as_posix()
         if path.is_symlink():
             problems.append(Problem(name, "symbolic link is not allowed"))
