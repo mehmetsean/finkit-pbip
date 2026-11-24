@@ -1,11 +1,19 @@
 using Microsoft.AnalysisServices.Tabular;
 
 // usage: tmdlcheck <folder> [out-folder]
-var folder = args[0];
-var db = TmdlSerializer.DeserializeDatabaseFromFolder(folder);
-Console.WriteLine("tables: " + db.Model.Tables.Count);
-if (args.Length > 1)
+try
 {
-    TmdlSerializer.SerializeDatabaseToFolder(db, args[1]);
-    Console.WriteLine("written: " + args[1]);
+    var db = TmdlSerializer.DeserializeDatabaseFromFolder(args[0]);
+    Console.WriteLine("tables: " + db.Model.Tables.Count);
+    if (args.Length > 1)
+    {
+        TmdlSerializer.SerializeDatabaseToFolder(db, args[1]);
+        Console.WriteLine("written: " + args[1]);
+    }
+    return 0;
+}
+catch (Exception ex)
+{
+    Console.Error.WriteLine("tmdlcheck failed: " + ex.Message);
+    return 1;
 }

@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "dependencies": {
+    "net8.0": {
+      "Microsoft.AnalysisServices.NetCore.retail.amd64": {
+        "type": "Direct",
+        "requested": "[19.84.1, )",
+        "resolved": "19.84.1",
+        "contentHash": "tLss4HJD0P0jpMUeM4VHTjpGysWA5TyHwl8q2YLyjmXSFLOby2cN4/oSHo4m8AH+h+PAjb6zW5WESgVV+wYF6Q==",
+        "dependencies": {
+          "Microsoft.Identity.Client": "4.56.0"
+        }
+      },
+      "Microsoft.Identity.Client": {
+        "type": "Transitive",
+        "resolved": "4.56.0",
+        "contentHash": "rr4zbidvHy9r4NvOAs5hdd964Ao2A0pAeFBJKR95u1CJAVzbd1p6tPTXUZ+5ld0cfThiVSGvz6UHwY6JjraTpA==",
+        "dependencies": {
+          "Microsoft.IdentityModel.Abstractions": "6.22.0"
+        }
+      },
+      "Microsoft.IdentityModel.Abstractions": {
+        "type": "Transitive",
+        "resolved": "6.22.0",
+        "contentHash": "iI+9V+2ciCrbheeLjpmjcqCnhy+r6yCoEcid3nkoFWerHgjVuT6CPM4HODUTtUPe1uwks4wcnAujJ8u+IKogHQ=="
+      }
+    }
+  }
+}

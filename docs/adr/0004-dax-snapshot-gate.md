@@ -10,4 +10,4 @@ Options:
 
 Decision: the second option.
 
-Consequences: a reader sees which numbers were checked by an engine and which were not.
+Consequences: a reader is planned to see which numbers were checked by an engine and which were not.

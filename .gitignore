@@ -19,6 +19,3 @@ badge-check/
 bin/
 obj/
 core
-dist/
-build/
-*.egg-info/

@@ -10,4 +10,4 @@ Options:
 
 Decision: the second option. Most of the finance logic lives in data that both sides read.
 
-Consequences: the layout is a graph. It is planned to be checked for cycles and orphan lines.
+Consequences: the layout is planned to be a graph. It is planned to be checked for cycles and orphan lines.

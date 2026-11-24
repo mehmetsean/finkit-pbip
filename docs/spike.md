@@ -11,7 +11,7 @@ What was run:
 
 Findings:
 - The package restores and the program runs.
-- A broken line in a table file fails with a `TmdlFormatException` and a non-zero exit code. Check: change `dataType: int64` to `dataType int64 ???` in model/FinKit.SemanticModel/definition/tables/FactGL.tmdl and run the script.
-- The serializer rewrites property order and line endings. The committed model is stored in that written form, so the round trip diff is empty and formatting drift fails.
+- A broken line in a table file fails with a `TmdlFormatException` and a non-zero exit code. The negative case in scripts/tmdl_check.sh covers it.
+- The serializer rewrites property order and blank lines. The committed model is stored in that written form, so the round trip diff is empty. scripts/tmdl_check.sh also runs two negative cases (a broken line and a drifted file) and fails if either one passes.
 
-Not tested: Linux x64, which is what GitHub-hosted Linux runners use. The package is named amd64 and holds managed code, so it is expected to work. The first CI run on a public repo is the check.
+Not tested: Linux x64. The run was on Linux aarch64 only.

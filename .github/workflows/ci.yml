@@ -11,6 +11,7 @@ permissions:
 jobs:
   test:
     name: test
+    timeout-minutes: 15
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","tuzunko-local"]') || 'ubuntu-latest' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,6 +36,7 @@ jobs:
     name: tmdl
     if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -45,8 +47,12 @@ jobs:
     name: ci
     needs: [test, tmdl]
     if: always()
+    timeout-minutes: 5
+    env:
+      TEST_RESULT: ${{ needs.test.result }}
+      TMDL_RESULT: ${{ needs.tmdl.result }}
     runs-on: ${{ github.event.repository.private && fromJSON('["self-hosted","tuzunko-local"]') || 'ubuntu-latest' }}
     steps:
       - run: |
-          test "${{ needs.test.result }}" = "success"
-          case "${{ needs.tmdl.result }}" in success|skipped) ;; *) exit 1 ;; esac
+          test "$TEST_RESULT" = "success"
+          case "$TMDL_RESULT" in success|skipped) ;; *) exit 1 ;; esac
