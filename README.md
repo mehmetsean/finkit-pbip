@@ -21,7 +21,7 @@ A finance semantic model written as TMDL text, with a Python reference and check
     synthbiz generate --seed 42 --months 12 --budget-and-cash-flow --out sample
     finkit build-data sample --map mapping/statement_map.csv --out model-data
 
-The dev install pulls synthbiz, pinned to a commit (see pyproject.toml and THIRD_PARTY_NOTICES.md), because tests/test_synthbiz.py builds from a real synthbiz sample. The test fails if synthbiz is missing. The `synthbiz` command above is installed by the same step.
+The dev install pulls synthbiz, pinned to a commit (see pyproject.toml and THIRD_PARTY_NOTICES.md), because tests/test_synthbiz.py builds from a real synthbiz sample. The test fails if synthbiz is missing. tests/test_synthbiz.py is the check that `build-data` works on real generator output: it generates a sample, builds it with the shipped map and compares the open amounts with the control account balances. The `synthbiz` command above is installed by the same step.
 
 The TMDL round trip needs the .NET 8 SDK. With Docker running, this runs it on Linux (the image is mcr.microsoft.com/dotnet/sdk:8.0):
 
@@ -41,7 +41,7 @@ docs/mapping.md lists every table and column and every check.
 
 ## Checks run locally
 
-ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit check`, a `finkit build-data` run on a synthbiz sample and the TMDL round trip in Docker. The tmdl job in the workflow is skipped for a private repo, so the Docker run above is the check.
+ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit check`, a `finkit build-data` run on a synthbiz sample and the TMDL round trip in Docker. The TMDL round trip needs Docker, so run the Docker command above.
 
 ## Limits
 
@@ -49,7 +49,7 @@ ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit ch
 - The TMDL check ran on Linux aarch64 in Docker. It has not been run on Linux x64.
 - Power BI Desktop was not used.
 - The shipped statement map fits the synthbiz 0.3.0 chart of accounts only. Another chart needs its own map.
-- The loader reads whole files into memory and caps the rows and bytes it accepts (see the constants at the top of src/finkit/io.py).
+- The loader reads whole files into memory and caps the rows and bytes it accepts (see the constants at the top of src/finkit/io.py). Files are opened without following links, only regular files are read, and bytes are counted while reading.
 
 Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance. Synthetic data only.
 

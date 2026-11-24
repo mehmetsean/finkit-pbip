@@ -29,7 +29,7 @@ Planned check layers on a Linux machine:
 - (b) Write an own TMDL parser or linter: rejected, because the Microsoft serializer already parses TMDL.
 - (c) Write a DAX interpreter for a subset: rejected, because its results would prove the interpreter, not the engine.
 - (d) Run DAX in CI against a Fabric or Power BI workspace through XMLA: end to end, but it needs a tenant and secrets. Kept as an optional workflow, off by default, with no secrets in the repo.
-- (e) Chosen: a data-driven layout (statement_map.csv and the bridge) read by both DAX and the Python reference, so most finance logic lives in tested data and the DAX surface stays at about 15 generic measures. The serializer checks syntax, the contract and identities check finance meaning, and shipped DAX query files plus `finkit compare` check the engine result on any machine that has one.
+- (e) Chosen: a data-driven layout (statement_map.csv and the bridge) read by both DAX and the Python reference, so most finance logic is planned to live in tested data and the DAX surface is planned to stay at about 15 generic measures. The serializer checks syntax; the contract and identities are planned to check finance meaning; shipped DAX query files plus `finkit compare` are planned to check the engine result on any machine that has one.
 - The Python core is planned to be pure functions over typed frozen dataclasses, with no file IO inside. The layout is planned to be a directed acyclic graph where cycles and orphan lines are errors.
 
 ## Complexity (planned)
@@ -48,7 +48,7 @@ No report pages or visuals in v0.1, semantic model only. No own linter, TMDL par
 - Property tests (hypothesis) on generated ledgers: balanced entries give Balance Check 0 for every period; cash flow total equals the change in cash; aging buckets sum to the open balance and are disjoint; Python and DuckDB agree to the cent; shuffling rows or relabeling ids leaves every statement unchanged; an account with zero activity changes nothing; doubling all cents doubles every amount measure and leaves percent measures unchanged; the layout evaluator rejects every cycle.
 - Unit and regression: each statement line on a hand-built ledger; aging at exactly 30, 31, 60, 61, 90 and 91 days; credit notes and partial receipts; an unmapped account fails with its id; a fiscal year start other than January; golden expected.json for three seeds.
 - Built so far: the loader, the column map, the statement map and `finkit build-data` have a test for every error branch, property tests (tests/test_properties.py) and a test on a real synthbiz sample (tests/test_synthbiz.py).
-- Check commands planned for CI: ruff, mypy --strict, pytest with a 90 percent line coverage gate, the TMDL round trip, a workflow linter.
+- Run by .github/workflows/ci.yml today: ruff, mypy --strict, pytest with a 90 percent coverage gate and branch coverage, and `finkit check`. The TMDL round trip runs in the workflow only for a public repo; locally it is `bash scripts/tmdl_check_docker.sh`. A workflow linter is planned.
 
 ## Demo plan (planned)
 A static site is planned to show P&L, balance sheet, cash flow, aging and budget against actual for synthbiz seeds, each number linked to its measure, its DAX text, its Python reference and the identity checks it passed. A local-first page is planned to run the Python reference on the user's own GL CSV in the browser, with files that never leave the page. Default data is planned to carry a "synthetic data" banner.

@@ -83,6 +83,10 @@ It writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor
 - FactAROpen.csv and FactAPOpen.csv: one row per invoice with amount_cents, settled_cents and open_cents as of the as-of date. The default as-of date is the last posting date in the journal.
 - An existing output folder that is not empty is refused unless you give `--force`. With `--force` only the file names above are replaced and nothing else is touched or deleted.
 - All the files are first written to a hidden temporary folder next to the output folder. A new output folder appears in one rename. With `--force` on an existing folder the files are moved in one by one, so a failure in that last step can leave some files new and some old. A failure while writing leaves the old files unchanged (tests/test_build.py).
+- The output path must not be a symbolic link (also not a dangling one). With `--force`, every model file name in the output folder must be absent or a regular file, otherwise the command stops before it changes anything (tests/test_build.py).
+- If the process is killed during the write, a hidden folder named like `.OUTDIR.tmp-1a2b3c4d` can stay next to the output folder. It only holds partial copies. Delete it by hand.
+- The files are plain CSV. A text cell that starts with `=`, `+`, `-` or `@` (for example an account name) can be run as a formula when the file is opened in a spreadsheet program. The command does not change cell text. Open the files as text, or review such cells first.
+- The loader opens source files without following links and reads only regular files. It counts bytes while reading and stops at a size and row cap (constants at the top of src/finkit/io.py).
 - On a bad input the command prints one `Error:` line and exits with status 1.
 
 Check it on synthetic data:
