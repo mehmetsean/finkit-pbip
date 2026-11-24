@@ -14,8 +14,17 @@ bad="$out/bad"
 mkdir "$bad"
 cp -r "$model"/. "$bad"/
 sed 's/dataType: int64/dataType int64 ???/' "$model/tables/FactGL.tmdl" > "$bad/tables/FactGL.tmdl"
-if dotnet "$out/bin/tmdlcheck.dll" "$bad" > /dev/null 2>&1; then
+if cmp -s "$model/tables/FactGL.tmdl" "$bad/tables/FactGL.tmdl"; then
+  echo "tmdl: the broken copy was not changed"
+  exit 1
+fi
+if dotnet "$out/bin/tmdlcheck.dll" "$bad" > /dev/null 2> "$out/bad.err"; then
   echo "tmdl: a broken line was accepted"
+  exit 1
+fi
+if ! grep -q "tmdlcheck failed: .*TMDL Format Error" "$out/bad.err"; then
+  echo "tmdl: the broken line failed for another reason"
+  cat "$out/bad.err"
   exit 1
 fi
 drift="$out/drift"

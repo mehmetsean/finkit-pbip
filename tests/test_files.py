@@ -1,3 +1,4 @@
+import os
 import tempfile
 from pathlib import Path
 
@@ -6,7 +7,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from finkit.cli import main
-from finkit.files import BOM, check_folder
+from finkit.files import BOM, MAX_BYTES, check_folder
 
 MODEL = Path(__file__).resolve().parent.parent / "model" / "FinKit.SemanticModel"
 
@@ -169,3 +170,64 @@ def test_committed_model_has_the_table_and_the_measure() -> None:
     model = (MODEL / "definition" / "model.tmdl").read_text(encoding="utf-8")
     assert "ref table FactGL" in model
     assert "measure 'Total Cents'" in table
+
+
+def test_uppercase_suffix_is_checked(tmp_path: Path) -> None:
+    root = make_model(tmp_path)
+    (root / "definition" / "B.TMDL").write_bytes(BOM + b"table B\n")
+    (root / "definition" / "C.Tmdl").write_bytes(b"table \xff\n")
+    problems = check_folder(root)
+    assert [(p.path, p.message) for p in problems] == [
+        ("definition/B.TMDL", "file starts with a BOM"),
+        ("definition/C.Tmdl", "file is not valid UTF-8"),
+    ]
+
+
+def test_symlink_and_dangling_symlink_are_reported(tmp_path: Path) -> None:
+    root = make_model(tmp_path / "m")
+    outside = tmp_path / "outside.tmdl"
+    outside.write_text("table X\n", encoding="utf-8")
+    (root / "definition" / "link.tmdl").symlink_to(outside)
+    (root / "definition" / "dangling.tmdl").symlink_to(tmp_path / "missing")
+    problems = check_folder(root)
+    assert [(p.path, p.message) for p in problems] == [
+        ("definition/dangling.tmdl", "symbolic link is not allowed"),
+        ("definition/link.tmdl", "symbolic link is not allowed"),
+    ]
+
+
+def test_required_file_as_symlink_is_reported(tmp_path: Path) -> None:
+    root = make_model(tmp_path / "m")
+    target = tmp_path / "db.tmdl"
+    target.write_text("database FinKit\n", encoding="utf-8")
+    (root / "definition" / "database.tmdl").unlink()
+    (root / "definition" / "database.tmdl").symlink_to(target)
+    messages = [(p.path, p.message) for p in check_folder(root)]
+    assert messages == [
+        ("definition/database.tmdl", "file is missing"),
+        ("definition/database.tmdl", "symbolic link is not allowed"),
+    ]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any file")
+def test_unreadable_file_is_reported(tmp_path: Path) -> None:
+    root = make_model(tmp_path)
+    path = root / "definition" / "locked.tmdl"
+    path.write_text("table L\n", encoding="utf-8")
+    path.chmod(0)
+    try:
+        problems = check_folder(root)
+    finally:
+        path.chmod(0o600)
+    assert [(p.path, p.message) for p in problems] == [
+        ("definition/locked.tmdl", "file cannot be read")
+    ]
+
+
+def test_large_file_is_reported(tmp_path: Path) -> None:
+    root = make_model(tmp_path)
+    (root / "definition" / "big.tmdl").write_bytes(b"a" * (MAX_BYTES + 1))
+    problems = check_folder(root)
+    assert [(p.path, p.message) for p in problems] == [
+        ("definition/big.tmdl", "file is larger than 5 MB")
+    ]
