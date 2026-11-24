@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import stat
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -18,16 +19,23 @@ class Problem:
 
 
 def check_folder(root: Path) -> list[Problem]:
-    problems: list[Problem] = []
-    if root.exists() and not root.is_dir():
-        return [Problem(str(root), "not a folder")]
-    if not root.is_dir():
+    kind = _kind(root, follow=True)
+    if kind == "missing":
         return [Problem(str(root), "folder does not exist")]
-    definition = root / "definition"
-    if not _is_plain_file(definition / "database.tmdl"):
-        problems.append(Problem("definition/database.tmdl", "file is missing"))
-    if not _is_plain_file(definition / "model.tmdl"):
-        problems.append(Problem("definition/model.tmdl", "file is missing"))
+    if kind == "error":
+        return [Problem(str(root), "folder cannot be read")]
+    if kind != "folder":
+        return [Problem(str(root), "not a folder")]
+    if not _can_list(root):
+        return [Problem(str(root), "folder cannot be read")]
+    problems: list[Problem] = []
+    for required in ("database.tmdl", "model.tmdl"):
+        name = "definition/" + required
+        kind = _kind(root / "definition" / required)
+        if kind == "error":
+            problems.append(Problem(name, "file cannot be read"))
+        elif kind != "file":
+            problems.append(Problem(name, "file is missing"))
     paths: list[Path] = []
 
     def on_error(error: OSError) -> None:
@@ -37,34 +45,58 @@ def check_folder(root: Path) -> list[Problem]:
     for folder_name, folders, files in os.walk(root, onerror=on_error):
         paths.extend(Path(folder_name) / entry for entry in folders + files)
     for path in sorted(paths):
-        name = path.relative_to(root).as_posix()
-        if path.is_symlink():
-            problems.append(Problem(name, "symbolic link is not allowed"))
-            continue
-        if not path.is_file():
-            continue
-        if path.suffix.lower() in BINARY_SUFFIXES:
-            problems.append(Problem(name, "binary Power BI file is not allowed"))
-            continue
-        if path.suffix.lower() != ".tmdl":
-            continue
-        try:
-            if path.stat().st_size > MAX_BYTES:
-                problems.append(Problem(name, "file is larger than 5 MB"))
-                continue
-            data = path.read_bytes()
-        except OSError:
-            problems.append(Problem(name, "file cannot be read"))
-            continue
-        if data.startswith(BOM):
-            problems.append(Problem(name, "file starts with a BOM"))
-            data = data[len(BOM) :]
-        try:
-            data.decode("utf-8")
-        except UnicodeDecodeError:
-            problems.append(Problem(name, "file is not valid UTF-8"))
+        problems.extend(_check_path(path, path.relative_to(root).as_posix()))
     return problems
 
 
-def _is_plain_file(path: Path) -> bool:
-    return path.is_file() and not path.is_symlink()
+def _check_path(path: Path, name: str) -> list[Problem]:
+    kind = _kind(path)
+    if kind == "link":
+        return [Problem(name, "symbolic link is not allowed")]
+    if kind == "error":
+        return [Problem(name, "file cannot be read")]
+    if kind != "file":
+        return []
+    if path.suffix.lower() in BINARY_SUFFIXES:
+        return [Problem(name, "binary Power BI file is not allowed")]
+    if path.suffix.lower() != ".tmdl":
+        return []
+    try:
+        if path.lstat().st_size > MAX_BYTES:
+            return [Problem(name, "file is larger than 5 MB")]
+        data = path.read_bytes()
+    except (OSError, ValueError):
+        return [Problem(name, "file cannot be read")]
+    problems: list[Problem] = []
+    if data.startswith(BOM):
+        problems.append(Problem(name, "file starts with a BOM"))
+        data = data[len(BOM) :]
+    try:
+        data.decode("utf-8")
+    except UnicodeDecodeError:
+        problems.append(Problem(name, "file is not valid UTF-8"))
+    return problems
+
+
+def _kind(path: Path, follow: bool = False) -> str:
+    try:
+        mode = path.stat().st_mode if follow else path.lstat().st_mode
+    except (FileNotFoundError, NotADirectoryError):
+        return "missing"
+    except (OSError, ValueError):
+        return "error"
+    if stat.S_ISLNK(mode):
+        return "link"
+    if stat.S_ISDIR(mode):
+        return "folder"
+    if stat.S_ISREG(mode):
+        return "file"
+    return "other"
+
+
+def _can_list(path: Path) -> bool:
+    try:
+        os.listdir(path)
+    except (OSError, ValueError):
+        return False
+    return True

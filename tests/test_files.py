@@ -264,3 +264,127 @@ def test_surrogate_in_a_name_does_not_crash_the_cli(
     assert capsys.readouterr().out == (
         "a\\udcffb.pbix: binary Power BI file is not allowed\n"
     )
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any folder")
+def test_unreadable_root_is_reported(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = make_model(tmp_path / "m")
+    root.chmod(0)
+    try:
+        problems = check_folder(root)
+        code = main(["check", str(root)])
+    finally:
+        root.chmod(0o700)
+    assert [(p.path, p.message) for p in problems] == [
+        (str(root), "folder cannot be read")
+    ]
+    assert code == 1
+    assert capsys.readouterr().out == f"{root}: folder cannot be read\n"
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any folder")
+def test_unreadable_definition_is_reported(tmp_path: Path) -> None:
+    root = make_model(tmp_path)
+    definition = root / "definition"
+    definition.chmod(0)
+    try:
+        problems = check_folder(root)
+    finally:
+        definition.chmod(0o700)
+    assert [(p.path, p.message) for p in problems] == [
+        ("definition/database.tmdl", "file cannot be read"),
+        ("definition/model.tmdl", "file cannot be read"),
+        ("definition", "folder cannot be read"),
+    ]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any folder")
+def test_root_inside_unreadable_parent_is_reported(tmp_path: Path) -> None:
+    parent = tmp_path / "locked"
+    root = make_model(parent / "m")
+    parent.chmod(0)
+    try:
+        problems = check_folder(root)
+    finally:
+        parent.chmod(0o700)
+    assert [p.message for p in problems] == ["folder cannot be read"]
+
+
+def test_odd_roots_give_one_problem(tmp_path: Path) -> None:
+    afile = tmp_path / "file.txt"
+    afile.write_text("x", encoding="utf-8")
+    loop = tmp_path / "loop"
+    loop.symlink_to(loop)
+    dangling = tmp_path / "dangling"
+    dangling.symlink_to(tmp_path / "gone")
+    fifo = tmp_path / "fifo"
+    os.mkfifo(fifo)
+    cases = [
+        (afile / "child", "folder does not exist"),
+        (loop, "folder cannot be read"),
+        (dangling, "folder does not exist"),
+        (fifo, "not a folder"),
+        (Path("bad\x00name"), "folder cannot be read"),
+        (tmp_path / ("x" * 5000), "folder cannot be read"),
+    ]
+    for root, message in cases:
+        assert [p.message for p in check_folder(root)] == [message], root
+
+
+def test_fifo_required_file_is_missing(tmp_path: Path) -> None:
+    root = make_model(tmp_path)
+    (root / "definition" / "model.tmdl").unlink()
+    os.mkfifo(root / "definition" / "model.tmdl")
+    problems = check_folder(root)
+    assert [(p.path, p.message) for p in problems] == [
+        ("definition/model.tmdl", "file is missing")
+    ]
+
+
+MODES = st.sampled_from([0, 0o100, 0o200, 0o400, 0o500, 0o700])
+ENTRY = st.tuples(
+    st.sampled_from(["definition", "definition/tables", "a", "a/b"]),
+    st.sampled_from(["database.tmdl", "model.tmdl", "x.TMDL", "y.pbix", "z"]),
+    st.sampled_from(["file", "folder", "link"]),
+    MODES,
+)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any folder")
+@given(st.lists(ENTRY, max_size=8), MODES)
+def test_check_folder_never_raises(
+    entries: list[tuple[str, str, str, int]], root_mode: int
+) -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(tmp) / "m"
+        root.mkdir()
+        changed: list[Path] = []
+        for folder, name, kind, mode in entries:
+            parent = root / folder
+            parent.mkdir(parents=True, exist_ok=True)
+            path = parent / name
+            if path.exists() or path.is_symlink():
+                continue
+            if kind == "file":
+                path.write_bytes(b"table T\n")
+            elif kind == "folder":
+                path.mkdir()
+            else:
+                path.symlink_to(root)
+            if kind != "link":
+                changed.append(path)
+                path.chmod(mode)
+        for folder in ("definition/tables", "a/b", "definition", "a"):
+            if (root / folder).is_dir() and not (root / folder).is_symlink():
+                changed.append(root / folder)
+                (root / folder).chmod(root_mode)
+        root.chmod(root_mode)
+        try:
+            problems = check_folder(root)
+        finally:
+            root.chmod(0o700)
+            for path in reversed(changed):
+                path.chmod(0o700)
+        assert all(isinstance(p, Problem) for p in problems)
