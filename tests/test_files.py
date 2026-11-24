@@ -330,14 +330,42 @@ def test_odd_roots_give_one_problem(tmp_path: Path) -> None:
         assert [p.message for p in check_folder(root)] == [message], root
 
 
-def test_fifo_required_file_is_missing(tmp_path: Path) -> None:
+def test_fifo_required_file_is_reported_once(tmp_path: Path) -> None:
     root = make_model(tmp_path)
     (root / "definition" / "model.tmdl").unlink()
     os.mkfifo(root / "definition" / "model.tmdl")
     problems = check_folder(root)
     assert [(p.path, p.message) for p in problems] == [
-        ("definition/model.tmdl", "file is missing")
+        ("definition/model.tmdl", "not a regular file")
     ]
+
+
+def test_fifo_named_like_a_model_file_is_reported(tmp_path: Path) -> None:
+    root = make_model(tmp_path)
+    os.mkfifo(root / "x.pbix")
+    os.mkfifo(root / "definition" / "a.tmdl")
+    problems = check_folder(root)
+    assert [(p.path, p.message) for p in problems] == [
+        ("definition/a.tmdl", "not a regular file"),
+        ("x.pbix", "not a regular file"),
+    ]
+
+
+def test_control_characters_in_names_are_escaped(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from finkit import cli
+
+    problem = Problem("nl\nx\r\x1b[31m.pbix", "binary Power BI file is not allowed")
+    original = cli.check_folder
+    cli.check_folder = lambda _root: [problem]  # type: ignore[assignment]
+    try:
+        assert main(["check", "x"]) == 1
+    finally:
+        cli.check_folder = original
+    out = capsys.readouterr().out
+    assert out == "nl\\nx\\r\\x1b[31m.pbix: binary Power BI file is not allowed\n"
+    assert len(out.splitlines()) == 1
 
 
 MODES = st.sampled_from([0, 0o100, 0o200, 0o400, 0o500, 0o700])

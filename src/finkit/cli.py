@@ -16,6 +16,13 @@ def folder_argument(text: str) -> Path:
     return Path(text)
 
 
+def printable(text: str) -> str:
+    return "".join(
+        char if char.isprintable() else char.encode("unicode_escape").decode("ascii")
+        for char in text
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="finkit")
     parser.add_argument("--version", action="version", version=__version__)
@@ -26,7 +33,7 @@ def main(argv: list[str] | None = None) -> int:
     problems = check_folder(args.model)
     for problem in problems:
         line = f"{problem.path}: {problem.message}"
-        print(line.encode("utf-8", "backslashreplace").decode("utf-8"))
+        print(printable(line))
     if problems:
         return 1
     print("files: PASS")

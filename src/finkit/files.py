@@ -34,7 +34,7 @@ def check_folder(root: Path) -> list[Problem]:
         kind = _kind(root / "definition" / required)
         if kind == "error":
             problems.append(Problem(name, "file cannot be read"))
-        elif kind not in ("file", "link"):
+        elif kind not in ("file", "link", "other"):
             problems.append(Problem(name, "file is missing"))
     paths: list[Path] = []
     found: list[Problem] = []
@@ -57,6 +57,8 @@ def _check_path(path: Path, name: str) -> list[Problem]:
         return [Problem(name, "symbolic link is not allowed")]
     if kind == "error":
         return [Problem(name, "file cannot be read")]
+    if kind == "other":
+        return [Problem(name, "not a regular file")]
     if kind != "file":
         return []
     if path.suffix.lower() in BINARY_SUFFIXES:
