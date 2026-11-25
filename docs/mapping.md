@@ -1,6 +1,6 @@
 # Mapping guide
 
-Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files and `finkit reference` are built. The DuckDB reference is planned. Decision support only. Not legal, tax, accounting or assurance advice. Account mapping is your judgment.
+Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files and `finkit reference` (Python and DuckDB engines) are built. Decision support only. Not legal, tax, accounting or assurance advice. Account mapping is your judgment.
 
 ## Source tables
 
@@ -124,9 +124,9 @@ mapping/layout.csv and mapping/bridge.csv are defaults for the synthbiz 0.3.0 ch
 
 ## reference
 
-    finkit reference SOURCE --map statement_map.csv --layout layout.csv --bridge bridge.csv [--column-map cm.json] [--as-of YYYY-MM-DD] --out OUTDIR [--force]
+    finkit reference SOURCE --map statement_map.csv --layout layout.csv --bridge bridge.csv [--column-map cm.json] [--as-of YYYY-MM-DD] --out OUTDIR [--force] [--engine python|sql]
 
-It reads the same source folder as `build-data`, computes everything with plain Python integers and writes six files to OUTDIR, with the same safe write approach as `build-data` (hidden staging folder, no symbolic links, no overwrite without `--force`).
+It reads the same source folder as `build-data`, computes everything with plain Python integers (default) or with DuckDB SQL (`--engine sql`; both give the same six files, byte for byte) and writes six files to OUTDIR, with the same safe write approach as `build-data` (hidden staging folder, no symbolic links, no overwrite without `--force`).
 
 - `statements.csv`: statement, line_id, label, period, amount_cents
 - `cash_flow.csv`: period, net_income_cents, non_cash_cents, operating_wc_cents, investing_cents, financing_cents, net_change_cents
