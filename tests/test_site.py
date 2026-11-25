@@ -1,0 +1,618 @@
+import json
+import re
+import subprocess
+import sys
+import unicodedata
+from decimal import Decimal
+from html import unescape
+from pathlib import Path
+from urllib.parse import urlsplit
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from finkit.cli import main
+from finkit.sitefmt import money
+from finkit.sitelocal import MODULES, PYODIDE_SRI, PYODIDE_URL, PYODIDE_VERSION
+from finkit.tables import TABLES
+from site_helpers import ROOT, Page, data_rows, golden, parse
+
+SRC = ROOT / "src" / "finkit"
+PAGES = (
+    "index.html",
+    "pl.html",
+    "balance-sheet.html",
+    "cash-flow.html",
+    "aging.html",
+    "budget.html",
+    "measures.html",
+    "model.html",
+    "local.html",
+)
+
+
+@pytest.fixture(scope="module")
+def site(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    out = tmp_path_factory.mktemp("site") / "out"
+    assert main(["site", "--out", str(out)]) == 0
+    return out
+
+
+@pytest.fixture(scope="module")
+def pages(site: Path) -> dict[str, Page]:
+    return {n: parse((site / n).read_text(encoding="utf-8")) for n in PAGES}
+
+
+def shown(cents: str) -> str:
+    return f"{Decimal(cents) / 100:,.2f}"
+
+
+def cells(page: Page, caption: str) -> list[list[dict[str, object]]]:
+    found = [t for t in page.tables if t["caption"] == caption]
+    assert len(found) == 1
+    return data_rows(found[0])
+
+
+def number_cells(page: Page) -> list[dict[str, object]]:
+    return [c for t in page.tables for r in data_rows(t) for c in r if c["links"]]
+
+
+def test_money_has_hand_derived_values() -> None:
+    assert money("0") == "0.00"
+    assert money("5") == "0.05"
+    assert money("-5") == "-0.05"
+    assert money("100") == "1.00"
+    assert money("123456789") == "1,234,567.89"
+    assert money("-100000") == "-1,000.00"
+    assert money("99999999999999999") == "999,999,999,999,999.99"
+
+
+def test_money_rejects_text_that_is_not_cents() -> None:
+    with pytest.raises(ValueError, match=re.escape("not a whole number of cents: 'x'")):
+        money("x")
+
+
+@given(st.integers(min_value=-(10**17), max_value=10**17))
+def test_money_agrees_with_decimal_formatting(value: int) -> None:
+    assert money(str(value)) == shown(str(value))
+
+
+def test_the_profit_and_loss_equals_the_golden_file(pages: dict[str, Page]) -> None:
+    rows = cells(pages["pl.html"], "Profit and loss by period")
+    expected = [r for r in golden(42)["statements.csv"] if r[0] == "PL"]
+    periods = sorted({r[3] for r in expected})
+    assert len(rows) == 7
+    assert len(expected) == 7 * 12
+    seen = 0
+    for row in rows:
+        line = [r for r in expected if r[2] == row[0]["text"]]
+        assert [r[3] for r in line] == periods
+        for cell, want in zip(row[1:], line, strict=True):
+            assert cell["links"][0]["data-cents"] == want[4]  # type: ignore[index]
+            assert cell["text"] == shown(want[4])
+            seen += 1
+    assert seen == len(expected)
+    assert rows[0][0]["text"] == "Revenue"
+    assert rows[0][1]["text"] == "125,095.56"
+
+
+def test_the_balance_sheet_equals_the_golden_file(pages: dict[str, Page]) -> None:
+    rows = cells(pages["balance-sheet.html"], "Balance sheet by period")
+    expected = [r for r in golden(42)["statements.csv"] if r[0] == "BS"]
+    flat = [c for row in rows for c in row[1:]]
+    assert len(flat) == len(expected) == 14 * 12
+    assert [c["links"][0]["data-cents"] for c in flat] == [r[4] for r in expected]  # type: ignore[index]
+    assert [c["text"] for c in flat] == [shown(r[4]) for r in expected]
+
+
+def test_the_cash_flow_equals_the_golden_file(pages: dict[str, Page]) -> None:
+    rows = cells(pages["cash-flow.html"], "Cash flow by period")
+    expected = golden(42)["cash_flow.csv"]
+    assert len(rows) == len(expected) == 12
+    for row, want in zip(rows, expected, strict=True):
+        assert row[0]["text"] == want[0]
+        assert [c["text"] for c in row[1:]] == [shown(x) for x in want[1:]]
+        links = [c["links"][0]["href"] for c in row[1:]]  # type: ignore[index]
+        assert links == ["measures.html#e-cash-part"] * 5 + ["measures.html#e-cash-net"]
+    assert rows[0][6]["text"] == "760,000.00"
+
+
+def test_the_aging_equals_the_golden_file(pages: dict[str, Page]) -> None:
+    for caption, name, scope in (
+        ("Open receivables by customer", "aging_ar.csv", "ar"),
+        ("Open payables by vendor", "aging_ap.csv", "ap"),
+    ):
+        rows = cells(pages["aging.html"], caption)
+        expected = golden(42)[name]
+        assert len(rows) == len(expected) > 1
+        for row, want in zip(rows, expected, strict=True):
+            who = "Total" if want[0] == "TOTAL" else want[1]
+            assert row[0]["text"] == who
+            assert [c["text"] for c in row[1:]] == [shown(x) for x in want[2:]]
+            hrefs = [c["links"][0]["href"] for c in row[1:]]  # type: ignore[index]
+            keys = [f"{scope}-{i}" for i in range(5)] + [f"{scope}-total"]
+            assert hrefs == [f"measures.html#e-{k}" for k in keys]
+    first = cells(pages["aging.html"], "Open receivables by customer")[0]
+    assert first[0]["text"] == "C-0001"
+    assert first[1]["text"] == "24,982.24"
+
+
+def test_the_budget_equals_the_golden_file(pages: dict[str, Page]) -> None:
+    rows = cells(pages["budget.html"], "Budget against actual")
+    expected = golden(42)["budget_vs_actual.csv"]
+    assert len(rows) == len(expected) == 84
+    blanks = 0
+    for row, want in zip(rows, expected, strict=True):
+        assert row[0]["text"] == f"{want[0]} {want[2]}"
+        assert [c["text"] for c in row[1:4]] == [shown(x) for x in want[3:6]]
+        if want[6] == "":
+            assert row[4]["text"] == "none"
+            blanks += 1
+        else:
+            assert row[4]["links"][0]["data-bp"] == want[6]  # type: ignore[index]
+            assert row[4]["text"] == str(int(want[6]))
+    assert blanks == sum(1 for r in expected if r[6] == "")
+    assert rows[0][4]["text"] == "-2308"
+
+
+def test_every_number_on_every_page_was_checked_against_the_golden_file(
+    pages: dict[str, Page],
+) -> None:
+    counts = {n: len(number_cells(p)) for n, p in pages.items()}
+    assert counts["pl.html"] == 84
+    assert counts["balance-sheet.html"] == 168
+    assert counts["cash-flow.html"] == 72
+    assert counts["aging.html"] == 6 * (7 + 9)
+    assert counts["budget.html"] == 84 * 3 + sum(
+        1 for r in golden(42)["budget_vs_actual.csv"] if r[6] != ""
+    )
+    for name in ("index.html", "measures.html", "model.html", "local.html"):
+        assert counts[name] == 0
+
+
+def test_every_link_resolves(site: Path, pages: dict[str, Page]) -> None:
+    checked = 0
+    for name, page in pages.items():
+        for tag, attrs in page.tags:
+            for key in ("href", "src"):
+                if tag in ("a", "link", "script") and key in attrs:
+                    parts = urlsplit(attrs[key])
+                    assert parts.scheme == "" and parts.netloc == "", (name, attrs)
+                    target = parts.path or name
+                    assert (site / target).is_file(), (name, attrs[key])
+                    if parts.fragment:
+                        other = pages.get(target)
+                        assert other is not None, (name, attrs[key])
+                        assert parts.fragment in other.ids, (name, attrs[key])
+                    checked += 1
+    assert checked > 700
+
+
+def sections(site: Path) -> dict[str, str]:
+    html = (site / "measures.html").read_text(encoding="utf-8")
+    found = re.findall(r'<section id="([a-z0-9-]+)">(.*?)</section>', html, re.S)
+    return dict(found)
+
+
+def test_a_measure_section_has_the_name_dax_python_and_checks(site: Path) -> None:
+    found = sections(site)
+    pl = found["e-pl"]
+    assert "<strong>Statement Amount</strong>" in pl
+    assert "SUMX(" in pl
+    assert "BridgeLeaf[factor]" in pl
+    assert 'href="#py-statements"' in pl
+    for name in (
+        "journal entries balance",
+        "layout totals equal the account type totals",
+    ):
+        assert name in pl
+    assert pl.count("PASS") == 2
+    assert "Measure: none" in found["e-cash-part"]
+    assert "<strong>Cash Flow Net Change</strong>" in found["e-cash-net"]
+    assert "<strong>AP Over 90</strong>" in found["e-ap-4"]
+    assert "<strong>Variance Percent</strong>" in found["e-budget-bp"]
+    assert "py-statements" in found and "py-budget" in found
+
+
+def test_the_dax_on_the_page_is_text_from_the_model_files(site: Path) -> None:
+    tmdl = "\n".join(
+        p.read_text(encoding="utf-8")
+        for p in (ROOT / "model" / "FinKit.SemanticModel").rglob("*.tmdl")
+    )
+    checked = 0
+    for key, body in sections(site).items():
+        match = re.search(r"<pre tabindex=\"0\"><code>(.*?)</code></pre>", body, re.S)
+        if key.startswith("e-") and match:
+            for line in unescape(match.group(1)).splitlines():
+                assert line.strip() in tmdl, (key, line)
+                checked += 1
+    assert checked > 100
+
+
+def test_every_identity_in_the_reference_output_is_linked_somewhere(
+    site: Path,
+) -> None:
+    html = (site / "measures.html").read_text(encoding="utf-8")
+    names = [r[0] for r in golden(42)["identities.csv"]]
+    assert len(names) == 8
+    for name in names:
+        assert name in html
+
+
+def test_the_identity_status_on_the_page_comes_from_the_reference_output(
+    site: Path,
+) -> None:
+    found = sections(site)["e-ar-2"]
+    want = {r[0]: r for r in golden(42)["identities.csv"]}
+    for name in (
+        "aging buckets equal open receivables",
+        "open receivables equal the control account",
+    ):
+        status, detail = want[name][1], want[name][2]
+        assert f"<td>{status}</td><td>{detail}</td>" in found
+    assert "open payables" not in found
+
+
+def test_the_model_page_lists_the_tables_and_relationships(
+    site: Path, pages: dict[str, Page]
+) -> None:
+    contract = json.loads((ROOT / "contract" / "model.json").read_text("utf-8"))
+    page = pages["model.html"]
+    rows = cells(page, "Model tables")
+    assert [r[0]["text"] for r in rows] == sorted(contract["tables"])
+    rels = cells(page, "Relationships")
+    assert len(rels) == len(contract["relationships"]) == 11
+    pairs = sorted((r[0]["text"], r[1]["text"]) for r in rels)
+    want = sorted(
+        tuple(x.split(" | ")[0].split(" -> ")) for x in contract["relationships"]
+    )
+    assert pairs == want
+    html = (site / "model.html").read_text(encoding="utf-8")
+    assert html.count('<g class="rel" ') == 11
+    assert html.count('<g class="box ') == 11
+    for table in contract["tables"]:
+        assert f'data-table="{table}"' in html
+    for want in contract["relationships"]:
+        left, right = want.split(" | ")[0].split(" -> ")
+        assert f'data-from="{left}" data-to="{right}"' in html
+    assert "<svg" in html and "<title" in html
+    assert "<img" not in html
+
+
+def test_the_mutation_table_equals_the_stored_results(pages: dict[str, Page]) -> None:
+    stored = json.loads(
+        (ROOT / "benchmarks" / "results" / "mutations.json").read_text("utf-8")
+    )
+    rows = cells(pages["model.html"], "Planted defects caught")
+    assert len(rows) == len(stored["classes"]) + 1 == 10
+    for row, (label, want) in zip(rows, stored["classes"].items(), strict=False):
+        assert row[0]["text"] == label
+        assert [c["text"] for c in row[1:4]] == [
+            str(want["total"]),
+            str(want["baseline"]),
+            str(want["pipeline"]),
+        ]
+    last = rows[-1]
+    assert [c["text"] for c in last[:4]] == [
+        "all",
+        str(stored["mutants"]),
+        str(stored["baseline"]),
+        str(stored["pipeline"]),
+    ]
+    assert (stored["mutants"], stored["baseline"], stored["pipeline"]) == (45, 10, 45)
+
+
+def test_the_banner_says_synthetic_data_on_every_page(site: Path) -> None:
+    for name in PAGES:
+        html = (site / name).read_text(encoding="utf-8")
+        assert "Synthetic data." in html
+        assert "seed 42" in html
+
+
+def test_no_file_has_a_dash_or_a_non_ascii_character(site: Path) -> None:
+    files = sorted(site.iterdir())
+    assert len(files) == 12
+    for path in files:
+        text = path.read_text(encoding="utf-8")
+        for char in text:
+            assert char.isascii(), (path.name, char)
+            assert char == "-" or unicodedata.category(char) != "Pd"
+        assert "co-authored" not in text.lower()
+
+
+def test_the_site_has_only_text_files(site: Path) -> None:
+    assert {p.suffix for p in site.iterdir()} == {".html", ".css", ".js", ".json"}
+    for path in site.iterdir():
+        assert path.is_file() and not path.is_symlink()
+
+
+def test_the_site_is_deterministic(tmp_path: Path) -> None:
+    first, second = tmp_path / "a", tmp_path / "b"
+    assert main(["site", "--out", str(first)]) == 0
+    assert main(["site", "--out", str(second)]) == 0
+    assert main(["site", "--out", str(first)]) == 0
+    names = sorted(p.name for p in first.iterdir())
+    assert names == sorted(p.name for p in second.iterdir())
+    assert len(names) == 12
+    for name in names:
+        assert (first / name).read_bytes() == (second / name).read_bytes()
+
+
+def test_another_seed_builds_a_different_site(tmp_path: Path) -> None:
+    assert main(["site", "--out", str(tmp_path / "s"), "--seed", "101"]) == 0
+    html = (tmp_path / "s" / "pl.html").read_text(encoding="utf-8")
+    assert "seed 101" in html
+    first = golden(101)["statements.csv"][0]
+    assert f'data-cents="{first[4]}"' in html
+
+
+def test_a_seed_that_is_not_listed_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(SystemExit):
+        main(["site", "--out", str(tmp_path / "s"), "--seed", "7"])
+
+
+def test_a_folder_with_other_files_is_left_alone(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / ".DS_Store").write_text("x", encoding="utf-8")
+    assert main(["site", "--out", str(out)]) == 1
+    assert [p.name for p in out.iterdir()] == [".DS_Store"]
+
+
+def test_an_output_path_that_is_a_file_or_a_link_is_refused(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plain = tmp_path / "file"
+    plain.write_text("x", encoding="utf-8")
+    assert main(["site", "--out", str(plain)]) == 1
+    assert "file: the output path is not a folder" in capsys.readouterr().err
+    real = tmp_path / "real"
+    real.mkdir()
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    assert main(["site", "--out", str(link)]) == 1
+    assert "link: the output folder is a link" in capsys.readouterr().err
+    assert list(real.iterdir()) == []
+
+
+def test_a_link_inside_the_folder_is_refused(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    target = tmp_path / "target.txt"
+    target.write_text("keep", encoding="utf-8")
+    (out / "style.css").symlink_to(target)
+    assert main(["site", "--out", str(out)]) == 1
+    assert target.read_text(encoding="utf-8") == "keep"
+
+
+def test_a_folder_inside_the_site_folder_is_refused(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    (out / "style.css").mkdir(parents=True)
+    assert main(["site", "--out", str(out)]) == 1
+
+
+def test_the_default_output_folder_is_site(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    assert main(["site"]) == 0
+    assert (tmp_path / "site" / "index.html").is_file()
+    assert "site: wrote 12 files to site" in capsys.readouterr().out
+
+
+def test_only_the_local_page_has_a_script_or_a_remote_host(
+    site: Path, pages: dict[str, Page]
+) -> None:
+    for name, page in pages.items():
+        scripts = [a for t, a in page.tags if t == "script"]
+        html = (site / name).read_text(encoding="utf-8")
+        csp = re.search(r'Content-Security-Policy" content="([^"]*)"', html)
+        assert csp is not None
+        if name == "local.html":
+            assert [s["src"] for s in scripts] == ["local.js"]
+            assert "https://cdn.jsdelivr.net" in csp.group(1)
+        else:
+            assert scripts == []
+            assert "http" not in csp.group(1)
+            assert "script-src" not in csp.group(1)
+            assert "http://" not in html and "https://" not in html.replace(
+                "https://www.linkedin.com/in/mstuzunkan", ""
+            )
+
+
+def test_the_script_never_sends_the_files_anywhere(site: Path) -> None:
+    js = (site / "local.js").read_text(encoding="utf-8")
+    for banned in ("XMLHttpRequest", "sendBeacon", "WebSocket", "EventSource"):
+        assert banned not in js
+    assert "import(" not in js and "eval(" not in js and "innerHTML" not in js
+    assert re.findall(r"fetch\(([^,)]*)", js) == ['"finkit_bundle.json"']
+    assert js.count("https://") == 0
+    assert 'method: "POST"' not in js and "FormData" not in js
+
+
+def test_the_page_pins_the_runtime(site: Path) -> None:
+    html = (site / "local.html").read_text(encoding="utf-8")
+    assert f"v{PYODIDE_VERSION}/full/pyodide.js" in PYODIDE_URL
+    assert PYODIDE_URL.startswith("https://cdn.jsdelivr.net/pyodide/v")
+    assert re.fullmatch(r"sha384-[A-Za-z0-9+/]{64}", PYODIDE_SRI)
+    assert f'data-pyodide-url="{PYODIDE_URL}"' in html
+    assert f'data-pyodide-sri="{PYODIDE_SRI}"' in html
+    assert "stay in this browser tab" in html
+    assert "Nothing is\nuploaded" in html
+
+
+def test_the_bundle_is_the_source_and_runs_alone(site: Path, tmp_path: Path) -> None:
+    bundle = json.loads((site / "finkit_bundle.json").read_text(encoding="utf-8"))
+    assert sorted(bundle["modules"]) == sorted(f"finkit/{m}.py" for m in MODULES)
+    for path, text in bundle["modules"].items():
+        assert text == (SRC / Path(path).name).read_text(encoding="utf-8")
+    assert sorted(bundle["tables"]) == sorted(TABLES)
+    assert bundle["tables"]["journal_lines"]["required"] is True
+    assert bundle["tables"]["customers"]["required"] is False
+    assert bundle["defaults"]["map"] == (
+        ROOT / "mapping" / "statement_map.csv"
+    ).read_text(encoding="utf-8")
+    for name in ("layout", "bridge"):
+        text = (ROOT / "mapping" / f"{name}.csv").read_text(encoding="utf-8")
+        assert bundle["defaults"][name] == text
+    fresh = tmp_path / "fresh"
+    for path, text in bundle["modules"].items():
+        target = fresh / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(text, encoding="utf-8")
+    from helpers import FILES, MAP
+
+    payload = json.dumps(
+        {
+            "files": {k.removesuffix(".csv"): v for k, v in FILES.items()},
+            "column_map": "",
+            "map": MAP,
+            "layout": SMALL_LAYOUT,
+            "bridge": SMALL_BRIDGE,
+        }
+    )
+    code = (
+        "import sys, json\n"
+        "sys.modules['duckdb'] = None\n"
+        "sys.path.insert(0, sys.argv[1])\n"
+        "from finkit.localcheck import run_json\n"
+        "print(run_json(sys.stdin.read()))\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-I", "-c", code, str(fresh)],
+        input=payload,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    result = json.loads(done.stdout)
+    assert result["ok"] is True
+    rows = {(r[1], r[3]): r[4] for r in result["statements"]}
+    assert rows[("REVENUE", "2025-01")] == "12500"
+    assert len(rows) == 9 * 2
+
+
+SMALL_LAYOUT = """line_id,statement,label,order
+REVENUE,PL,Revenue,10
+RENT,PL,Rent,20
+NET_INCOME,PL,Net income,30
+CASH,BS,Cash,10
+AR,BS,Receivables,20
+TOTAL_ASSETS,BS,Total assets,30
+AP,BS,Payables,40
+CURRENT_EARNINGS,BS,Current earnings,50
+TOTAL_LE,BS,Total liabilities and equity,60
+"""
+
+SMALL_BRIDGE = """parent_id,child_id,sign
+NET_INCOME,REVENUE,1
+NET_INCOME,RENT,-1
+TOTAL_ASSETS,CASH,1
+TOTAL_ASSETS,AR,1
+CURRENT_EARNINGS,NET_INCOME,1
+TOTAL_LE,AP,1
+TOTAL_LE,CURRENT_EARNINGS,1
+"""
+
+
+def test_the_bundle_modules_import_only_each_other_and_the_standard_library() -> None:
+    from test_core_imports import imported
+
+    allowed = {f"finkit.{m}" for m in MODULES}
+    for name in MODULES:
+        source = (SRC / f"{name}.py").read_text(encoding="utf-8")
+        for module in imported(source):
+            top = module.split(".")[0]
+            if top == "finkit":
+                assert any(
+                    module == a
+                    or a.startswith(module + ".")
+                    or module.startswith(a + ".")
+                    for a in allowed | {"finkit"}
+                ), (name, module)
+            else:
+                assert top in sys.stdlib_module_names, (name, module)
+
+
+def test_every_page_is_built_for_keyboard_and_screen_reader_use(
+    site: Path, pages: dict[str, Page]
+) -> None:
+    for name, page in pages.items():
+        html = (site / name).read_text(encoding="utf-8")
+        assert '<html lang="en">' in html
+        assert 'name="viewport"' in html
+        assert [t for t, _ in page.tags].count("h1") == 1
+        assert 'class="skip" href="#main"' in html
+        assert "main" in page.ids
+        assert any(t == "nav" and a.get("aria-label") == "Pages" for t, a in page.tags)
+        for _, attrs in page.tags:
+            assert attrs.get("tabindex", "0") in ("0", "-1")
+        for table in page.tables:
+            assert table["caption"]
+            head = table["rows"][0]  # type: ignore[index]
+            assert all(c["tag"] == "th" and c["attrs"]["scope"] == "col" for c in head)
+        label_for = {a["for"] for t, a in page.tags if t == "label" and "for" in a}
+        for tag, attrs in page.tags:
+            if tag in ("input", "select") and attrs.get("type") != "hidden":
+                assert attrs["id"] in label_for or name == "local.html", (name, attrs)
+    local = pages["local.html"]
+    controls = [a for t, a in local.tags if t in ("input", "button", "select")]
+    assert len(controls) >= 13
+    text = (site / "local.html").read_text(encoding="utf-8")
+    wrapped = re.findall(r'<label><input type="checkbox" id="use-default"', text)
+    for attrs in controls:
+        if attrs.get("type") == "file":
+            assert attrs["id"] in {
+                a["for"] for t, a in local.tags if t == "label" and "for" in a
+            }
+        if "tabindex" in attrs:
+            assert attrs["tabindex"] != "-1"
+    assert len(wrapped) == 1
+
+
+def test_the_site_shows_the_disclaimer_and_the_license_line(site: Path) -> None:
+    for name in PAGES:
+        html = (site / name).read_text(encoding="utf-8")
+        assert (
+            "Decision support only. Not legal, tax, accounting or assurance advice."
+            in html
+        )
+        assert "All rights reserved." in html
+        assert "https://www.linkedin.com/in/mstuzunkan" in html
+
+
+def test_a_clean_error_when_the_repo_files_are_missing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr("finkit.sitedata.__file__", str(tmp_path / "a" / "b" / "c.py"))
+    assert main(["site", "--out", str(tmp_path / "out")]) == 1
+    assert "Error: the site needs a checkout of the repo (model/ is missing)" in (
+        capsys.readouterr().err
+    )
+    assert not (tmp_path / "out").exists()
+
+
+def test_the_site_text_has_no_tool_names_or_emoji(site: Path) -> None:
+    for path in site.iterdir():
+        text = path.read_text(encoding="utf-8").lower()
+        for word in ("claude", "anthropic", "copilot", "openai", "chatgpt"):
+            assert word not in text, (path.name, word)
+
+
+def test_each_page_links_its_numbers_to_the_right_measure_section(
+    pages: dict[str, Page],
+) -> None:
+    expect = {
+        "pl.html": {"measures.html#e-pl"},
+        "balance-sheet.html": {"measures.html#e-bs"},
+        "budget.html": {
+            "measures.html#e-budget-actual",
+            "measures.html#e-budget-budget",
+            "measures.html#e-budget-variance",
+            "measures.html#e-budget-bp",
+        },
+    }
+    for name, hrefs in expect.items():
+        found = {c["links"][0]["href"] for c in number_cells(pages[name])}  # type: ignore[index]
+        assert found == hrefs
