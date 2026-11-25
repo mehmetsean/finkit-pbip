@@ -7,7 +7,10 @@ from datetime import date
 from pathlib import Path
 
 from finkit.colmap import load_column_map
-from finkit.io import load_inputs, load_statement_map
+from finkit.datedim import HEADER as DATE_HEADER
+from finkit.datedim import date_range, date_rows
+from finkit.io import load_bridge, load_inputs, load_layout, load_statement_map
+from finkit.layout import Edge, LayoutLine, build_layout
 from finkit.model import Inputs, Invoice, MapRow, Settlement
 from finkit.readfile import kind_of, plain
 from finkit.statements import check_map
@@ -20,6 +23,12 @@ FILE_NAMES = (
     "DimVendor.csv",
     "FactAROpen.csv",
     "FactAPOpen.csv",
+)
+
+EXTRA_FILE_NAMES = (
+    "DimDate.csv",
+    "DimStatementLine.csv",
+    "BridgeStatementLine.csv",
 )
 
 Table = tuple[tuple[str, ...], list[tuple[str, ...]]]
@@ -63,14 +72,32 @@ def _open_rows(
     return rows
 
 
+def _as_of(inputs: Inputs, as_of: date | None) -> date:
+    if as_of is not None:
+        return as_of
+    if not inputs.journal_lines:
+        raise ValueError("no journal lines: give an as-of date")
+    return max(line.posting_date for line in inputs.journal_lines)
+
+
+def _all_dates(inputs: Inputs, as_of: date) -> list[date]:
+    days = [as_of]
+    days.extend(x.posting_date for x in inputs.journal_lines)
+    for b in inputs.budget_lines:
+        days.append(date(int(b.period[:4]), int(b.period[5:7]), 1))
+    for invoices in (inputs.ar_invoices, inputs.ap_invoices):
+        for inv in invoices:
+            days.extend((inv.invoice_date, inv.due_date))
+    for settlements in (inputs.ar_receipts, inputs.ap_payments):
+        days.extend(s.settle_date for s in settlements)
+    return days
+
+
 def build_tables(
     inputs: Inputs, map_rows: tuple[MapRow, ...], as_of: date | None = None
 ) -> dict[str, Table]:
     by_account = check_map(inputs, map_rows)
-    if as_of is None:
-        if not inputs.journal_lines:
-            raise ValueError("no journal lines: give an as-of date")
-        as_of = max(line.posting_date for line in inputs.journal_lines)
+    as_of = _as_of(inputs, as_of)
     accounts = sorted(inputs.accounts, key=lambda a: a.account_id)
     lines = sorted(inputs.journal_lines, key=lambda x: x.line_id)
     budget = sorted(inputs.budget_lines, key=lambda b: b.budget_id)
@@ -153,6 +180,34 @@ def build_tables(
     }
 
 
+def extra_tables(
+    inputs: Inputs,
+    map_rows: tuple[MapRow, ...],
+    lines: tuple[LayoutLine, ...],
+    edges: tuple[Edge, ...],
+    as_of: date | None = None,
+) -> dict[str, Table]:
+    build_layout(lines, edges, map_rows)
+    first, last = date_range(_all_dates(inputs, _as_of(inputs, as_of)))
+    return {
+        "DimDate.csv": (DATE_HEADER, date_rows(first, last)),
+        "DimStatementLine.csv": (
+            ("line_id", "statement", "label", "sort_order"),
+            [
+                (x.line_id, x.statement, x.label, str(x.order))
+                for x in sorted(lines, key=lambda x: x.line_id)
+            ],
+        ),
+        "BridgeStatementLine.csv": (
+            ("parent_id", "child_id", "sign"),
+            [
+                (e.parent_id, e.child_id, str(e.sign))
+                for e in sorted(edges, key=lambda e: (e.parent_id, e.child_id))
+            ],
+        ),
+    }
+
+
 def _write_csv(path: Path, table: Table) -> None:
     with path.open("x", newline="", encoding="utf-8") as f:
         writer = csv.writer(f, lineterminator="\n")
@@ -217,10 +272,20 @@ def build_data(
     column_map_path: Path | None = None,
     as_of: date | None = None,
     force: bool = False,
+    layout_path: Path | None = None,
+    bridge_path: Path | None = None,
 ) -> dict[str, int]:
+    if (layout_path is None) != (bridge_path is None):
+        raise ValueError("give both the layout file and the bridge file, or neither")
     column_map = load_column_map(column_map_path) if column_map_path else None
     inputs = load_inputs(source, column_map)
     map_rows = load_statement_map(map_path)
     tables = build_tables(inputs, map_rows, as_of)
-    write_tables(out, tables, force)
-    return {name: len(tables[name][1]) for name in FILE_NAMES}
+    names: tuple[str, ...] = FILE_NAMES
+    if layout_path is not None and bridge_path is not None:
+        lines = load_layout(layout_path)
+        edges = load_bridge(bridge_path)
+        tables.update(extra_tables(inputs, map_rows, lines, edges, as_of))
+        names = FILE_NAMES + EXTRA_FILE_NAMES
+    write_tables(out, tables, force, names)
+    return {name: len(tables[name][1]) for name in names}
