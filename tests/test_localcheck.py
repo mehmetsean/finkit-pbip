@@ -195,3 +195,17 @@ def test_files_over_the_text_limit_are_refused(monkeypatch: pytest.MonkeyPatch) 
     result = small_run()
     assert result["ok"] is False
     assert result["error"] == "the files are larger than 100 characters"
+
+
+@pytest.mark.parametrize(
+    "name", ["../../evil", "a/b", "", "map", "journal_lines.csv", "x" * 200]
+)
+def test_a_table_name_that_is_not_a_known_table_is_refused(
+    name: str, tmp_path: Path
+) -> None:
+    files = {k.removesuffix(".csv"): v for k, v in FILES.items()}
+    files[name] = "x"
+    result = small_run(files)
+    assert result["ok"] is False
+    assert result["error"] == f"unknown table name {ascii(name[:80])}"
+    assert list(tmp_path.iterdir()) == []

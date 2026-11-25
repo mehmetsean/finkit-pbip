@@ -45,19 +45,24 @@ checks. This site shows the reference output for one synthetic ledger (seed
 {data.seed}, {data.months} months, as of {esc(_as_of(data))}).</p>
 <h2>Pages</h2>
 <ul>
-<li><a href="pl.html">Profit and loss</a> and <a href="balance-sheet.html">balance sheet</a> by period.</li>
+<li><a href="pl.html">Profit and loss</a> and <a href="balance-sheet.html">balance
+sheet</a> by period.</li>
 <li><a href="cash-flow.html">Cash flow</a>, indirect, by period.</li>
 <li><a href="aging.html">Aging</a> of open receivables and payables.</li>
 <li><a href="budget.html">Budget against actual</a> with variance.</li>
-<li><a href="measures.html">Measures</a>: DAX text, Python reference and checks behind each number.</li>
-<li><a href="model.html">Model</a>: tables, relationships and the mutation benchmark.</li>
-<li><a href="local.html">Check your ledger</a>: run the Python reference on your own CSV files in this browser tab.</li>
+<li><a href="measures.html">Measures</a>: DAX text, Python reference and checks
+behind each number.</li>
+<li><a href="model.html">Model</a>: tables, relationships and the mutation
+benchmark.</li>
+<li><a href="local.html">Check your ledger</a>: run the Python reference on your own
+CSV files in this browser tab.</li>
 </ul>
 <h2>What the numbers are</h2>
 <p>Every amount is an integer number of cents, shown with two decimals. The
 numbers are the output of the Python reference, stored in
 tests/golden/seed-{data.seed}.json. The test tests/test_site.py compares every
-number on these pages with that file. {passed} of {len(identities)} accounting identities passed for
+number on these pages with that file. {passed} of {len(identities)} accounting
+identities passed for
 this ledger; the list is in <a href="measures.html">Measures</a>.</p>
 <h2>Limits</h2>
 <p>The DAX was written as text. It has not been run on a DAX engine, so these
@@ -207,7 +212,8 @@ def measures_page(data: SiteData) -> str:
         "<h1>Measures</h1>",
         "<p>The measure, the DAX text, the Python function and the identity checks "
         "behind each number on the other pages. The DAX has not been run on an "
-        "engine. Check names are the ones printed by <code>finkit reference</code>.</p>",
+        "engine. Check names are the ones printed by "
+        "<code>finkit reference</code>.</p>",
     ]
     for entry in ENTRIES:
         parts.append(f'<section id="e-{entry.key}">\n<h2>{esc(entry.title)}</h2>')

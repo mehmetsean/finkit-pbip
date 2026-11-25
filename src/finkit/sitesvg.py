@@ -75,7 +75,8 @@ def relationship_svg(relationships: tuple[Relationship, ...], tables: list[str])
         parts.append(
             f'<g class="box {kind}" data-table="{name}">'
             f'<rect x="{x}" y="{y}" width="{BOX_W}" height="{BOX_H}" rx="6"/>'
-            f'<text x="{x + BOX_W // 2}" y="{y + 25}" text-anchor="middle">{name}</text>'
+            f'<text x="{x + BOX_W // 2}" y="{y + 25}" '
+            f'text-anchor="middle">{name}</text>'
             "</g>"
         )
     parts.append("</svg>")

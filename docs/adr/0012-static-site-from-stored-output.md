@@ -19,6 +19,8 @@ Generate the pages in Python from the stored output. The numbers are plain table
 ## Consequences
 
 - The pages show Python reference output, not DAX results. The DAX has not been run on an engine.
-- Pyodide is a third-party download at run time. It is listed in THIRD_PARTY_NOTICES.md. The integrity hash covers the loader script; the runtime files it fetches next are not hashed by this page.
+- Pyodide is a third-party download at run time. It is listed in THIRD_PARTY_NOTICES.md. The integrity hash covers pyodide.js only. The other runtime files (the asm script, the wasm file, the standard library zip and the lock file) load from the same version path on the CDN without integrity checks.
+- The content security policy is a meta tag, so it cannot set frame-ancestors. It allows the whole cdn.jsdelivr.net host for scripts and connections, not one path.
+- The page caps each file at 20 MB. There is no cap on the total size or on the number of rows beyond that.
 - The local check runs on the main thread of the tab. A large ledger freezes the tab until it finishes.
 - A new module needed by the local check must be added to the bundle list in `src/finkit/sitelocal.py`; tests/test_site.py runs the bundle alone and fails if one is missing.

@@ -7,6 +7,7 @@ from pathlib import Path
 from finkit.colmap import parse_column_map
 from finkit.io import load_bridge, load_inputs, load_layout, load_statement_map
 from finkit.reference import reference
+from finkit.tables import TABLES
 
 MAX_TEXT = 40_000_000
 
@@ -30,6 +31,9 @@ def _run(
     layout_text: str,
     bridge_text: str,
 ) -> dict[str, object]:
+    for name in files:
+        if name not in TABLES:
+            return _empty(f"unknown table name {ascii(name[:80])}")
     cmap = None
     if column_map.strip():
         try:

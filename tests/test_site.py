@@ -656,3 +656,50 @@ def test_a_table_without_a_place_in_the_drawing_is_a_build_error() -> None:
     with pytest.raises(ValueError) as caught:
         relationship_svg((), ["FactGL", "NewTable"])
     assert str(caught.value) == "the diagram has no place for table 'NewTable'"
+
+
+def test_each_kind_of_number_links_to_the_expected_measure(
+    site: Path, pages: dict[str, Page]
+) -> None:
+    found = sections(site)
+
+    def measure_of(href: str) -> str:
+        key = href.split("#")[1]
+        match = re.search(r"<strong>([^<]*)</strong>", found[key])
+        return match.group(1) if match else "none"
+
+    def first_link(row: list[dict[str, object]], col: int) -> str:
+        return str(row[col]["links"][0]["href"])  # type: ignore[index]
+
+    pl = cells(pages["pl.html"], "Profit and loss by period")
+    by_label = {str(r[0]["text"]): r for r in pl}
+    assert measure_of(first_link(by_label["Revenue"], 1)) == "Statement Amount"
+    assert measure_of(first_link(by_label["Net income"], 12)) == "Statement Amount"
+    assert first_link(by_label["Net income"], 12) == "measures.html#e-pl"
+    bs = {
+        str(r[0]["text"]): r
+        for r in cells(pages["balance-sheet.html"], "Balance sheet by period")
+    }
+    assert first_link(bs["Cash"], 3) == "measures.html#e-bs"
+    assert measure_of(first_link(bs["Cash"], 3)) == "Statement Amount"
+    cash = cells(pages["cash-flow.html"], "Cash flow by period")[0]
+    assert measure_of(first_link(cash, 6)) == "Cash Flow Net Change"
+    assert measure_of(first_link(cash, 1)) == "none"
+    ar = cells(pages["aging.html"], "Open receivables by customer")[0]
+    assert [measure_of(first_link(ar, i)) for i in range(1, 7)] == [
+        "AR Current",
+        "AR 1 to 30",
+        "AR 31 to 60",
+        "AR 61 to 90",
+        "AR Over 90",
+        "none",
+    ]
+    ap = cells(pages["aging.html"], "Open payables by vendor")[0]
+    assert measure_of(first_link(ap, 5)) == "AP Over 90"
+    budget = cells(pages["budget.html"], "Budget against actual")[0]
+    assert [measure_of(first_link(budget, i)) for i in range(1, 5)] == [
+        "Actual",
+        "Budget",
+        "Variance",
+        "Variance Percent",
+    ]
