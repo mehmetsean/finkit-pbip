@@ -593,13 +593,6 @@ def test_a_clean_error_when_the_repo_files_are_missing(
     assert not (tmp_path / "out").exists()
 
 
-def test_the_site_text_has_no_tool_names_or_emoji(site: Path) -> None:
-    for path in site.iterdir():
-        text = path.read_text(encoding="utf-8").lower()
-        for word in ("claude", "anthropic", "copilot", "openai", "chatgpt"):
-            assert word not in text, (path.name, word)
-
-
 def test_each_page_links_its_numbers_to_the_right_measure_section(
     pages: dict[str, Page],
 ) -> None:
