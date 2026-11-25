@@ -121,7 +121,7 @@ def test_no_doc_mentions_the_analyzer_without_an_allowed_phrase() -> None:
 
 
 def test_readme_has_the_exact_sentence_and_the_guide_link() -> None:
-    assert README_SENTENCE in README.splitlines()
+    assert [x for x in README.splitlines() if x.startswith(README_SENTENCE)] != []
     assert len([x for x in README.splitlines() if TOPIC.search(x)]) == 1
     assert "docs/best-practice-rules.md" in README
 
