@@ -1,0 +1,319 @@
+import re
+import shutil
+from dataclasses import replace
+from pathlib import Path
+
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from finkit.tmdlread import (
+    MAX_ITEMS,
+    CalcGroup,
+    CalcItem,
+    Column,
+    Model,
+    Permission,
+    Role,
+    Table,
+    check_calc_groups,
+    check_roles,
+    parse_head,
+    parse_table,
+    read_model,
+)
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFINITION = ROOT / "model" / "FinKit.SemanticModel" / "definition"
+FILE = "tables/TimeCalc.tmdl"
+SHIPPED = (DEFINITION / FILE).read_text("utf-8")
+S = "SELECTEDMEASURE()"
+PY = f"CALCULATE({S}, SAMEPERIODLASTYEAR(DimDate[date]))"
+HEAD = "table T\n\n\tcalculationGroup\n\t\tprecedence: 1\n"
+ONE = f"\t\tcalculationItem A = {S}\n"
+
+
+def fails(message: str) -> pytest.RaisesExc:
+    return pytest.raises(ValueError, match=re.escape(message))
+
+
+def test_the_shipped_group_by_hand() -> None:
+    table = parse_table(SHIPPED, "TimeCalc.tmdl")
+    assert table.group == CalcGroup(
+        10,
+        (
+            CalcItem("Current", S),
+            CalcItem("YTD", f"CALCULATE({S}, DATESYTD(DimDate[date]))"),
+            CalcItem("PriorYear", PY),
+            CalcItem("YoYPercent", f"DIVIDE({S} - {PY}, {PY})", '"0.0%"'),
+        ),
+    )
+    assert [(c.name, c.sort_by, c.hidden) for c in table.columns] == [
+        ("Name", "Ordinal", False),
+        ("Ordinal", "", True),
+    ]
+    assert table.partitions == () and table.measures == ()
+
+
+def test_a_table_without_a_group_has_none() -> None:
+    assert parse_table("table T\n", "T.tmdl").group is None
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        ("table T\n\n\tcalculationGroup\n", "calculation group has no precedence"),
+        (HEAD, "calculation group has no items"),
+        (
+            "table T\n\n\tcalculationGroup\n" + ONE,
+            "calculation group has no precedence",
+        ),
+        (
+            HEAD + "\t\tprecedence: 2\n",
+            "line 5: precedence appears twice",
+        ),
+        (
+            "table T\n\n\tcalculationGroup\n" + ONE + "\t\tprecedence: 1\n",
+            "line 5: precedence must come before the items",
+        ),
+        (HEAD + "\n\tcalculationGroup\n", "line 6: calculationGroup appears twice"),
+        (
+            "table T\n\n\tcalculationGroup\n\t\tprecedence: 01\n",
+            "line 4: unexpected text",
+        ),
+        (
+            "table T\n\n\tcalculationGroup\n\t\tprecedence: -1\n",
+            "line 4: unexpected text",
+        ),
+        (
+            "table T\n\n\tcalculationGroup\n\t\tprecedence: 10000\n",
+            "line 4: unexpected text",
+        ),
+        ("table T\n\n\tcalculationGroup x\n", "line 3: unexpected text"),
+        (HEAD + "\t\tdescription: x\n", "line 5: unexpected text"),
+        (HEAD + f"\t\tcalculationItem 'A B' = {S}\n", "line 5: unexpected text"),
+        (HEAD + "\t\tcalculationItem A =\n", "line 5: unexpected text"),
+        (HEAD + "\t\tcalculationItem A = \n", "line 5: unexpected text"),
+        (HEAD + f"\t\tcalculationItem A =  {S}\n", "line 5: unexpected text"),
+        (HEAD + f"\t\t\tcalculationItem A = {S}\n", "line 5: unexpected text"),
+        (
+            HEAD + ONE + '\t\tformatStringDefinition = "0%"\n',
+            "line 6: unexpected text",
+        ),
+        (
+            HEAD + ONE + '\t\t\t\tformatStringDefinition = "0%"\n',
+            "line 6: unexpected text",
+        ),
+        (HEAD + ONE + "\t\t\tdescription: x\n", "line 6: unexpected text"),
+        (
+            HEAD + '\t\t\tformatStringDefinition = "0%"\n',
+            "line 5: formatStringDefinition has no item",
+        ),
+        (
+            HEAD + ONE + '\t\t\tformatStringDefinition = "0%"\n' * 2,
+            "line 7: formatStringDefinition appears twice",
+        ),
+        (
+            HEAD + ONE + "\t\t\tformatStringDefinition = 0%\n",
+            "line 6: format string is outside the grammar: '0%'",
+        ),
+        (
+            HEAD + "\t\tcalculationItem A = [Actual]\n",
+            "line 5: calculation expression is outside the grammar at position 1",
+        ),
+        (HEAD + ONE + ONE, "line 6: calculation item 'A' appears twice"),
+        (
+            HEAD + "\t\t\tordinal: 0\n",
+            "line 5: ordinal lines are not accepted, the order of the items is the "
+            "order",
+        ),
+        (
+            HEAD + ONE + "\t\t\tordinal: 0\n",
+            "line 6: ordinal lines are not accepted",
+        ),
+        (HEAD + ONE + "x\n", "line 6: unexpected text"),
+        (HEAD + ONE + "\n\tcolumn Name\n\t\tcalculationItem B = x\n", "line 8: "),
+    ],
+)
+def test_group_text_errors(text: str, message: str) -> None:
+    with fails(message):
+        parse_table(text, "T.tmdl")
+
+
+def test_the_item_cap_is_exact() -> None:
+    items = "".join(f"\t\tcalculationItem A{i} = {S}\n" for i in range(MAX_ITEMS))
+    group = parse_table(HEAD + items, "T.tmdl").group
+    assert group is not None and len(group.items) == MAX_ITEMS
+    with fails(f"more than {MAX_ITEMS} calculation items"):
+        parse_table(HEAD + items + ONE, "T.tmdl")
+
+
+def test_the_flag_is_read_in_the_model_file_only() -> None:
+    settings, _, _ = parse_head(
+        "model Model\n\tdiscourageImplicitMeasures\n", "model.tmdl", "model"
+    )
+    assert settings == ("model discourageImplicitMeasures",)
+    with fails("database.tmdl: line 2: unexpected text"):
+        parse_head(
+            "database D\n\tdiscourageImplicitMeasures\n", "database.tmdl", "database"
+        )
+    with fails("model.tmdl: line 2: unexpected text"):
+        parse_head("model Model\n\tisHidden\n", "model.tmdl", "model")
+
+
+def copy_model(tmp_path: Path, path: str, old: str, new: str) -> Path:
+    target = tmp_path / "definition"
+    shutil.copytree(DEFINITION, target)
+    file = target / path
+    text = file.read_text("utf-8")
+    assert text.count(old) == 1
+    file.write_text(text.replace(old, new), "utf-8")
+    return target
+
+
+DATED = "DATESYTD(DimDate[date])"
+WHERE = "calculation group 'TimeCalc': item 'YTD': "
+SHAPE = "calculation group 'TimeCalc': only the Name and Ordinal columns are accepted"
+
+
+@pytest.mark.parametrize(
+    ("path", "old", "new", "message"),
+    [
+        (
+            FILE,
+            DATED,
+            "DATESYTD(DimDay[date])",
+            WHERE + "table 'DimDay' is not in the model",
+        ),
+        (
+            FILE,
+            DATED,
+            "DATESYTD(DimDate[day])",
+            WHERE + "column 'DimDate.day' is not in the model",
+        ),
+        (
+            FILE,
+            DATED,
+            "DATESYTD(DimDate[period])",
+            WHERE + "column 'DimDate.period' is not a date column",
+        ),
+        (
+            "model.tmdl",
+            "\tdiscourageImplicitMeasures\n",
+            "",
+            "model: a calculation group needs discourageImplicitMeasures",
+        ),
+        (FILE, "\t\tisHidden\n", "", SHAPE),
+        (FILE, "\t\tsortByColumn: Ordinal\n", "", SHAPE),
+        (FILE, "\tcolumn Name\n", "\tcolumn Label\n", SHAPE),
+        (FILE, "sourceColumn: Name", "sourceColumn: name", SHAPE),
+        (
+            FILE,
+            "sortByColumn: Ordinal",
+            "sortByColumn: Missing",
+            "table 'TimeCalc': sortByColumn 'Missing' is not a column of the table",
+        ),
+        (
+            FILE,
+            "\n\tcolumn Name\n",
+            "\n\tmeasure M = 1\n\n\tcolumn Name\n",
+            SHAPE,
+        ),
+        (
+            FILE,
+            "\n\tcolumn Name\n",
+            "\n\tpartition p = m\n\t\tmode: import\n\n\tcolumn Name\n",
+            SHAPE,
+        ),
+        (
+            FILE,
+            "\n\tcolumn Name\n",
+            "\n\tdataCategory: Time\n\n\tcolumn Name\n",
+            SHAPE,
+        ),
+        (
+            "roles/Payables.tmdl",
+            "tablePermission DimCustomer = FALSE()",
+            "tablePermission TimeCalc = FALSE()",
+            "role 'Payables': table 'TimeCalc' is a calculation group",
+        ),
+        (
+            "tables/DimDate.tmdl",
+            "\t\tsourceColumn: period\n",
+            "\t\tsourceColumn: period\n\t\tsortByColumn: gone\n",
+            "table 'DimDate': sortByColumn 'gone' is not a column of the table",
+        ),
+    ],
+)
+def test_model_errors_stop_the_reader(
+    tmp_path: Path, path: str, old: str, new: str, message: str
+) -> None:
+    with fails(message):
+        read_model(copy_model(tmp_path, path, old, new))
+
+
+def shipped() -> Model:
+    return read_model(DEFINITION)
+
+
+def test_two_groups_need_different_precedence() -> None:
+    model = shipped()
+    table = model.tables[[t.name for t in model.tables].index("TimeCalc")]
+    again = replace(table, name="Other")
+    with fails("model: calculation group precedence 10 appears twice"):
+        check_calc_groups(replace(model, tables=(*model.tables, again)))
+    assert table.group is not None
+    moved = replace(again, group=replace(table.group, precedence=11))
+    check_calc_groups(replace(model, tables=(*model.tables, moved)))
+
+
+def test_a_built_model_is_checked_without_the_reader() -> None:
+    columns = (
+        Column("Name", "string", "", "none", "Name", sort_by="Ordinal"),
+        Column("Ordinal", "int64", "0", "none", "Ordinal", hidden=True),
+    )
+
+    def model(*items: CalcItem) -> Model:
+        table = Table("G", columns, (), group=CalcGroup(1, items))
+        return Model((table,), (), ("model discourageImplicitMeasures",))
+
+    check_calc_groups(model(CalcItem("A", S)))
+    with fails("calculation group 'G': item 'A' appears twice"):
+        check_calc_groups(model(CalcItem("A", S), CalcItem("A", S)))
+    with fails("outside the grammar at position 1"):
+        check_calc_groups(model(CalcItem("A", "1")))
+    with fails("format string is outside the grammar"):
+        check_calc_groups(model(CalcItem("A", S, "1")))
+    with fails("role 'R': table 'G' is a calculation group"):
+        check_roles(
+            replace(
+                model(CalcItem("A", S)),
+                roles=(Role("R", (Permission("G", "FALSE()"),)),),
+            )
+        )
+
+
+item_names = st.from_regex(r"[A-Za-z][A-Za-z0-9_]{0,10}", fullmatch=True)
+expressions = st.sampled_from([S, PY, f"DIVIDE({S}, {PY})"])
+formats = st.sampled_from(["", '"0%"', '"#,0.00"'])
+
+
+@given(
+    st.integers(0, 9999),
+    st.lists(
+        st.tuples(item_names, expressions, formats),
+        min_size=1,
+        max_size=6,
+        unique_by=lambda x: x[0],
+    ),
+)
+def test_written_groups_are_read_back(
+    precedence: int, items: list[tuple[str, str, str]]
+) -> None:
+    text = f"table G\n\n\tcalculationGroup\n\t\tprecedence: {precedence}\n\n"
+    for name, expression, shown in items:
+        text += f"\t\tcalculationItem {name} = {expression}\n\n"
+        if shown:
+            text += f"\t\t\tformatStringDefinition = {shown}\n\n"
+    group = parse_table(text, "G.tmdl").group
+    assert group == CalcGroup(precedence, tuple(CalcItem(*x) for x in items))
