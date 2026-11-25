@@ -90,6 +90,14 @@ Complexity: building is linear in the number of stored rows. The local check is 
 
 Limits: the stored output is for three synthbiz seeds. The page shows no DAX results. The Pyodide run happens on the main thread of the tab. Each file is capped at 20 MB, with no cap on the total size or the row count beyond that.
 
+Browser check record. The check uses a script, check.mjs, that is not in this repo. It opens one address with Playwright 1.64.1 in Chromium at 1366 by 900 and at 390 by 844, counts console errors, horizontal overflow and axe violations (axe-core playwright 4.14.0), and prints `RESULT: PASS` or the number of problems. With the site built and served as in the README, each page is checked like this, and the loop is what was run:
+
+    finkit site --out site
+    python3 -m http.server 8000 --directory site
+    for page in index pl balance-sheet cash-flow aging budget measures model local; do node check.mjs "http://localhost:8000/$page.html"; done
+
+Run on 2026-11-25: all 9 pages passed. This is a record of a run by hand. No workflow runs it, and it did not press the button that downloads Pyodide.
+
 ## Complexity
 n journal lines, a accounts, p periods, L layout lines, E bridge edges, m invoices and settlements, q parties.
 

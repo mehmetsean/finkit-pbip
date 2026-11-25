@@ -888,3 +888,16 @@ def test_an_oserror_without_a_message_is_a_clean_error(
     assert main(["site", "--out", str(tmp_path / "out")]) == 1
     err = capsys.readouterr().err
     assert err == "Error: out: could not write the site (unknown error)\n"
+
+
+def test_the_design_note_records_the_browser_check_of_every_page(site: Path) -> None:
+    design = (ROOT / "docs" / "design.md").read_text(encoding="utf-8")
+    section = design.split("Browser check record.", 1)[1].split("\n## ", 1)[0]
+    built = sorted(p.name for p in site.iterdir() if p.suffix == ".html")
+    assert built == sorted(PAGES)
+    loop = re.search(r"for page in ([a-z -]+); do", section)
+    assert loop is not None
+    assert sorted(f"{x}.html" for x in loop.group(1).split()) == built
+    assert f"all {len(built)} pages passed" in section
+    assert "Run on 2026-11-25" in section
+    assert "node check.mjs" in section
