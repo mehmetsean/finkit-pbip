@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 import pytest
@@ -6,10 +5,6 @@ import pytest
 from finkit.cli import main
 from finkit.refout import REFERENCE_FILES
 from test_cli_reference import lines, setup
-
-IDENTITIES = json.loads(
-    (Path(__file__).parent / "golden" / "seed-42.json").read_text(encoding="utf-8")
-)["files"]["identities.csv"]["rows"]
 
 
 def run(args: list[str], out: Path, engine: str) -> int:
@@ -25,7 +20,7 @@ def test_both_engines_write_the_same_files_and_lines(
     assert run(args, tmp_path / "sql", "sql") == 0
     sql_lines = capsys.readouterr().out.splitlines()
     assert [x.replace("/sql", "/py") for x in sql_lines] == python_lines
-    assert len(python_lines) == len(IDENTITIES) + 1 > 1
+    assert len(python_lines) == 9
     for name in REFERENCE_FILES:
         assert (tmp_path / "sql" / name).read_bytes() == (
             tmp_path / "py" / name
