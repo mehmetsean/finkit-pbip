@@ -197,9 +197,11 @@ def _word(word: str, before: str, known: set[str], later: set[str]) -> str:
     if "." in word:
         if word not in FUNCTIONS:
             return f"{_shown(word)} is not an accepted function"
+    elif word in known:
+        return ""
     elif word in later:
         return f"{_shown(word)} is used before it is defined"
-    elif word not in known:
+    else:
         return f"{_shown(word)} is not defined"
     return ""
 

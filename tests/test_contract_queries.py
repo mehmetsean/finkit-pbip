@@ -162,7 +162,9 @@ def test_a_query_that_the_checker_refuses_cannot_pass_the_gate(
 ) -> None:
     model, folder = work
     edit(model / "expressions.tmdl", "Table.Pivot(", "Table.Pivots(")
-    with fails("query 'BudgetWide': step 'Wide': 'Table.Pivots' is not an accepted"):
+    with fails(
+        "query 'BudgetWide': step 'Wide': 'Table.Pivots' is not an accepted function"
+    ):
         check_contract(model, folder)
 
 

@@ -1,4 +1,5 @@
 import re
+import time
 
 import pytest
 from hypothesis import event, given
@@ -6,6 +7,7 @@ from hypothesis import strategies as st
 
 from finkit.mquery import (
     FUNCTIONS,
+    MAX_QUERIES,
     MAX_STEPS,
     MAX_TEXT,
     Query,
@@ -156,40 +158,43 @@ def test_a_comment_start_is_two_slashes_and_is_read_as_a_division() -> None:
         check("let A = 1 // note in A")
 
 
-@pytest.mark.parametrize(
-    ("text", "message"),
-    [
-        ("(x as text let A = 1 in A", "query 'Q': the function head is not "),
-        ("(x text) => let A = 1 in A", "query 'Q': parameter 'x text' is not name as"),
-        ("(x as foo) => let A = 1 in A", "query 'Q': parameter 'x as foo' is not name"),
-        ("(x as text, x as text) => let A = x in A", "query 'Q': parameter 'x' appe"),
-        ("() => let A = 1 in A", "query 'Q': parameter '' is not name as type"),
-        (
-            "(x as text) as foo => let A = 1 in A",
-            "query 'Q': return type 'foo' is not accepted",
-        ),
-        (
-            "(Other as text) => let A = 1 in A",
-            "query 'Q': parameter 'Other' has the name of a step",
-        ),
-        (
-            "(A as text) => let A = 1 in A",
-            "query 'Q': parameter 'A' has the name of a step",
-        ),
-    ],
-)
+HEADS = [
+    (
+        "(x as text let A = 1 in A",
+        "query 'Q': the function head is not (name as type, ...) => ",
+    ),
+    (
+        "(x text) => let A = 1 in A",
+        "query 'Q': parameter 'x text' is not name as type",
+    ),
+    (
+        "(x as foo) => let A = 1 in A",
+        "query 'Q': parameter 'x as foo' is not name as type",
+    ),
+    (
+        "(x as text, x as text) => let A = x in A",
+        "query 'Q': parameter 'x' appears twice",
+    ),
+    ("() => let A = 1 in A", "query 'Q': parameter '' is not name as type"),
+    (
+        "(x as text) as foo => let A = 1 in A",
+        "query 'Q': return type 'foo' is not accepted",
+    ),
+    (
+        "(Other as text) => let A = 1 in A",
+        "query 'Q': parameter 'Other' has the name of a step",
+    ),
+    (
+        "(A as text) => let A = 1 in A",
+        "query 'Q': parameter 'A' has the name of a step",
+    ),
+]
+
+
+@pytest.mark.parametrize(("text", "message"), HEADS)
 def test_bad_function_heads(text: str, message: str) -> None:
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with fails(message):
         check(text)
-
-
-def test_the_exact_text_of_the_three_head_errors() -> None:
-    with fails("query 'Q': the function head is not (name as type, ...) => "):
-        check("(x as text let A = 1 in A")
-    with fails("query 'Q': parameter 'x text' is not name as type"):
-        check("(x text) => let A = 1 in A")
-    with fails("query 'Q': parameter 'x' appears twice"):
-        check("(x as text, x as text) => let A = x in A")
 
 
 def test_a_function_parameter_is_not_known_outside_the_function() -> None:
@@ -212,23 +217,18 @@ def test_the_text_length_and_step_limits_sit_at_the_edge() -> None:
 
 
 def test_a_hostile_name_in_an_error_is_cut_and_escaped() -> None:
-    hostile = "a‮\x07" + "b" * 200
-    with fails("query 'a\\u202e\\x07"):
+    hostile = "a\u202e\x07" + "b" * 200
+    shown = ascii(hostile[:80])
+    assert "\\u202e" in shown and "\\x07" in shown
+    with fails(f"query {shown}: the name is not accepted"):
         check_queries((Query(hostile, GOOD),), ())
-    try:
-        check_queries((Query(hostile, GOOD),), ())
-    except ValueError as e:
-        assert len(str(e)) < 140
-        assert "‮" not in str(e)
-        assert "\x07" not in str(e)
 
 
 def test_a_hostile_word_in_the_text_is_cut_and_escaped() -> None:
-    with pytest.raises(ValueError) as caught:
+    with fails(f"query 'Q': step 'A': {ascii('X' * 80)} is not defined"):
         check("let A = " + "X" * 300 + " in A")
-    assert len(str(caught.value)) < 140
     with fails("query 'Q': character '\\u202e' is not accepted"):
-        check("let A = 1‮ in A")
+        check("let A = 1\u202e in A")
     with fails("query 'Q': character '\\x00' is not accepted"):
         check("let A = 1\x00 in A")
 
@@ -362,9 +362,23 @@ def test_random_pieces_only_raise_value_error(parts: list[str]) -> None:
 
 
 def test_a_long_run_of_one_character_is_fast() -> None:
-    for text in ("let A = " + "(" * 5000, "let A = " + '"' * 5001, "let " + "A" * 5000):
-        with pytest.raises(ValueError):
+    cases = [
+        ("let A = " + "(" * 5000, "query 'Q': brackets do not match"),
+        ("let A = " + '"' * 5001, "query 'Q': text in double quotes is not closed"),
+        ("let " + "A" * 5000, "query 'Q': the text has no in"),
+    ]
+    start = time.monotonic()
+    for text, message in cases:
+        with fails(message):
             check(text)
+    assert time.monotonic() - start < 5
+
+
+def test_the_number_of_queries_is_capped() -> None:
+    many = tuple(Query(f"Q{i}", "let A = 1 in A") for i in range(MAX_QUERIES))
+    assert len(check_queries(many, ())) == MAX_QUERIES
+    with fails(f"model: more than {MAX_QUERIES} queries"):
+        check_queries((*many, Query("Extra", "let A = 1 in A")), ())
 
 
 def test_a_comma_with_no_bracket_around_it_is_not_in_a_record() -> None:

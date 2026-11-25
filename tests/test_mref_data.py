@@ -16,6 +16,7 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFINITION = ROOT / "model" / "FinKit.SemanticModel" / "definition"
 MODEL = read_model(DEFINITION)
 TEXT = {q.name: " ".join(q.text.split()) for q in MODEL.queries}
+MONTHS = 12
 WHOLE = {"amount_cents", "settled_cents", "open_cents"}
 
 
@@ -28,7 +29,7 @@ def raw(path: Path) -> list[dict[str, str]]:
 def sample(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, Grid]]:
     source = tmp_path_factory.mktemp("synthbiz-m")
     write_dataset(
-        generate(Params(seed=42, months=12, budget_and_cash_flow=True)), source
+        generate(Params(seed=42, months=MONTHS, budget_and_cash_flow=True)), source
     )
     inputs = load_inputs(source)
     rows = load_statement_map(ROOT / "mapping" / "statement_map.csv")
@@ -56,7 +57,8 @@ def test_every_load_in_the_queries_names_the_columns_the_builder_writes(
         for table, columns in loads(name):
             assert columns == list(grids[table].columns), (name, table)
             count += 1
-    assert count == 5
+    assert count == sum(t.count('LoadCsv("') for t in TEXT.values())
+    assert count > 0
 
 
 def test_the_open_item_files_have_the_header_the_append_needs(
@@ -137,4 +139,4 @@ def test_budget_unpivot_of_the_wide_table_equals_the_budget_rows(
     want = sorted((a, p, v) for (a, p), v in sums.items())
     assert sorted(back.rows, key=repr) == sorted(want, key=repr)
     assert len(back.rows) == len(sums)
-    assert len(periods) == 12
+    assert len(periods) == MONTHS
