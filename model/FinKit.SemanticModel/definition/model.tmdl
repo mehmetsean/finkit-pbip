@@ -13,6 +13,7 @@ ref table FactAROpen
 ref table FactAPOpen
 ref table DimCustomer
 ref table DimVendor
+ref table TimeCalc
 
 ref role Payables
 ref role ProfitAndLoss
