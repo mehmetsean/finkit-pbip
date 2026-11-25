@@ -123,7 +123,10 @@ def test_the_docs_say_the_filters_were_not_run_on_an_engine() -> None:
     assert f"\n## {title}\n" in LIMITS
     for text in (README, MAPPING, DESIGN, ADR):
         assert f'docs/limits.md, "{title}"' in text
-    assert "The DAX and the role filters have not been run on an engine." in README
+    assert (
+        "The DAX, the M queries and the role filters have not been run on an engine."
+        in README
+    )
     assert "they have not been run on an engine" in SPEC.split("\n", 3)[2]
     assert "not run on an engine" in DESIGN.split("\n## ", 1)[0]
     section = LIMITS.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]

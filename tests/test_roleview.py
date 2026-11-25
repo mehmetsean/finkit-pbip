@@ -346,6 +346,23 @@ def test_role_name_errors(small: Small) -> None:
         visible(two(Role("R", (Permission("A", "TRUE()"),))), TWO, ("R",))
 
 
+def test_both_entry_points_refuse_a_model_the_checks_refuse() -> None:
+    twice = Role("R", (Permission("A", '[g] = "1"'), Permission("A", '[g] = "2"')))
+    wrong = Role("R", (Permission("A", '[nope] = "1"'),))
+    for entry in (
+        lambda m: visible(m, TWO, ("R",)),
+        lambda m: reach(m, "R"),
+    ):
+        with fails("role 'R': table 'A' appears twice"):
+            entry(two(twice))
+        with fails("role 'R': column 'A.nope' is not in the model"):
+            entry(two(wrong))
+        with fails("model: table 'A' appears twice"):
+            entry(Model((A, A, B), (LINK,), roles=(Role("R", ()),)))
+        with fails("model: role 'R' appears twice"):
+            entry(two(Role("R", ()), Role("R", ())))
+
+
 def test_data_errors() -> None:
     role = Role("R", (Permission("A", '[g] = "1"'),))
     with fails("table 'B' has no data"):

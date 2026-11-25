@@ -186,9 +186,9 @@ def test_added_columns_come_from_the_query_only(tables: dict[str, Table]) -> Non
 def test_parameters() -> None:
     text = read_text(DEFINITION / "expressions.tmdl")
     names = re.findall(r"^expression (\w+) = ", text, re.M)
-    assert names == ["DataFolder", "FiscalStartMonth"]
+    assert names == ["DataFolder", "FiscalStartMonth", "ReportDate"]
     assert re.search(r"^expression FiscalStartMonth = 1 meta ", text, re.M)
-    assert text.count("IsParameterQuery = true") == 2
+    assert text.count("IsParameterQuery = true") == 3
 
 
 def test_fiscal_month_parameter_is_used_only_by_the_date_table(

@@ -82,7 +82,8 @@ def test_contract_facts_by_hand() -> None:
     assert any(
         x.startswith("FactGL.FactGL | m | import | ") for x in data["partitions"]
     )
-    assert len(data["parameters"]) == 2
+    assert len(data["parameters"]) == 3
+    assert len(data["queries"]) == 5
     assert data["parameters"][0].startswith("DataFolder | [IsParameterQuery = true")
     one = "BridgeLeaf.line_id -> DimStatementLine.line_id"
     assert f"{one} | many to one | oneDirection | active" in data["relationships"]
@@ -359,6 +360,7 @@ def good_contract() -> dict[str, list[str]]:
         "settings": [],
         "parameters": [],
         "roles": [],
+        "queries": [],
     }
 
 
@@ -508,6 +510,7 @@ JSON_VALUES = st.recursive(
                     "settings",
                     "parameters",
                     "roles",
+                    "queries",
                     "role_filters",
                     "a",
                 ]
