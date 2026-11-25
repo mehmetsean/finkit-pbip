@@ -46,7 +46,7 @@ Reference run time for n journal lines, median of the runs in the table (the siz
 
 CPU Apple M4, 10 cores, OS macOS-27.2.1-arm64-arm-64bit-Mach-O, Python 3.13.13, duckdb 2.0.1, pandas 3.1.1. 5 runs for Python and pandas, median. DuckDB threads limited to 2. One minute load average at the start: 32.4.
 
-In this run the pure Python reference took less time than the DuckDB reference at every size, and the gap grew with the number of lines. DuckDB took 30, 58 and 124 times as long as pure Python at 10,000, 100,000 and 1,000,000 lines. The SQL engine loads the rows with `executemany` (src/finkit/sqlref.py, `_insert`). How much of its time is that load was not measured. DuckDB ran once at the largest size because five runs would take hours on this machine, so that cell is a single measurement, not a median. The SQL engine exists as an independent check of the Python engine (docs/adr/0003-two-references-and-identities.md), not as the fast path.
+In this run the pure Python reference took less time than the DuckDB reference at every size, and the gap grew with the number of lines. DuckDB took 30, 58 and 124 times as long as pure Python at 10,000, 100,000 and 1,000,000 lines. The SQL engine loads the rows with `executemany` (src/finkit/sqlref.py, `_insert`). How much of its time is that load was not measured. DuckDB ran once at the largest size because one run took about 10 minutes and five runs would take about 50 minutes on this machine, so that cell is a single measurement, not a median. The SQL engine exists as an independent check of the Python engine (docs/adr/0003-two-references-and-identities.md), not as the fast path.
 
 ## Limits
 
