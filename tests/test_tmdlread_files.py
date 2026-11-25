@@ -4,7 +4,12 @@ from pathlib import Path
 
 import pytest
 
-from finkit.tmdlread import MAX_FILES, parse_relationships, read_model
+from finkit.tmdlread import (
+    MAX_FILES,
+    parse_relationships,
+    parse_table,
+    read_model,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFINITION = ROOT / "model" / "FinKit.SemanticModel" / "definition"
@@ -178,3 +183,23 @@ def test_a_link_to_nothing_is_refused_as_a_link(tmp_path: Path) -> None:
     link.symlink_to(tmp_path / "gone")
     with fails("linked: is a symbolic link, not read"):
         read_model(link)
+
+
+def test_a_dot_file_in_the_tables_folder_is_refused(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    (target / "tables" / ".DS_Store").write_text("x", encoding="utf-8")
+    with fails(f"tables/.DS_Store: {EXTRA}"):
+        read_model(target)
+
+
+def test_a_long_top_level_name_is_cut_at_80_characters(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    (target / ("n" * 81)).write_text("x", encoding="utf-8")
+    with fails("n" * 80 + f": {EXTRA}"):
+        read_model(target)
+
+
+def test_a_second_data_category_with_another_value_is_refused() -> None:
+    text = "table T\n\tdataCategory: Time\n\tdataCategory: Other\n"
+    with fails("T.tmdl: line 3: dataCategory appears twice"):
+        parse_table(text, "T.tmdl")
