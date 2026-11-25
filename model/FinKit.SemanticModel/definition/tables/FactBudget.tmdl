@@ -1,0 +1,40 @@
+table FactBudget
+
+	column budget_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: budget_id
+
+	column period
+		dataType: string
+		summarizeBy: none
+		sourceColumn: period
+
+	column account_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: account_id
+
+	column amount_cents
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: amount_cents
+
+	column period_start
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		sourceColumn: period_start
+
+	partition FactBudget = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "\FactBudget.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Typed = Table.TransformColumnTypes(Promoted, {{"budget_id", type text}, {"period", type text}, {"account_id", type text}, {"amount_cents", Int64.Type}}, "en-US"),
+				    Added1 = Table.AddColumn(Typed, "period_start", each #date(Number.FromText(Text.Start([period], 4)), Number.FromText(Text.End([period], 2)), 1), type date)
+				in
+				    Added1
+

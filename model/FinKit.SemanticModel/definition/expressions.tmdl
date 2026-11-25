@@ -1,0 +1,4 @@
+expression DataFolder = "C:\finkit\model-data" meta [IsParameterQuery = true, IsParameterQueryRequired = true, Type = "Text"]
+
+expression FiscalStartMonth = 1 meta [IsParameterQuery = true, IsParameterQueryRequired = true, Type = "Number"]
+

@@ -1,0 +1,28 @@
+table BridgeStatementLine
+
+	column parent_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: parent_id
+
+	column child_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: child_id
+
+	column sign
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: sign
+
+	partition BridgeStatementLine = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "\BridgeStatementLine.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Typed = Table.TransformColumnTypes(Promoted, {{"parent_id", type text}, {"child_id", type text}, {"sign", Int64.Type}}, "en-US")
+				in
+				    Typed
+

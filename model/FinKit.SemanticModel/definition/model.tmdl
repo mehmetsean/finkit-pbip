@@ -3,4 +3,13 @@ model Model
 	defaultPowerBIDataSourceVersion: powerBI_V3
 
 ref table FactGL
+ref table DimAccount
+ref table DimDate
+ref table DimStatementLine
+ref table BridgeStatementLine
+ref table FactBudget
+ref table FactAROpen
+ref table FactAPOpen
+ref table DimCustomer
+ref table DimVendor
 

@@ -1,10 +1,46 @@
 table FactGL
 
-	measure 'Total Cents' = SUM(FactGL[amount_cents])
-		formatString: #,0
+	column line_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_id
+
+	column je_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: je_id
+
+	column posting_date
+		dataType: dateTime
+		formatString: yyyy-mm-dd
+		summarizeBy: none
+		sourceColumn: posting_date
+
+	column period
+		dataType: string
+		summarizeBy: none
+		sourceColumn: period
+
+	column account_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: account_id
+
+	column debit_cents
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: debit_cents
+
+	column credit_cents
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: credit_cents
 
 	column amount_cents
 		dataType: int64
+		formatString: 0
 		summarizeBy: none
 		sourceColumn: amount_cents
 
@@ -12,7 +48,9 @@ table FactGL
 		mode: import
 		source =
 				let
-				    Source = #table({"amount_cents"}, {{100}})
+				    Source = Csv.Document(File.Contents(DataFolder & "\FactGL.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Typed = Table.TransformColumnTypes(Promoted, {{"line_id", type text}, {"je_id", type text}, {"posting_date", type date}, {"period", type text}, {"account_id", type text}, {"debit_cents", Int64.Type}, {"credit_cents", Int64.Type}, {"amount_cents", Int64.Type}}, "en-US")
 				in
-				    Source
+				    Typed
 
