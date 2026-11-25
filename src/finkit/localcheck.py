@@ -84,3 +84,27 @@ def run_local(
     except (ValueError, OSError) as e:
         result = _empty(str(e)[:400])
     return json.dumps(result)
+
+
+def run_json(payload: str) -> str:
+    try:
+        data = json.loads(payload)
+    except ValueError:
+        return json.dumps(_empty("the request is not valid JSON"))
+    if not isinstance(data, dict):
+        return json.dumps(_empty("the request is not an object"))
+    files = data.get("files")
+    column_map = data.get("column_map")
+    map_text = data.get("map")
+    layout_text = data.get("layout")
+    bridge_text = data.get("bridge")
+    if (
+        not isinstance(files, dict)
+        or not all(isinstance(k, str) and isinstance(v, str) for k, v in files.items())
+        or not isinstance(column_map, str)
+        or not isinstance(map_text, str)
+        or not isinstance(layout_text, str)
+        or not isinstance(bridge_text, str)
+    ):
+        return json.dumps(_empty("the request has the wrong shape"))
+    return run_local(files, column_map, map_text, layout_text, bridge_text)

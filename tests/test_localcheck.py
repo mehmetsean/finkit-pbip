@@ -7,7 +7,7 @@ from hypothesis import strategies as st
 from synthbiz.generate import Params, generate
 from synthbiz.io import write_dataset
 
-from finkit.localcheck import run_local
+from finkit.localcheck import run_json, run_local
 from helpers import FILES, MAP
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -153,3 +153,45 @@ def test_a_run_never_raises_on_random_text(files: dict[str, str], cmap: str) -> 
     result = json.loads(run_local(files, cmap, MAP, LAYOUT_SMALL, BRIDGE_SMALL))
     assert result["ok"] in (True, False)
     assert isinstance(result["error"], str)
+
+
+def payload(**change: object) -> str:
+    data: dict[str, object] = {
+        "files": {k.removesuffix(".csv"): v for k, v in FILES.items()},
+        "column_map": "",
+        "map": MAP,
+        "layout": LAYOUT_SMALL,
+        "bridge": BRIDGE_SMALL,
+    }
+    data.update(change)
+    return json.dumps(data)
+
+
+def test_the_json_request_gives_the_same_answer() -> None:
+    result = json.loads(run_json(payload()))
+    assert result == small_run()
+    assert result["ok"] is True
+
+
+@pytest.mark.parametrize(
+    ("text", "error"),
+    [
+        ("{nope", "the request is not valid JSON"),
+        ("[1]", "the request is not an object"),
+        (payload(files=[1]), "the request has the wrong shape"),
+        (payload(files={"journal_lines": 5}), "the request has the wrong shape"),
+        (payload(map=None), "the request has the wrong shape"),
+        (payload(bridge=3), "the request has the wrong shape"),
+    ],
+)
+def test_a_bad_json_request_is_a_clean_error(text: str, error: str) -> None:
+    result = json.loads(run_json(text))
+    assert result["ok"] is False
+    assert result["error"] == error
+
+
+def test_files_over_the_text_limit_are_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("finkit.localcheck.MAX_TEXT", 100)
+    result = small_run()
+    assert result["ok"] is False
+    assert result["error"] == "the files are larger than 100 characters"
