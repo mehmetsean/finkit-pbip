@@ -80,13 +80,58 @@ def method_line(data: dict[str, object]) -> str:
     )
 
 
+def _ratios(timing: dict[str, object]) -> list[float]:
+    return [r["duckdb"] / r["python"] for r in _rows(timing)]
+
+
 def ratio_line(timing: dict[str, object]) -> str:
     rows = _rows(timing)
     sizes = [f"{int(r['lines']):,}" for r in rows]
-    ratios = [str(round(r["duckdb"] / r["python"])) for r in rows]
+    ratios = [f"{x:.1f}" for x in _ratios(timing)]
     return (
         f"DuckDB took {_join(ratios)} times as long as pure Python at "
         f"{_join(sizes)} lines."
+    )
+
+
+def trend_line(timing: dict[str, object]) -> str:
+    ratios = _ratios(timing)
+    pairs = list(zip(ratios, ratios[1:], strict=False))
+    if all(a > b for a, b in pairs):
+        word = "fell"
+    elif all(a < b for a, b in pairs):
+        word = "rose"
+    else:
+        word = "did not move in one direction"
+    return f"The ratio {word} as the number of lines grew."
+
+
+def busy_line(timing: dict[str, object]) -> str:
+    machine = timing["machine"]
+    assert isinstance(machine, dict)
+    load = machine["load_average_start"]
+    cores = machine["cores"]
+    if load > cores:
+        return (
+            f"The machine was busy: the load average at the start ({load}) was "
+            f"above the number of cores ({cores}), so the seconds are rough."
+        )
+    return (
+        f"The machine was not busy: the load average at the start ({load}) was "
+        f"not above the number of cores ({cores})."
+    )
+
+
+def before_line(before: dict[str, object], timing: dict[str, object]) -> str:
+    seconds = [f"{r['duckdb']:.3f}" for r in _rows(before)]
+    machine = before["machine"]
+    assert isinstance(machine, dict)
+    now = [f"{r['duckdb']:.3f}" for r in _rows(timing)]
+    return (
+        "Before the bulk load, one run of the earlier code gave DuckDB times of "
+        f"{_join(seconds)} seconds (load average {machine['load_average_start']} "
+        f"at the start, stored in benchmarks/results/timing_before_bulk_load.json). "
+        f"The same sizes now take {_join(now)} seconds."
     )
 
 
@@ -94,13 +139,18 @@ def _join(items: list[str]) -> str:
     return ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def prose_parts(data: dict[str, object], timing: dict[str, object]) -> list[str]:
+def prose_parts(
+    data: dict[str, object], timing: dict[str, object], before: dict[str, object]
+) -> list[str]:
     total = data["mutants"]
     return [
         method_line(data),
         f"for these {total} defects",
         f"This runs the {total} mutants",
         ratio_line(timing),
+        trend_line(timing),
+        busy_line(timing),
+        before_line(before, timing),
     ]
 
 
@@ -113,13 +163,8 @@ def prose_problems(data: dict[str, object], timing: dict[str, object]) -> list[s
     if len(classes) != 9:
         problems.append("the number of classes is not 9")
     rows = _rows(timing)
-    ratios = [r["duckdb"] / r["python"] for r in rows]
-    if not all(x > 1 for x in ratios):
-        problems.append("pure Python is not faster than DuckDB at every size")
-    if ratios != sorted(set(ratios)):
-        problems.append("the DuckDB to Python ratio does not grow with the size")
-    if [r["duckdb_runs"] for r in rows] != [5, 5, 1]:
-        problems.append("DuckDB runs are not 5, 5 and 1")
+    if [r["duckdb_runs"] for r in rows] != [5, 5, 5]:
+        problems.append("DuckDB runs are not 5, 5 and 5")
     if timing["runs"] != 5:
         problems.append("the timing runs are not 5")
     return problems

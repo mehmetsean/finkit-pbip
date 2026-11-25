@@ -32,7 +32,6 @@ SIZES = (10_000, 100_000, 1_000_000)
 RUNS = 5
 THREADS = 2
 SEED = 7
-SLOW_SIZE = 100_000
 
 
 def cpu_name() -> str:
@@ -109,7 +108,6 @@ def time_size(
     edges: tuple[Edge, ...],
 ) -> dict[str, object]:
     layout = build_layout(lines, edges, rows)
-    duckdb_runs = RUNS if len(inputs.journal_lines) <= SLOW_SIZE else 1
     as_of: date = max(x.posting_date for x in inputs.journal_lines)
 
     def run_sql() -> object:
@@ -119,8 +117,8 @@ def time_size(
     return {
         "lines": len(inputs.journal_lines),
         "python": median_seconds(lambda: reference(inputs, rows, lines, edges)),
-        "duckdb": median_seconds(run_sql, duckdb_runs),
-        "duckdb_runs": duckdb_runs,
+        "duckdb": median_seconds(run_sql),
+        "duckdb_runs": RUNS,
         "pandas": median_seconds(lambda: pandas_groupby(inputs)),
     }
 

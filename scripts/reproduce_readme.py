@@ -52,6 +52,7 @@ def main(argv: list[str]) -> int:
     timing_path = STORED / "timing.json"
     data = benchtext.load(out / "mutations.json")
     timing = benchtext.load(timing_path)
+    before = benchtext.load(STORED / "timing_before_bulk_load.json")
     print(benchtext.headline(data))
     print(benchtext.mutation_table(data))
     print(benchtext.timing_table(timing))
@@ -71,7 +72,7 @@ def main(argv: list[str]) -> int:
         (doc, "docs/benchmark.md", benchtext.headline(data)),
         (readme, "README.md", benchtext.headline(data)),
     ]
-    for part in benchtext.prose_parts(data, timing):
+    for part in benchtext.prose_parts(data, timing, before):
         wanted.append((doc, "docs/benchmark.md", part))
     problems += benchtext.prose_problems(data, timing)
     for text, name, part in wanted:

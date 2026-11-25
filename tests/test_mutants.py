@@ -111,7 +111,8 @@ def test_the_docs_table_is_the_stored_results() -> None:
     assert benchtext.headline(data) in doc
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert benchtext.headline(data) in readme
-    for part in benchtext.prose_parts(data, timing):
+    before = benchtext.load(RESULTS / "timing_before_bulk_load.json")
+    for part in benchtext.prose_parts(data, timing, before):
         assert part in doc
     assert benchtext.prose_problems(data, timing) == []
 
@@ -416,17 +417,50 @@ def test_the_prose_checks_fail_on_a_changed_result() -> None:
     assert benchtext.prose_problems(data, timing) == []
     rows = timing["rows"]
     assert isinstance(rows, list)
-    slow = {**timing, "rows": [{**r, "python": r["duckdb"] * 2} for r in rows]}
-    assert "pure Python is not faster than DuckDB at every size" in (
-        benchtext.prose_problems(data, slow)
-    )
-    flat = {**timing, "rows": [{**r, "duckdb": r["python"] * 9} for r in rows]}
-    assert "the DuckDB to Python ratio does not grow with the size" in (
-        benchtext.prose_problems(data, flat)
-    )
-    assert benchtext.ratio_line(timing) == (
-        "DuckDB took 30, 58 and 124 times as long as pure Python at "
+    assert [r["duckdb_runs"] for r in rows] == [5, 5, 5]
+    fewer = {**timing, "rows": [{**r, "duckdb_runs": 1} for r in rows]}
+    assert "DuckDB runs are not 5, 5 and 5" in benchtext.prose_problems(data, fewer)
+
+
+def test_the_timing_sentences_follow_the_numbers() -> None:
+    def make(pairs: list[tuple[float, float]], load: float, cores: int) -> dict:
+        rows = [
+            {"lines": 10 ** (i + 4), "python": p, "duckdb": d, "duckdb_runs": 5}
+            for i, (p, d) in enumerate(pairs)
+        ]
+        return {
+            "machine": {"load_average_start": load, "cores": cores},
+            "rows": rows,
+        }
+
+    falling = make([(1.0, 3.0), (2.0, 3.0), (4.0, 4.0)], 12.5, 10)
+    assert benchtext.ratio_line(falling) == (
+        "DuckDB took 3.0, 1.5 and 1.0 times as long as pure Python at "
         "10,000, 100,000 and 1,000,000 lines."
+    )
+    assert (
+        benchtext.trend_line(falling) == "The ratio fell as the number of lines grew."
+    )
+    rising = make([(1.0, 1.0), (1.0, 2.0), (1.0, 3.0)], 1.0, 10)
+    assert benchtext.trend_line(rising) == "The ratio rose as the number of lines grew."
+    mixed = make([(1.0, 1.0), (1.0, 3.0), (1.0, 2.0)], 1.0, 10)
+    assert "did not move in one direction" in benchtext.trend_line(mixed)
+    assert benchtext.busy_line(falling) == (
+        "The machine was busy: the load average at the start (12.5) was above "
+        "the number of cores (10), so the seconds are rough."
+    )
+    assert benchtext.busy_line(rising) == (
+        "The machine was not busy: the load average at the start (1.0) was not "
+        "above the number of cores (10)."
+    )
+    assert benchtext.busy_line(make([(1.0, 1.0)], 10.0, 10)).startswith(
+        "The machine was not busy"
+    )
+    assert benchtext.before_line(falling, rising) == (
+        "Before the bulk load, one run of the earlier code gave DuckDB times of "
+        "3.000, 3.000 and 4.000 seconds (load average 12.5 at the start, stored "
+        "in benchmarks/results/timing_before_bulk_load.json). The same sizes now "
+        "take 1.000, 2.000 and 3.000 seconds."
     )
 
 
