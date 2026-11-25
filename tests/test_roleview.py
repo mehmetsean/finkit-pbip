@@ -365,6 +365,16 @@ def test_data_errors() -> None:
         visible(two(role), twice, ("R",))
 
 
+def test_a_missing_column_is_reported_even_when_another_role_leaves_the_table_open() -> (
+    None
+):
+    first = Role("R", (Permission("B", '[f] = "1"'),))
+    second = Role("S", (Permission("A", '[g] = "1"'),))
+    bad: Tables = {**TWO, "A": (("k",), [("x",), ("y",)])}
+    with fails("column 'A.g' is not in the data"):
+        visible(two(first, second), bad, ("R", "S"))
+
+
 def test_a_key_with_no_dimension_row_is_not_checked_when_nothing_is_hidden() -> None:
     lost: Tables = {**TWO, "B": (("id", "k", "f"), [("b1", "z", "1")])}
     role = Role("R", (Permission("B", '[f] = "1"'),))

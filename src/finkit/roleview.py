@@ -77,14 +77,18 @@ def _check_data(model: Model, tables: Tables) -> None:
 def _direct(roles: list[Role], name: str, tables: Tables) -> list[Row]:
     header, rows = tables[name]
     rules: list[Filter] = []
+    open_role = False
     for role in roles:
         own = [parse_filter(p.filter) for p in role.permissions if p.table == name]
         if not own:
-            return list(rows)
-        rules.append(own[0])
+            open_role = True
+        else:
+            rules.append(own[0])
     for rule in rules:
         for column, _ in rule.terms:
             _index(tables, name, column)
+    if open_role:
+        return list(rows)
     kept: list[Row] = []
     for row in rows:
         cells = dict(zip(header, row, strict=True))

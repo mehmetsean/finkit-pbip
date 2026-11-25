@@ -257,6 +257,11 @@ def test_a_linked_or_broken_role_file_is_refused(tmp_path: Path) -> None:
         read_model(target)
 
 
+def test_extra_blank_lines_after_the_read_line_are_accepted() -> None:
+    text = "role R\n\tmodelPermission: read\n\n\n\ttablePermission T = FALSE()\n\n"
+    assert parse_role(text, "R.tmdl") == Role("R", (Permission("T", "FALSE()"),))
+
+
 def role_text(table: str, rule: str) -> str:
     return f"role R\n\tmodelPermission: read\n\n\ttablePermission {table} = {rule}\n"
 
