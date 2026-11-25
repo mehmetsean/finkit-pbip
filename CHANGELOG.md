@@ -7,6 +7,7 @@
 - DATA.md says where the data comes from. The timing script reads the folder for its sample from `FINKIT_SCRATCH`.
 - The DuckDB reference loads rows in one bulk insert instead of one row at a time. The output is the same (agreement and golden tests), and the timing table in docs/benchmark.md is measured again.
 - README and spec: the CI text matches the workflow, and the spec marks built parts as built.
+- Three row level security roles in the model (Payables, Receivables and ProfitAndLoss) with filters inside a small grammar. The strict reader reads role files, the contract and the snapshot pin every role and filter, and src/finkit/roleview.py gives the rows of the `build-data` tables each role is expected to see. contract/dax_snapshot.json has a new `role_filters` key and contract/model.json a new `roles` key. The role filters have not been run on an engine (docs/limits.md).
 
 ## v0.1.0
 

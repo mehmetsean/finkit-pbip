@@ -20,6 +20,23 @@ contract/dax_snapshot.json holds a hash of every DAX expression. `finkit check m
 
 Check: `test_a_changed_expression_fails_until_the_snapshot_changes` in tests/test_contract.py changes an expression and expects the failure, and `test_a_change_in_white_space_is_not_a_change` shows the hash ignores white space. The mutation benchmark counts five changed expressions as caught for this reason, and docs/benchmark.md says what that means.
 
+## Role filters were not run on an engine
+
+The model has three security roles (Payables, Receivables and ProfitAndLoss) written as TMDL text. No engine has loaded them, so nothing here says what a signed-in user sees in Power BI. The filters are kept inside a small grammar (docs/mapping.md, "Security roles") so that plain Python can read them, and src/finkit/roleview.py gives the rows of the `build-data` tables that each role is expected to see. That reference is a statement of intent with tests, not an engine result.
+
+Not checked on an engine:
+
+- How an engine compares text. The reference compares exactly, so `"pl"` does not match `"PL"`. Letter case, trailing spaces and blank cells on an engine were not checked.
+- How an engine passes a filter along a relationship. The reference passes it from the one side to the many side of an active, single direction relationship and refuses any other active shape.
+- How an engine joins two roles. The reference joins the filters table by table with OR and then follows the relationships. That can show more rows than the two roles show apart.
+- What a measure returns under a role. The reference returns rows and computes no measure.
+- A key with no row in a filtered dimension. The reference stops with an error.
+- Whether the Microsoft serializer reads and writes the role files unchanged. The role files were written by hand, and the round trip has not been run since they were added.
+
+Known openings in the shipped roles: every role sees DimDate, DimStatementLine, BridgeStatementLine and BridgeLeaf in full, so it sees the label of every statement line. Payables sees every vendor and Receivables every customer. No role members are in the files.
+
+Check: `pytest --no-cov tests/test_rolefilter.py tests/test_tmdlread_roles.py tests/test_contract_roles.py tests/test_roleview.py tests/test_docs_roles.py`. In tests/test_roleview.py, `test_the_text_compare_is_exact`, `test_two_roles_are_joined_table_by_table_which_is_wider_than_the_row_union`, `test_other_relationship_shapes_are_refused`, `test_tables_that_no_filter_reaches_are_returned_whole` and `test_a_filter_on_the_account_table_alone_leaves_the_party_tables_open` pin the rules and openings above, and `test_data_errors` pins the error for a key with no row. In tests/test_contract_roles.py, `test_a_changed_filter_fails_until_the_snapshot_changes` shows the gate. The round trip needs Docker: `bash scripts/tmdl_check_docker.sh`.
+
 ## No model hygiene analyzer is run in CI
 
 No model hygiene analyzer is run in CI. The manual steps, which use your own install, are in docs/best-practice-rules.md, and the reasons are in docs/adr/0010-best-practice-rules-manual.md. No result from one is claimed.
@@ -62,4 +79,4 @@ Check: `python scripts/reproduce_readme.py out --check` reruns the mutation suit
 
 The shipped statement map, layout and bridge fit the synthbiz 0.3.0 chart of accounts only. Another chart needs its own map (docs/mapping.md, "Mapping a real export"). Balance sheet lines are cumulative from the first journal period, with no opening balances and no closing entries. The local check page runs the Python reference only and was tried in Chromium only. The README "Limits" section lists more.
 
-Check: `pytest tests/test_localcheck.py tests/test_carry_over.py` runs the tests of the reference rules, and `pytest tests/test_synthbiz.py` builds a synthbiz sample with the shipped map.
+Check: `pytest --no-cov tests/test_localcheck.py tests/test_carry_over.py` runs the tests of the reference rules, and `pytest --no-cov tests/test_synthbiz.py` builds a synthbiz sample with the shipped map.
