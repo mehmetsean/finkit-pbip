@@ -826,3 +826,65 @@ def test_an_empty_existing_folder_is_filled_and_then_replaced(tmp_path: Path) ->
     ) == "written by finkit site\n"
     assert main(["site", "--out", str(out), "--seed", "102"]) == 0
     assert "seed 102" in (out / "index.html").read_text(encoding="utf-8")
+
+
+def test_the_marker_is_written_and_moved_first(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    written: list[str] = []
+    moved: list[str] = []
+    real_write = Path.write_text
+    real_replace = os.replace
+
+    def spy_write(self: Path, *args: object, **kwargs: object) -> int:
+        written.append(self.name)
+        return real_write(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    def spy_replace(src: Path, dst: Path) -> None:
+        moved.append(Path(dst).name)
+        real_replace(src, dst)
+
+    monkeypatch.setattr(Path, "write_text", spy_write)
+    monkeypatch.setattr(os, "replace", spy_replace)
+    assert main(["site", "--out", str(tmp_path / "out")]) == 0
+    assert len(written) > 5
+    assert written[0] == ".finkit-site"
+    assert moved[0] == ".finkit-site"
+    assert sorted(moved) == sorted(written)
+
+
+def test_a_crash_after_the_first_move_leaves_a_folder_that_a_rerun_replaces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "out"
+    real_replace = os.replace
+    count = {"n": 0}
+
+    def crashing(src: Path, dst: Path) -> None:
+        count["n"] += 1
+        if count["n"] == 3:
+            raise OSError(5, "Input/output error")
+        real_replace(src, dst)
+
+    monkeypatch.setattr(os, "replace", crashing)
+    assert main(["site", "--out", str(out)]) == 1
+    assert (out / ".finkit-site").is_file()
+    assert len(list(out.iterdir())) == 2
+    monkeypatch.setattr(os, "replace", real_replace)
+    assert main(["site", "--out", str(out), "--seed", "101"]) == 0
+    assert "seed 101" in (out / "index.html").read_text(encoding="utf-8")
+
+
+def test_an_oserror_without_a_message_is_a_clean_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    def failing(self: Path, *args: object, **kwargs: object) -> int:
+        raise OSError("no code")
+
+    assert OSError("no code").strerror is None
+    monkeypatch.setattr(Path, "write_text", failing)
+    assert main(["site", "--out", str(tmp_path / "out")]) == 1
+    err = capsys.readouterr().err
+    assert err == "Error: out: could not write the site (unknown error)\n"
