@@ -246,3 +246,16 @@ def test_the_shell_facts_in_the_limits_page_hold() -> None:
         "mapping/layout.csv",
         "mapping/statement_map.csv",
     ]
+
+
+def test_ci_text_matches_the_workflow() -> None:
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8")
+    readme = (ROOT / "README.md").read_text("utf-8")
+    section = readme.split("## Checks run locally", 1)[1].split("## Limits", 1)[0]
+    assert "none ran in CI" not in readme
+    assert "CI starts when the repo is public" not in readme
+    assert "test job in .github/workflows/ci.yml runs ruff" in section
+    assert "tmdl job" in section
+    assert "if: ${{ !github.event.repository.private }}" in ci.split("  tmdl:")[1]
+    for command in ("ruff check .", "pytest", "finkit site"):
+        assert f"- run: {command}" in ci.split("  tmdl:")[0]
