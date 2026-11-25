@@ -752,6 +752,8 @@ def _read_roles(folder: Path) -> list[Role]:
 
 
 def read_model(definition: Path) -> Model:
+    if kind_of(definition) == "link":
+        raise ValueError(f"{plain(definition.name[:80])}: is a symbolic link, not read")
     _check_top(definition)
     folder = definition / "tables"
     tables = []

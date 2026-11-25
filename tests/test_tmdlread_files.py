@@ -163,3 +163,18 @@ def test_the_file_cap_itself_is_read(tmp_path: Path) -> None:
         refs.append(f"ref table {name}\n")
     model.write_text(model.read_text("utf-8") + "".join(refs), encoding="utf-8")
     assert len(read_model(target).tables) == MAX_FILES == 200
+
+
+def test_a_linked_definition_folder_is_refused(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    link = tmp_path / "linked"
+    link.symlink_to(target)
+    with fails("linked: is a symbolic link, not read"):
+        read_model(link)
+
+
+def test_a_link_to_nothing_is_refused_as_a_link(tmp_path: Path) -> None:
+    link = tmp_path / "linked"
+    link.symlink_to(tmp_path / "gone")
+    with fails("linked: is a symbolic link, not read"):
+        read_model(link)
