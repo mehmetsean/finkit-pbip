@@ -44,7 +44,7 @@ For the reference, add a layout.csv and a bridge.csv for your own lines (start f
 
 ## Checks run locally
 
-ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit check`, a `finkit build-data` and a `finkit reference` run on a synthbiz sample and the TMDL round trip in Docker. The TMDL round trip needs Docker, so run the Docker command above.
+ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit check` and the TMDL round trip in Docker. pytest covers the `finkit build-data` and `finkit reference` runs on synthbiz samples through tests/test_synthbiz.py and tests/test_synthbiz_reference.py. The TMDL round trip needs Docker, so run the Docker command above.
 
 ## Limits
 

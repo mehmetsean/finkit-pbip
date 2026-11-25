@@ -93,3 +93,19 @@ def test_every_skip_reason_is_in_the_guide() -> None:
     for result in ref.identities:
         assert result.status == "SKIP"
         assert result.detail in MAPPING
+
+
+PATH_RE = re.compile(
+    r"\b((?:tests|scripts|src/finkit|docs|mapping)/[A-Za-z0-9_./-]+\.[a-z]+)"
+)
+
+
+def test_every_file_named_in_the_docs_exists() -> None:
+    texts = [ROOT / "README.md", *ROOT.glob("docs/**/*.md")]
+    texts = [x for x in texts if x.name != "spec.md"]
+    names = set()
+    for path in texts:
+        names.update(PATH_RE.findall(path.read_text("utf-8")))
+    assert len(names) > 10
+    missing = sorted(n for n in names if not (ROOT / n).exists())
+    assert missing == []
