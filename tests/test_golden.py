@@ -52,7 +52,11 @@ def test_the_python_reference_equals_the_golden_file(
     seed, python, _ = runs
     golden = json.loads(GOLDEN.golden_path(seed).read_text(encoding="utf-8"))
     assert python == golden
-    assert len(golden["files"]["statements.csv"]["rows"]) == 21 * 12
+    with (ROOT / "mapping" / "layout.csv").open(newline="", encoding="utf-8") as f:
+        layout_lines = len(list(csv.DictReader(f)))
+    assert layout_lines > 0
+    rows = golden["files"]["statements.csv"]["rows"]
+    assert len(rows) == layout_lines * GOLDEN.MONTHS
 
 
 def test_the_sql_reference_equals_the_golden_file(

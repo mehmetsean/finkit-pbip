@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from datetime import date, timedelta
 
@@ -57,7 +58,9 @@ def test_python_and_sql_agree_on_every_output(case: tuple[Inputs, date]) -> None
 @settings(max_examples=40, deadline=None)
 def test_the_default_as_of_date_agrees(inputs: Inputs) -> None:
     if not inputs.journal_lines:
-        with pytest.raises(ValueError, match="no journal lines: give an as-of date"):
+        with pytest.raises(
+            ValueError, match=re.escape("no journal lines: give an as-of date")
+        ):
             sql_reference_tables(inputs, MAP, LAYOUT, None)
         return
     python, sql = both(inputs, None)
