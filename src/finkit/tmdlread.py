@@ -464,11 +464,12 @@ def _build(
         tuple(properties),
         group,
     )
-    if is_field(table):
-        try:
-            parse_rows(_field_source(table))
-        except ValueError as e:
-            raise ValueError(f"{plain(file)}: {e}") from None
+    for part in table.partitions:
+        if part.kind == CALCULATED:
+            try:
+                parse_rows(part.source)
+            except ValueError as e:
+                raise ValueError(f"{plain(file)}: {e}") from None
     return table
 
 
@@ -476,11 +477,6 @@ def is_field(table: Table) -> bool:
     return any(p.kind == CALCULATED for p in table.partitions) or any(
         c.group_by or c.metadata for c in table.columns
     )
-
-
-def _field_source(table: Table) -> str:
-    found = [p.source for p in table.partitions if p.kind == CALCULATED]
-    return found[0] if found else ""
 
 
 def _close(props: dict[str, str], file: str, number: int) -> Relationship:

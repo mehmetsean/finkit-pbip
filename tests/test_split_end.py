@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from finkit.roleview import visible
+from finkit.roleview import Tables, visible
 from finkit.sitesvg import relationship_svg
 from finkit.tmdlread import (
     CalcGroup,
@@ -69,7 +69,7 @@ def test_the_role_rows_follow_a_table_name_with_a_dot() -> None:
         (link("'F.x'.k", "'D.y'.k"),),
         roles=(Role("R", ()),),
     )
-    data = {"F.x": (("k",), [("1",)]), "D.y": (("k",), [("1",)])}
+    data: Tables = {"F.x": (("k",), [("1",)]), "D.y": (("k",), [("1",)])}
     assert visible(model, data, ("R",)) == {"F.x": [("1",)], "D.y": [("1",)]}
 
 
