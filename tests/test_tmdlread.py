@@ -463,3 +463,43 @@ def test_parameters_pin_the_meta_and_not_the_value() -> None:
         'FiscalStartMonth | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = "Number"]'
     )
     assert "C:" not in "".join(model.parameters)
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (HEAD + "\tcolumn a\n\t\tlineageTag: x\n", "x.tmdl: line 4: unexpected text"),
+        (
+            HEAD + "\tcolumn a\n\t\tdataType: string\n\tannotation Foo = 1\n",
+            "x.tmdl: line 5: unexpected text",
+        ),
+        (
+            HEAD + "\tmeasure M = 1\n\t\tisHidden: true\n",
+            "x.tmdl: line 4: wrong form for isHidden",
+        ),
+        (HEAD + "\t// note\n", "x.tmdl: line 3: unexpected text"),
+        (
+            HEAD + "\tmeasure M =\n\t\t\tA\n\n\t\t\tB\n",
+            "x.tmdl: line 6: unexpected text",
+        ),
+        ("﻿" + HEAD, "x.tmdl: line 1: expected a table line"),
+    ],
+)
+def test_forms_outside_the_accepted_tmdl_form_are_refused(
+    text: str, message: str
+) -> None:
+    with fails(message):
+        parse_table(text, "x.tmdl")
+
+
+def test_a_bom_in_a_file_is_refused_with_a_line_number(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    path = target / "tables" / "DimVendor.tmdl"
+    path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
+    with fails("DimVendor.tmdl: line 1: expected a table line"):
+        read_model(target)
+
+
+def test_a_table_description_line_is_accepted_and_ignored() -> None:
+    table = parse_table(HEAD + "\t/// note\n\tcolumn a\n", "x.tmdl")
+    assert [c.name for c in table.columns] == ["a"]

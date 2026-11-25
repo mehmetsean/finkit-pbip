@@ -209,6 +209,19 @@ The check reads the TMDL text with src/finkit/tmdlread.py. It handles only the f
 
 A value cell of the query results has at most 18 digits, with an optional minus sign.
 
+## Accepted TMDL form
+
+The contract check reads the model files with a strict reader (src/finkit/tmdlread.py) that accepts only the form the serializer writes back for this model. The Docker round trip (`bash scripts/tmdl_check_docker.sh`) is the authority on that form; the reader is not a general TMDL parser. It refuses these, with the file name and line number, and this is by design:
+
+- `lineageTag` and annotation lines (the round trip writes none for this model).
+- A flag written with a value, such as `isHidden: true` (the form is the bare word `isHidden`).
+- `//` comment lines. A `///` description line before an object is read and ignored.
+- A blank line inside a multi-line measure expression.
+- A byte order mark at the start of a file.
+- Any property, line or indentation that the reader does not know.
+
+A change that makes the reader refuse a file is fixed by writing the file in the serialized form, or, if the serializer starts to write a new line for the model, by teaching the reader that line in the same change.
+
 ## reference
 
     finkit reference SOURCE --map statement_map.csv --layout layout.csv --bridge bridge.csv [--column-map cm.json] [--as-of YYYY-MM-DD] --out OUTDIR [--force] [--engine python|sql]
