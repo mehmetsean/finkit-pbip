@@ -87,7 +87,7 @@ def test_cli_version(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as info:
         main(["--version"])
     assert info.value.code == 0
-    assert capsys.readouterr().out == "0.0.1\n"
+    assert capsys.readouterr().out == "0.1.0\n"
 
 
 def test_cli_needs_a_command() -> None:
