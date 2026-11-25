@@ -85,3 +85,11 @@ def test_no_will_in_public_text() -> None:
     bad = [p.name for p in paths if WILL.search(p.read_text("utf-8"))]
     assert bad == []
     assert len(paths) > 8
+
+
+def test_every_skip_reason_is_in_the_guide() -> None:
+    ref = reference(Inputs(), (), (), (), date(2025, 1, 31))
+    assert len(ref.identities) == 8
+    for result in ref.identities:
+        assert result.status == "SKIP"
+        assert result.detail in MAPPING

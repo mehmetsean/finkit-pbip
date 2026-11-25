@@ -69,8 +69,7 @@ def run_reference_command(args: argparse.Namespace) -> int:
         print(printable(f"Error: {e}"), file=sys.stderr)
         return 1
     for result in results:
-        mark = "PASS" if result.ok else "FAIL"
-        print(printable(f"{mark}: {result.name}: {result.detail}"))
+        print(printable(f"{result.status}: {result.name}: {result.detail}"))
     print(printable(f"reference: wrote {len(REFERENCE_FILES)} files to {args.out}"))
     return 0 if all(r.ok for r in results) else 1
 

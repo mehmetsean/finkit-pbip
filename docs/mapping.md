@@ -132,9 +132,9 @@ It reads the same source folder as `build-data`, computes everything with plain 
 - `cash_flow.csv`: period, net_income_cents, non_cash_cents, operating_wc_cents, investing_cents, financing_cents, net_change_cents
 - `aging_ar.csv` and `aging_ap.csv`: scope, party_id, current_cents, d1_30_cents, d31_60_cents, d61_90_cents, over_90_cents, total_cents. One PARTY row per party with an open amount, then one TOTAL row with an empty party_id.
 - `budget_vs_actual.csv`: period, line_id, label, actual_cents, budget_cents, variance_cents, variance_bp. variance_bp is empty when the budget is 0.
-- `identities.csv`: name, ok, detail
+- `identities.csv`: name, status, detail
 
-It prints one PASS or FAIL line per identity and exits with status 1 if any identity fails. The files are written in that case too. On a bad input it prints one `Error:` line and exits with status 1. The cells of text columns (labels, names) are written as they are, see the spreadsheet note under build-data.
+It prints one PASS, FAIL or SKIP line per identity and exits with status 1 if any identity fails. A SKIP line means there was nothing to check, and the reason follows on the same line (no journal lines, no periods, no account with role CASH, no invoices up to the as-of date, no invoices and no postings to the control account, or none of the four total lines is in the layout). A SKIP does not change the exit status, so an empty ledger with an as-of date exits with 0 and prints only SKIP lines. In identities.csv the column status holds PASS, FAIL or SKIP. The files are written in that case too. On a bad input it prints one `Error:` line and exits with status 1. The cells of text columns (labels, names) are written as they are, see the spreadsheet note under build-data.
 
 Check it on synthetic data:
 
@@ -157,10 +157,10 @@ Check it on synthetic data:
 
 - journal entries balance: debit minus credit is 0 for every je_id.
 - assets equal liabilities plus equity plus current earnings: for every period, from the account types, without the layout.
-- layout totals equal the account type totals: only for the lines TOTAL_ASSETS, TOTAL_LIABILITIES, TOTAL_EQUITY and TOTAL_LIABILITIES_AND_EQUITY that exist in your layout. The check is left out when none of them exists.
+- layout totals equal the account type totals: only for the lines TOTAL_ASSETS, TOTAL_LIABILITIES, TOTAL_EQUITY and TOTAL_LIABILITIES_AND_EQUITY that exist in your layout. Any other line is not checked against the ledger. When none of the four exists the result is SKIP.
 - cash flow equals the change in cash: net change against the movement of the accounts with role CASH, every period.
 - aging buckets equal open receivables: the bucket total against the sum of invoices less receipts at the as-of date.
-- aging buckets equal open payables: the same for payables.
+- aging buckets equal open payables: the same for payables. These two aging checks prove that the buckets lose no cents against a second computation of the open total (billed less settled, written without the per invoice code of the aging). They do not prove that the settlement rule is right.
 - open receivables equal the control account: the subledger against the AR_CONTROL accounts, with postings up to the as-of date.
 - open payables equal the control account: the same for AP_CONTROL.
 

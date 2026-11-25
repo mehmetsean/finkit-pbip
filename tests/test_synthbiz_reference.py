@@ -48,7 +48,7 @@ def test_every_identity_holds(sample: tuple[Path, Path, int]) -> None:
     _, out, code = sample
     rows = read(out / "identities.csv")
     assert len(rows) == 8
-    assert [r["name"] for r in rows if r["ok"] != "true"] == []
+    assert [r["name"] for r in rows if r["status"] != "PASS"] == []
     assert code == 0
 
 

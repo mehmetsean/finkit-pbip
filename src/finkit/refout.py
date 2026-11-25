@@ -103,8 +103,8 @@ def reference_tables(ref: Reference) -> dict[str, Table]:
             ],
         ),
         "identities.csv": (
-            ("name", "ok", "detail"),
-            [(r.name, "true" if r.ok else "false", r.detail) for r in ref.identities],
+            ("name", "status", "detail"),
+            [(r.name, r.status, r.detail) for r in ref.identities],
         ),
     }
 

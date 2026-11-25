@@ -10,6 +10,7 @@ PERIOD = "period"
 ENUM = "enum"
 
 ACCOUNT_TYPES = frozenset({"ASSET", "LIABILITY", "EQUITY", "REVENUE", "EXPENSE"})
+RESULT_TYPES = ("REVENUE", "EXPENSE")
 NORMAL_BALANCES = frozenset({"DEBIT", "CREDIT"})
 ROLES = frozenset(
     {

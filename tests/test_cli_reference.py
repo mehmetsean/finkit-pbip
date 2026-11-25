@@ -1,12 +1,16 @@
 import csv
+import errno
+import json
 import re
 from pathlib import Path
 
 import pytest
 
+import finkit.build as fb
+from finkit.build import build_data
 from finkit.cli import main
 from finkit.refout import REFERENCE_FILES
-from helpers import LAYOUT_EDGES, LAYOUT_LINES, MAP, write_source
+from helpers import BUDGET, LAYOUT_EDGES, LAYOUT_LINES, MAP, write_source
 
 
 def setup(tmp_path: Path) -> list[str]:
@@ -97,8 +101,8 @@ def test_output_files_by_hand(tmp_path: Path) -> None:
     ]
     assert "2025-02,REVENUE,Revenue,0,0,0," in lines(out / "budget_vs_actual.csv")
     assert lines(out / "identities.csv")[:2] == [
-        "name,ok,detail",
-        "journal entries balance,true,6 entries",
+        "name,status,detail",
+        "journal entries balance,PASS,6 entries",
     ]
 
 
@@ -125,7 +129,7 @@ def test_failed_identity_returns_one_and_still_writes(
     assert main([*args, "--out", str(out)]) == 1
     printed = capsys.readouterr().out.splitlines()
     assert "FAIL: journal entries balance: 'JE-1' off by 500" in printed
-    assert "journal entries balance,false,'JE-1' off by 500" in lines(
+    assert "journal entries balance,FAIL,'JE-1' off by 500" in lines(
         out / "identities.csv"
     )
 
@@ -213,3 +217,169 @@ def test_empty_journal_needs_an_as_of_date(
     assert main([*args, "--out", str(tmp_path / "out")]) == 1
     assert capsys.readouterr().err == "Error: no journal lines: give an as-of date\n"
     assert main([*args, "--out", str(tmp_path / "out"), "--as-of", "2025-01-31"]) == 0
+
+
+def test_layout_without_total_lines_prints_skip(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = setup(tmp_path)
+    for name in ("layout.csv", "bridge.csv"):
+        path = tmp_path / name
+        text = path.read_text(encoding="utf-8")
+        text = text.replace("TOTAL_ASSETS", "ASSET_SUM").replace("TOTAL_LE", "LE_SUM")
+        path.write_text(text, encoding="utf-8")
+    out = tmp_path / "out"
+    assert main([*args, "--out", str(out)]) == 0
+    skip = (
+        "SKIP: layout totals equal the account type totals: "
+        "none of the four total lines is in the layout"
+    )
+    printed = capsys.readouterr().out.splitlines()
+    assert skip in printed
+    assert len([x for x in printed if x.startswith("PASS: ")]) == 7
+    assert (
+        "layout totals equal the account type totals,SKIP,"
+        "none of the four total lines is in the layout"
+    ) in lines(out / "identities.csv")
+
+
+def test_empty_journal_with_as_of_skips_and_exits_zero(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = setup(tmp_path)
+    journal = tmp_path / "src" / "journal_lines.csv"
+    journal.write_text(
+        "line_id,je_id,posting_date,account_id,debit_cents,credit_cents\n",
+        encoding="utf-8",
+    )
+    for name, header in EMPTY.items():
+        (tmp_path / "src" / f"{name}.csv").write_text(header, encoding="utf-8")
+    out = tmp_path / "out"
+    assert main([*args, "--out", str(out), "--as-of", "2025-01-31"]) == 0
+    printed = capsys.readouterr().out.splitlines()
+    assert printed[:2] == [
+        "SKIP: journal entries balance: no journal lines",
+        "SKIP: assets equal liabilities plus equity plus current earnings: no periods",
+    ]
+    assert len([x for x in printed if x.startswith("SKIP: ")]) == 8
+    assert [x for x in printed if x.startswith(("PASS", "FAIL"))] == []
+    rows = lines(out / "identities.csv")
+    assert len(rows) == 9
+    assert all(",SKIP," in row for row in rows[1:])
+
+
+def test_skip_does_not_hide_a_failure(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = setup(tmp_path)
+    assert main([*args, "--out", str(tmp_path / "out"), "--as-of", "2025-01-01"]) == 0
+    skips = [x for x in capsys.readouterr().out.splitlines() if x.startswith("SKIP")]
+    assert len(skips) == 4
+    journal = tmp_path / "src" / "journal_lines.csv"
+    text = journal.read_text(encoding="utf-8")
+    journal.write_text(text.replace(",1100,10000,0", ",1100,10500,0"), encoding="utf-8")
+    out = tmp_path / "out2"
+    assert main([*args, "--out", str(out), "--as-of", "2025-01-01"]) == 1
+    printed = capsys.readouterr().out
+    assert "FAIL: journal entries balance" in printed
+    assert "SKIP: aging buckets equal open receivables" in printed
+
+
+def test_column_map_option(tmp_path: Path) -> None:
+    args = setup(tmp_path)
+    plain_out = tmp_path / "plain"
+    assert main([*args, "--out", str(plain_out)]) == 0
+    journal = tmp_path / "src" / "journal_lines.csv"
+    text = journal.read_text(encoding="utf-8")
+    first, rest = text.split("\n", 1)
+    first = first.replace("debit_cents", "Debit").replace("credit_cents", "Credit")
+    journal.write_text(first + "\n" + rest, encoding="utf-8")
+    cmap = tmp_path / "cm.json"
+    cmap.write_text(
+        json.dumps(
+            {"journal_lines": {"debit_cents": "Debit", "credit_cents": "Credit"}}
+        )
+    )
+    assert main([*args, "--out", str(tmp_path / "bad")]) == 1
+    mapped = tmp_path / "mapped"
+    assert main([*args, "--column-map", str(cmap), "--out", str(mapped)]) == 0
+    for name in REFERENCE_FILES:
+        assert (mapped / name).read_bytes() == (plain_out / name).read_bytes()
+
+
+def test_bad_column_map_file(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    args = setup(tmp_path)
+    cmap = tmp_path / "cm.json"
+    cmap.write_text("[]")
+    assert main([*args, "--column-map", str(cmap), "--out", str(tmp_path / "o")]) == 1
+    assert capsys.readouterr().err == "Error: cm.json: top level must be an object\n"
+    assert not (tmp_path / "o").exists()
+
+
+def test_budget_only_period_is_listed_in_budget_against_actual(
+    tmp_path: Path,
+) -> None:
+    args = setup(tmp_path)
+    budget = tmp_path / "src" / "budget_lines.csv"
+    budget.write_text(BUDGET + "B-3,2025-03,4000,500\n", encoding="utf-8")
+    out = tmp_path / "out"
+    assert main([*args, "--out", str(out)]) == 0
+    rows = lines(out / "budget_vs_actual.csv")
+    assert "2025-03,REVENUE,Revenue,0,500,-500,-10000" in rows
+    assert "2025-03,RENT,Rent,0,0,0," in rows
+    assert "2025-03,NET_INCOME,Net income,0,500,-500,-10000" in rows
+    assert len(rows) == 1 + 3 * 3
+    assert not any("2025-03" in x for x in lines(out / "statements.csv"))
+    assert not any("2025-03" in x for x in lines(out / "cash_flow.csv"))
+
+
+def test_reference_keeps_build_data_files_in_the_same_folder(
+    tmp_path: Path,
+) -> None:
+    args = setup(tmp_path)
+    out = tmp_path / "out"
+    source = tmp_path / "src"
+    build_data(source, tmp_path / "map.csv", out)
+    built = {p.name: p.read_bytes() for p in out.iterdir()}
+    assert len(built) == 7
+    assert main([*args, "--out", str(out)]) == 1
+    assert main([*args, "--out", str(out), "--force"]) == 0
+    for name, data in built.items():
+        assert (out / name).read_bytes() == data
+    assert len(list(out.iterdir())) == 13
+    assert not any(p.name.startswith(".out") for p in tmp_path.iterdir())
+
+
+def test_failed_write_keeps_the_old_reference_and_build_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    args = setup(tmp_path)
+    out = tmp_path / "out"
+    build_data(tmp_path / "src", tmp_path / "map.csv", out)
+    assert main([*args, "--out", str(out), "--force"]) == 0
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    journal = tmp_path / "src" / "journal_lines.csv"
+    text = journal.read_text(encoding="utf-8")
+    journal.write_text(text.replace(",1000,4000,0", ",1000,4400,0"), encoding="utf-8")
+    real = fb._write_csv
+    calls = {"count": 0}
+
+    def fail_third(path: Path, table: fb.Table) -> None:
+        calls["count"] += 1
+        if calls["count"] == 3:
+            raise OSError(errno.ENOSPC, "No space left on device")
+        real(path, table)
+
+    monkeypatch.setattr(fb, "_write_csv", fail_third)
+    assert main([*args, "--out", str(out), "--force"]) == 1
+    assert calls["count"] == 3
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == [
+        "bridge.csv",
+        "layout.csv",
+        "map.csv",
+        "out",
+        "src",
+    ]

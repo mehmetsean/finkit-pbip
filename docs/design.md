@@ -33,7 +33,7 @@ Module boundaries. The core modules import no io, csv, pathlib or os (tests/test
 
 Outside the core: `io.py` has `load_layout` and `load_bridge` next to the other loaders, `refout.py` turns a Reference into the six CSV files and `cli.py` has the `reference` command. Options and trade-offs for the sign rules are in docs/adr/0006-natural-sign-and-cumulative-balance.md. The output files and sign conventions are in docs/mapping.md.
 
-Chosen design: one `evaluate` function computes every statement line, for actual and for budget, so the two cannot drift. The identities are computed from account types, roles and the journal without the layout, so a wrong layout or map shows as a failed identity and not as a silent number. The aging rules are written once in `aging.py`; a property test checks that its open amounts equal the open_cents of `build-data`.
+Chosen design: one `evaluate` function computes every statement line, for actual and for budget, so the two cannot drift. The identities are computed from account types, roles and the journal without the layout. The layout is compared with them only on the four lines TOTAL_ASSETS, TOTAL_LIABILITIES, TOTAL_EQUITY and TOTAL_LIABILITIES_AND_EQUITY, and a layout without any of them gets a SKIP line. A check with nothing to check also reports SKIP and does not change the exit status. The aging rules are written once in `aging.py`; a property test checks that its open amounts equal the open_cents of `build-data`.
 
 ## Complexity
 n journal lines, a accounts, p periods, L layout lines, E bridge edges, m invoices and settlements, q parties.

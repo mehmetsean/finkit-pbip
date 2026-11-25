@@ -15,7 +15,7 @@ from finkit.identities import (
     subledger_open,
 )
 from finkit.layout import Layout
-from finkit.model import Inputs, JournalLine, MapRow
+from finkit.model import Inputs, Invoice, JournalLine, MapRow, Settlement
 from finkit.reference import Reference, reference
 from helpers import LAYOUT_EDGES, LAYOUT_LINES
 
@@ -130,8 +130,15 @@ def test_raw_balances_are_cumulative(small: Small) -> None:
     assert raw["2025-02"]["earnings"] == 4500
 
 
-def test_layout_totals_absent_when_the_layout_has_none() -> None:
-    assert layout_totals({"2025-01": {}}, {"CASH": {"2025-01": 1}}) is None
+def test_layout_totals_skip_when_the_layout_has_none() -> None:
+    result = layout_totals({"2025-01": {}}, {"CASH": {"2025-01": 1}})
+    assert result == Result(
+        "layout totals equal the account type totals",
+        True,
+        "none of the four total lines is in the layout",
+        True,
+    )
+    assert result.status == "SKIP"
 
 
 def test_layout_totals_hold_and_fail() -> None:
@@ -219,3 +226,79 @@ def test_control_and_subledger_helpers(small: Small) -> None:
         == 10000
     )
     assert subledger_open((), (), date(2025, 1, 6)) == 0
+
+
+def test_status_words() -> None:
+    assert Result("x", True, "d").status == "PASS"
+    assert Result("x", False, "d").status == "FAIL"
+    assert Result("x", True, "d", True).status == "SKIP"
+
+
+def test_empty_ledger_skips_every_identity() -> None:
+    ref = reference(Inputs(), (), LAYOUT_LINES[:0], LAYOUT_EDGES[:0], JAN_END)
+    assert [(r.status, r.detail) for r in ref.identities] == [
+        ("SKIP", "no journal lines"),
+        ("SKIP", "no periods"),
+        ("SKIP", "none of the four total lines is in the layout"),
+        ("SKIP", "no account with role CASH"),
+        ("SKIP", "no invoices up to the as-of date"),
+        ("SKIP", "no invoices up to the as-of date"),
+        ("SKIP", "no invoices and no postings to the control account"),
+        ("SKIP", "no invoices and no postings to the control account"),
+    ]
+    assert all(r.ok for r in ref.identities)
+
+
+def test_cash_change_skips_without_periods(small: Small) -> None:
+    inputs, _, _ = small
+    result = cash_change(inputs, ())
+    assert result == Result(
+        "cash flow equals the change in cash", True, "no periods", True
+    )
+
+
+def test_balance_sheet_equation_skips_without_periods() -> None:
+    assert balance_sheet_equation({}).status == "SKIP"
+
+
+def test_layout_totals_skip_without_periods() -> None:
+    result = layout_totals({}, {"TOTAL_ASSETS": {}})
+    assert result.status == "SKIP"
+    assert result.detail == "no periods"
+
+
+def test_invoices_after_the_as_of_date_leave_the_aging_checks_skipped(
+    small: Small,
+) -> None:
+    inputs, rows, _ = small
+    results = by_name(run(inputs, rows, date(2025, 1, 1)).identities)
+    assert results["aging buckets equal open receivables"].status == "SKIP"
+    assert results["aging buckets equal open payables"].status == "SKIP"
+    assert results["open receivables equal the control account"].status == "SKIP"
+    assert results["journal entries balance"].status == "PASS"
+
+
+def test_control_postings_without_invoices_still_fail(small: Small) -> None:
+    inputs, rows, _ = small
+    bare = replace(inputs, ar_invoices=(), ar_receipts=())
+    results = by_name(run(bare, rows).identities)
+    result = results["open receivables equal the control account"]
+    assert result.status == "FAIL"
+    assert result.detail == "subledger 0, control account 5500"
+    assert results["aging buckets equal open receivables"].status == "SKIP"
+
+
+def test_subledger_by_hand() -> None:
+    invoices = (
+        Invoice("A", "C-1", date(2025, 1, 1), date(2025, 1, 31), 1000),
+        Invoice("B", "C-1", date(2025, 3, 1), date(2025, 3, 31), 500),
+        Invoice("C", "C-2", date(2025, 1, 5), date(2025, 2, 4), -200),
+    )
+    settlements = (
+        Settlement("S1", "A", date(2025, 1, 20), 300),
+        Settlement("S2", "A", date(2025, 2, 20), 100),
+        Settlement("S3", "B", date(2025, 2, 1), 50),
+        Settlement("S4", "C", date(2025, 1, 6), -50),
+    )
+    assert subledger_open(invoices, settlements, date(2025, 1, 31)) == 700 - 150
+    assert subledger_open(invoices, settlements, date(2025, 3, 31)) == 600 + 450 - 150

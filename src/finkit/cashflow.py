@@ -4,9 +4,9 @@ from dataclasses import dataclass
 
 from finkit.model import Inputs, MapRow
 from finkit.statements import check_map, journal_periods
+from finkit.tables import RESULT_TYPES
 
 SECTIONS = ("NON_CASH", "OPERATING_WC", "INVESTING", "FINANCING")
-RESULT_TYPES = ("REVENUE", "EXPENSE")
 
 
 @dataclass(frozen=True)
