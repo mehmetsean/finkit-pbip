@@ -1,14 +1,19 @@
 import json
 import re
 from datetime import date
+from importlib.metadata import version
 from pathlib import Path
 
+from finkit import __version__
 from finkit.colmap import parse_column_map
 from finkit.daxspec import QUERIES
+from finkit.files import MAX_BYTES
 from finkit.layout import Layout
 from finkit.model import Inputs, MapRow
 from finkit.reference import reference
 from finkit.refout import REFERENCE_FILES, reference_tables
+from finkit.sitedata import SEEDS
+from finkit.sitelocal import PYODIDE_VERSION
 from finkit.tables import BRIDGE_SPEC, LAYOUT_SPEC, MAP_SPEC, TABLES
 from finkit.tmdlread import read_model
 from helpers import LAYOUT_EDGES, LAYOUT_LINES
@@ -45,6 +50,7 @@ def test_mapping_guide_statement_map_example_matches_columns() -> None:
 
 def test_no_dash_characters_in_docs_or_code() -> None:
     paths = [ROOT / "README.md", *ROOT.glob("docs/**/*.md"), *ROOT.glob("src/**/*.py")]
+    paths += [ROOT / "CHANGELOG.md", ROOT / "THIRD_PARTY_NOTICES.md"]
     paths += list(ROOT.glob("tests/*.py")) + list(ROOT.glob("mapping/*.csv"))
     bad = [p.name for p in paths if DASHES.search(p.read_text("utf-8"))]
     assert bad == []
@@ -82,7 +88,7 @@ def test_every_identity_is_described_in_the_guide(small: Small) -> None:
 
 
 def test_no_will_in_public_text() -> None:
-    paths = [ROOT / "README.md", ROOT / "THIRD_PARTY_NOTICES.md"]
+    paths = [ROOT / "README.md", ROOT / "THIRD_PARTY_NOTICES.md", ROOT / "CHANGELOG.md"]
     paths += list(ROOT.glob("docs/**/*.md"))
     bad = [p.name for p in paths if WILL.search(p.read_text("utf-8"))]
     assert bad == []
@@ -130,3 +136,75 @@ def test_counts_in_the_docs_match_the_model() -> None:
     queries = sorted(p.name for p in (ROOT / "queries").glob("*.dax"))
     assert len(queries) == len(public)
     assert "20 query files" in readme
+
+
+LIMITS = (ROOT / "docs" / "limits.md").read_text("utf-8")
+README = (ROOT / "README.md").read_text("utf-8")
+TEST_NAME = re.compile(r"`(test_[a-z0-9_]+)`")
+NUMBER = re.compile(r"(?<![\w./-])\d[\d.,]*\d|\b\d\b")
+
+
+def test_every_test_named_in_the_limits_page_exists() -> None:
+    names = TEST_NAME.findall(LIMITS)
+    assert len(names) >= 3
+    source = "\n".join(p.read_text("utf-8") for p in ROOT.glob("tests/test_*.py"))
+    for name in names:
+        assert f"def {name}(" in source
+
+
+def test_every_limit_has_a_check_line() -> None:
+    sections = LIMITS.split("\n## ")[1:]
+    assert len(sections) >= 8
+    for section in sections:
+        assert "Check:" in section or "Checks:" in section, section.splitlines()[0]
+
+
+def test_limits_page_has_the_disclaimer_and_no_will() -> None:
+    assert (
+        "Decision support only. Not legal, tax, accounting or assurance advice."
+        in LIMITS
+    )
+    assert not WILL.search(LIMITS)
+    assert not DASHES.search(LIMITS)
+
+
+def prose_numbers(text: str) -> set[str]:
+    text = re.sub(r"```.*?```", "", text, flags=re.DOTALL)
+    lines = [x for x in text.splitlines() if not x.startswith("    ")]
+    text = re.sub(r"`[^`]*`", "", "\n".join(lines))
+    return set(NUMBER.findall(text))
+
+
+def test_every_number_in_the_readme_prose_has_a_source() -> None:
+    mutations = json.loads(
+        (ROOT / "benchmarks" / "results" / "mutations.json").read_text("utf-8")
+    )
+    model = read_model(ROOT / "model" / "FinKit.SemanticModel" / "definition")
+    measures = [m for t in model.tables for m in t.measures]
+    hidden = [m for m in measures if m.hidden]
+    golden = json.loads((ROOT / "tests" / "golden" / "seed-42.json").read_text("utf-8"))
+    ref = reference(Inputs(), (), (), (), date(2025, 1, 31))
+    known = {
+        str(len(measures)),
+        str(len(measures) - len(hidden)),
+        str(len(hidden)),
+        str(mutations["mutants"]),
+        str(mutations["baseline"]),
+        version("synthbiz"),
+        __version__,
+        PYODIDE_VERSION,
+        str(golden["months"]),
+        str(len(ref.identities)),
+        str(MAX_BYTES // 1_000_000),
+        *(str(s) for s in SEEDS),
+    }
+    plain = {"0", "1", "8.0", "8000", "18"}
+    found = prose_numbers(README)
+    assert len(found) > 10
+    assert sorted(found - known - plain) == []
+    assert known <= found | {"5"}
+
+
+def test_the_readme_numbers_check_would_catch_an_unknown_number() -> None:
+    assert "777" in prose_numbers("The tool is 777 times faster.")
+    assert "777" not in prose_numbers("Run `777` here.\n\n    777\n")
