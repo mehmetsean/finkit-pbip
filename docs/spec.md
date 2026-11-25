@@ -1,6 +1,6 @@
 # finkit-pbip spec
 
-Status: version 0.0.1 is a scaffold. Built today: the file checks (`finkit check`), a one-table model in TMDL, the TMDL round trip check (`scripts/tmdl_check_docker.sh`), the data path (typed inputs, the CSV loader, the column map, the statement map and `finkit build-data`) and the Python reference (the layout graph with layout.csv and bridge.csv, statement amounts, indirect cash flow, aging, budget against actual, accounting identities and `finkit reference`), see docs/mapping.md. The DuckDB reference and its agreement and golden tests are built. The model tables and measures and every other item in this spec are planned and are not built. Read every section below as a plan unless it says built.
+Status: version 0.0.1 is a scaffold. Built today: the file checks (`finkit check`), the ten TMDL tables with Power Query partitions, two parameters and relationships (no measures), the TMDL round trip check (`scripts/tmdl_check_docker.sh`), the data path (typed inputs, the CSV loader, the column map, the statement map and `finkit build-data`) and the Python reference (the layout graph with layout.csv and bridge.csv, statement amounts, indirect cash flow, aging, budget against actual, accounting identities and `finkit reference`), see docs/mapping.md. The DuckDB reference and its agreement and golden tests are built. The DAX measures and every other item in this spec are planned and are not built. Read every section below as a plan unless it says built.
 
 ## Problem
 Finance models in Power BI are rebuilt for each project: a star schema, an account to statement map, statement lines with subtotals, a cash flow, aging and budget against actual. Power BI projects can be stored as text (PBIP with TMDL), so a model can be parsed in CI. A parse check says the text is valid. It does not say that the balance sheet balances or that the cash flow ties to the change in cash.
@@ -9,8 +9,8 @@ finkit-pbip is planned to ship a finance semantic model written as TMDL text, pl
 ## Planned scope (v0.1)
 Model (text only, under model/FinKit.SemanticModel/definition/):
 - Tables: FactGL (journal lines, integer cents), DimAccount (accounts joined to statement_map.csv), DimDate (generated CSV, fiscal year start as a parameter), DimStatementLine and BridgeStatementLine (layout lines and which lines roll into which subtotal, with sign), FactBudget, FactAROpen and FactAPOpen (invoices less receipts or payments as of a date), DimCustomer, DimVendor.
-- The CSV files for FactGL, DimAccount, FactBudget, FactAROpen, FactAPOpen, DimCustomer and DimVendor are written by `finkit build-data` (built). The TMDL tables that read them are planned.
-- Power Query is planned to read CSVs from one folder path parameter. Relationships are planned to be single direction, one to many, and listed in a contract file.
+- The CSV files for FactGL, DimAccount, FactBudget, FactAROpen, FactAPOpen, DimCustomer and DimVendor are written by `finkit build-data` (built), and so are DimDate, DimStatementLine and BridgeStatementLine when `--layout` and `--bridge` are given (built). The TMDL tables that read them are built.
+- Power Query reads the CSVs from one folder path parameter (built). Relationships are single direction, one to many (built). A contract file that lists them is planned.
 - About 15 base DAX measures: Actual, Budget, Variance, Variance percent, YTD, prior year, Statement Amount (one measure that walks the layout bridge, so statement subtotals come from data, not from one measure per line), Balance Check, Cash Tie Check, AR and AP aging buckets (current, 1 to 30, 31 to 60, 61 to 90, over 90 days past due).
 - Cash flow, indirect method, from a cf_class column in statement_map.csv (operating working capital, non-cash, investing, financing, cash).
 - queries/*.dax: EVALUATE queries for every contracted measure, so anyone with a DAX engine can run them and compare.
@@ -57,7 +57,7 @@ No report pages or visuals in v0.1, semantic model only. No own linter, TMDL par
 A static site is planned to show P&L, balance sheet, cash flow, aging and budget against actual for synthbiz seeds, each number linked to its measure, its DAX text, its Python reference and the identity checks it passed. A local-first page is planned to run the Python reference on the user's own GL CSV in the browser, with files that never leave the page. Default data is planned to carry a "synthetic data" banner.
 
 ## Decisions
-Status of each: 1 is built. 2 is built on the Python side (the DAX side is planned). 3 is built for both references and the identities. 5 is built for the loader, the CSV files from `finkit build-data` and the reference files. 4 and 6 to 8 are planned.
+Status of each: 1 is built. 2 is built on the Python side (the DAX side is planned). 3 is built for both references and the identities. 5 is built for the loader, the CSV files from `finkit build-data`, the reference files and the TMDL tables, partitions, parameters and relationships. 4 and 6 to 8 are planned.
 1. Build on the Microsoft serializer, no own parser.
 2. Data-driven statement layout (map plus bridge graph) shared by DAX and Python.
 3. Two independent references (Python and DuckDB) plus accounting identities as the numbers oracle.

@@ -1,6 +1,6 @@
 # ADR 5: Integer cents in every table
 
-Status: accepted. Built for the loader, the CSV files that `finkit build-data` writes and the Python reference. The model is planned.
+Status: accepted. Built for the loader, the CSV files that `finkit build-data` writes and the Python reference. The model tables carry the cents as int64 columns, and the display scaling in format strings is planned.
 
 Context: money passes through CSV files, Python and DAX. Each tool rounds in its own way, so a sum can differ by a cent between them.
 

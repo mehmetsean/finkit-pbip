@@ -1,6 +1,6 @@
 # Mapping guide
 
-Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files and `finkit reference` (Python and DuckDB engines) are built. Decision support only. Not legal, tax, accounting or assurance advice. Account mapping is your judgment.
+Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, `finkit reference` (Python and DuckDB engines) and the TMDL tables are built. Decision support only. Not legal, tax, accounting or assurance advice. Account mapping is your judgment.
 
 ## Source tables
 
@@ -74,12 +74,14 @@ mapping/statement_map.csv is a map for the chart of accounts of synthbiz 0.3.0. 
 
 ## build-data
 
-    finkit build-data SOURCE --map statement_map.csv [--column-map cm.json] --out OUTDIR [--as-of YYYY-MM-DD] [--force]
+    finkit build-data SOURCE --map statement_map.csv [--column-map cm.json] --out OUTDIR [--as-of YYYY-MM-DD] [--force] [--layout layout.csv --bridge bridge.csv]
 
-It writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor.csv, FactAROpen.csv and FactAPOpen.csv (UTF-8 without BOM, LF line ends). Rows are sorted by their key, so the order of the source rows does not change the output (tests/test_properties.py).
+It writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor.csv, FactAROpen.csv and FactAPOpen.csv (UTF-8 without BOM, LF line ends). With `--layout` and `--bridge` (both or neither) it also checks the layout against the map like `finkit reference` does, and writes DimDate.csv, DimStatementLine.csv and BridgeStatementLine.csv. Without them the seven files above are written, as before. Rows are sorted by their key, so the order of the source rows does not change the output (tests/test_properties.py).
 
 - DimAccount.csv: the chart joined to the map.
 - FactGL.csv: the journal lines with period and amount_cents (debit minus credit).
+- DimDate.csv (with `--layout` and `--bridge`): one row per day for every whole calendar year from the first to the last date in the data (journal dates, budget periods, invoice and due dates, settlement dates and the as-of date), with columns date, year, quarter, month, month_name (English) and period (YYYY-MM). It is exact for leap years and century years (tests/test_datedim.py).
+- DimStatementLine.csv: the layout lines with columns line_id, statement, label and sort_order (the order column of layout.csv). BridgeStatementLine.csv: the bridge edges, columns parent_id, child_id and sign. Both are sorted by key.
 - FactAROpen.csv and FactAPOpen.csv: one row per invoice with amount_cents, settled_cents and open_cents as of the as-of date. The default as-of date is the last posting date in the journal.
 - An existing output folder that is not empty is refused unless you give `--force`. With `--force` only the file names above are replaced and nothing else is touched or deleted.
 - All the files are first written to a hidden temporary folder next to the output folder. A new output folder appears in one rename. With `--force` on an existing folder the files are moved in one by one, so a failure in that last step can leave some files new and some old. A failure while writing leaves the old files unchanged (tests/test_build.py).
@@ -121,6 +123,34 @@ A small example (indented, not a file):
 The layout fails for: a duplicate line, an edge with an unknown line, a sign that is not 1 or -1, a duplicate edge, a map account whose line is not in the layout, a line whose statement differs from the statement map, a line that has map accounts and also children, a line with no map account and no children, a PL line with a BS child, and a cycle (the message names the lines on it). Every message names the line. Each one has a test in tests/test_layout.py, and the file errors are in tests/test_layout_files.py.
 
 mapping/layout.csv and mapping/bridge.csv are defaults for the synthbiz 0.3.0 chart: REVENUE to NET_INCOME on the P&L, and TOTAL_ASSETS, TOTAL_LIABILITIES, CURRENT_EARNINGS, TOTAL_EQUITY and TOTAL_LIABILITIES_AND_EQUITY on the balance sheet. They fit that chart only.
+
+## Model tables
+
+The TMDL model in model/FinKit.SemanticModel/definition has one table file per CSV file that `finkit build-data --layout ... --bridge ...` writes, with the same names (FactGL, DimAccount, DimDate, DimStatementLine, BridgeStatementLine, FactBudget, FactAROpen, FactAPOpen, DimCustomer, DimVendor). Each partition is a Power Query step list: read the CSV from `DataFolder & "\<Table>.csv"`, promote the header row, then set a type for every CSV column (text, whole number for cents and counts, date for dates) with the en-US culture.
+
+Parameters (expressions.tmdl):
+
+- DataFolder: the folder that holds the ten CSV files, as a Windows style path without a trailing backslash. The committed value C:\finkit\model-data is a placeholder. Change it before you refresh.
+- FiscalStartMonth: a whole number from 1 to 12, default 1 (the model does not check the range). DimDate adds fiscal_month = ((month - start + 12) mod 12) + 1 and fiscal_year, which is the calendar year in which the fiscal year ends (with start 1, the calendar year). With start 7, July 2025 is fiscal month 1 of fiscal year 2026.
+
+Columns that Power Query adds and no CSV has: fiscal_year and fiscal_month in DimDate, and period_start in FactBudget (the first day of the period, so the budget can relate to DimDate).
+
+Relationships (relationships.tmdl), all many to one, single direction, active. The first column is the many side.
+
+| From | To |
+| --- | --- |
+| FactGL.account_id | DimAccount.account_id |
+| FactGL.posting_date | DimDate.date |
+| FactBudget.account_id | DimAccount.account_id |
+| FactBudget.period_start | DimDate.date |
+| FactAROpen.party_id | DimCustomer.customer_id |
+| FactAROpen.invoice_date | DimDate.date |
+| FactAPOpen.party_id | DimVendor.vendor_id |
+| FactAPOpen.invoice_date | DimDate.date |
+| DimAccount.line_id | DimStatementLine.line_id |
+| BridgeStatementLine.parent_id | DimStatementLine.line_id |
+
+The due dates and BridgeStatementLine.child_id have no relationship yet. The model has no measures. tests/test_model_tmdl.py reads the TMDL text and checks, on a synthbiz sample, that every column and its type match the CSV header, that each one side column is unique and has no blanks, and that every many side value has a match. Not checked: that Power BI loads the files and that the Power Query code for the added columns gives the values above, because no engine runs here.
 
 ## reference
 
