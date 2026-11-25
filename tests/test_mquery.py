@@ -185,7 +185,10 @@ HEADS = [
         "(x as text, x as text) => let A = x in A",
         "query 'Q': parameter 'x' appears twice",
     ),
-    ("() => let A = 1 in A", "query 'Q': parameter '' is not name as type"),
+    (
+        "() => let A = 1 in A",
+        "query 'Q': a function with no parameters is not accepted",
+    ),
     (
         "(x as text) as foo => let A = 1 in A",
         "query 'Q': return type 'foo' is not accepted",
@@ -417,3 +420,36 @@ def test_a_maximum_size_query_is_checked_fast() -> None:
     start = time.monotonic()
     assert check(text) == frozenset()
     assert time.monotonic() - start < 5
+
+
+def test_the_text_length_limit_is_exact() -> None:
+    base = "let A = 1 in A"
+    for size, ok in ((MAX_TEXT, True), (MAX_TEXT + 1, False)):
+        text = base.replace("A = 1", "A = " + "1" * (size - len(base) + 1))
+        assert len(text) == size
+        if ok:
+            assert check(text) == frozenset()
+        else:
+            with fails(f"query 'Q': the text must have 1 to {MAX_TEXT} characters"):
+                check(text)
+
+
+def test_the_circle_text_is_the_same_every_time() -> None:
+    both = queries(
+        A="let X = C, Y = B in Y",
+        B="let Z = A in Z",
+        C="let W = A in W",
+    )
+    with fails("query 'A': queries refer to each other in a circle: 'A', 'B', 'A'"):
+        check_queries(both, ())
+
+
+def test_a_record_field_cannot_use_an_earlier_field() -> None:
+    with fails("query 'Q': step 'A': 'x' is not defined"):
+        check("let A = [x = 1, y = x] in A")
+
+
+def test_a_function_head_with_extra_white_space_is_read() -> None:
+    with fails("query 'Q': a function with no parameters is not accepted"):
+        check("   () => let A = 1 in A")
+    assert check("\n\t  (x as text) => let A = x in A") == frozenset()

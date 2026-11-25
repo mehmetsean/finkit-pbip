@@ -73,7 +73,7 @@ def _roles(model: Model) -> list[str]:
 def _queries(model: Model) -> list[str]:
     found = []
     for q in model.queries:
-        kind = "function" if q.text.startswith("(") else "query"
+        kind = "function" if " ".join(q.text.split()).startswith("(") else "query"
         found.append(f"{q.name} | {kind} | {expression_hash(q.text)}")
     return found
 

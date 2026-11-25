@@ -218,6 +218,8 @@ def test_grid_errors() -> None:
         Grid(("a", "a"), ())
     with fails("table: a row is not as long as the header"):
         Grid(("a",), (("x", "y"),))
+    with fails("table: a row is not as long as the header"):
+        Grid(("a", "b"), (("x",),))
     with fails("table: a cell must be text, a whole number or null"):
         Grid(("a",), ((True,),))
     with fails("table: a cell must be text, a whole number or null"):
@@ -309,3 +311,11 @@ def test_merge_left_row_count_with_repeated_keys(
     result = merge_left(left, "k", right, "id", ("x",), ("x",))
     want = sum(max(1, right_keys.count(k)) for k in left_keys)
     assert len(result.rows) == want
+
+
+def test_unpivot_after_pivot_loses_a_null_cell() -> None:
+    table = grid(("k", "p", "v"), ("x", "a", None), ("x", "b", 1))
+    wide = pivot(table, ("a", "b"), "p", "v")
+    back = unpivot_other(wide, ("k",), "p", "v")
+    assert back.rows == (("x", "b", 1),)
+    assert back.rows != table.rows

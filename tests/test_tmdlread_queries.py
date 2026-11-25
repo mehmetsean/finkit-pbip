@@ -104,6 +104,15 @@ def test_other_shapes_are_refused(text: str, line: int) -> None:
         parse_expressions(text, "e.tmdl")
 
 
+def test_a_one_line_expression_without_meta_is_refused() -> None:
+    with fails("e.tmdl: line 2: a parameter line needs a meta clause"):
+        parse_expressions("expression P = 1 meta [x]\nexpression Q = 2\n", "e.tmdl")
+    with fails("e.tmdl: line 1: a parameter line needs a meta clause"):
+        parse_expressions("expression Q = let a = 1 in a\n", "e.tmdl")
+    with fails("e.tmdl: line 1: a parameter line needs a meta clause"):
+        parse_expressions("expression Q = 1 meta\n", "e.tmdl")
+
+
 def test_an_empty_query_is_refused_by_the_checker(tmp_path: Path) -> None:
     target = copy_model(tmp_path / "a")
     path = target / "expressions.tmdl"

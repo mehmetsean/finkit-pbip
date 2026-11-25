@@ -129,6 +129,8 @@ def _head(text: str, name: str) -> tuple[str, tuple[str, ...]]:
     if not text.startswith("("):
         return text, ()
     found = HEAD_RE.fullmatch(text)
+    if found is not None and found.group(1) == "":
+        raise _fail(name, "a function with no parameters is not accepted")
     if found is None:
         raise _fail(name, "the function head is not (name as type, ...) => ")
     names: set[str] = set()

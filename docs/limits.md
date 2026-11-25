@@ -47,10 +47,11 @@ Not checked:
 - Whether an engine returns the rows in the order of the reference, how it handles a null join key, and what Table.Pivot does with a cell outside the pivot values. The reference refuses the last two cases, and the data test compares rows after sorting.
 - Types: the typed columns, the date subtraction in days_open and the en-US culture were not run.
 - A path from another system. The queries use `DataFolder & "\" & fileName` like the partitions.
+- A false refusal. A record field that uses an earlier field of the same record (`[x = 1, y = x]`) is refused, because the checker has no record scopes. `test_a_record_field_cannot_use_an_earlier_field` in tests/test_mquery.py pins this.
 - Expression syntax. The checker reads names and structure, not M grammar, so `let a = 1 + + in a`, `each each` and a call with the wrong number of arguments pass. `test_expression_syntax_is_not_checked` in tests/test_mquery.py pins this.
 - Speed. No timing of the checker against a baseline was made. `test_a_maximum_size_query_is_checked_fast` and `test_a_long_run_of_one_character_is_fast` in tests/test_mquery.py only bound a maximum size query and long runs at 5 seconds.
 - Refresh, privacy levels and query folding. The queries are not loaded into a table.
-- That the Microsoft serializer reads other forms of M expression. The round trip: `bash scripts/tmdl_check_docker.sh`, run in a copy of tools, model and scripts, printed `tmdl: PASS` on 2026-11-25 on this model with the five queries; not in CI.
+- That the Microsoft serializer reads other forms of M expression. The round trip: run `bash scripts/tmdl_check_docker.sh` in a copy of tools, model and scripts. It was run by hand on 2026-11-25 on this model with the five queries and passed; no log is stored and it is not in CI.
 
 Check: `pytest --no-cov tests/test_mquery.py tests/test_tmdlread_queries.py tests/test_contract_queries.py tests/test_mref.py tests/test_mref_data.py tests/test_docs_queries.py`. In tests/test_mref.py, `test_unpivot_of_pivot_returns_the_same_rows`, `test_append_adds_the_row_counts_and_keeps_the_order` and `test_merge_left_keeps_the_left_rows_when_right_keys_are_unique` are the property tests. In tests/test_mref_data.py, `test_budget_unpivot_of_the_wide_table_equals_the_budget_rows` compares the reference with the raw budget file. `test_a_circle_of_queries_is_refused` in tests/test_mquery.py and `test_a_bad_query_or_partition_stops_the_reader` in tests/test_tmdlread_queries.py show the planted breaks.
 

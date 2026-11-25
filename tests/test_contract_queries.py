@@ -171,3 +171,10 @@ def test_a_query_that_the_checker_refuses_cannot_pass_the_gate(
 def test_contract_text_is_written_the_same_way_as_the_file() -> None:
     text = contract.to_text(contract_of(read_model(DEFINITION)))
     assert text == (FOLDER / "model.json").read_text(encoding="utf-8")
+
+
+def test_a_function_head_after_extra_indent_is_still_a_function() -> None:
+    model = Model((), (), queries=(Query("A", "  (p as text) => let X = p in X"),))
+    assert contract_of(model)["queries"] == [
+        "A | function | " + sha("(p as text) => let X = p in X")
+    ]

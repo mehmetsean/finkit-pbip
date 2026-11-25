@@ -381,7 +381,9 @@ def parse_expressions(
         if value is None:
             open_query = (found.group(1), [])
             continue
-        meta = value.split(" meta ", 1)[1] if " meta " in value else ""
+        if " meta [" not in value:
+            raise _fail(file, number, "a parameter line needs a meta clause")
+        meta = value.split(" meta ", 1)[1]
         parameters.append(f"{found.group(1)} | {meta}")
     if open_query is not None:
         queries.append(Query(open_query[0], "\n".join(open_query[1])))
