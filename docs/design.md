@@ -28,7 +28,7 @@ Module boundaries. The core modules (these seven and `model.py`) import no io, c
 - `cashflow.py`: the indirect cash flow per period.
 - `aging.py`: the five buckets per party and in total.
 - `budget.py`: budget against actual per period and P&L line, and the basis point variance.
-- `identities.py`: the accounting identities, each a Result(name, ok, detail).
+- `identities.py`: the accounting identities, each a Result(name, ok, detail, skipped), with a status of PASS, FAIL or SKIP.
 - `reference.py`: `reference(inputs, map_rows, lines, edges, as_of)` calls the modules above and returns one frozen Reference.
 
 Outside the core: `io.py` has `load_layout` and `load_bridge` next to the other loaders, `refout.py` turns a Reference into the six CSV files and `cli.py` has the `reference` command. Options and trade-offs for the sign rules are in docs/adr/0006-natural-sign-and-cumulative-balance.md. The output files and sign conventions are in docs/mapping.md.
@@ -39,7 +39,7 @@ Chosen design: one `evaluate` function computes every statement line, for actual
 n journal lines, a accounts, p periods, L layout lines, E bridge edges, m invoices and settlements, q parties.
 
 - Layout check and sort: O(L + E) for the checks and the Kahn pass, plus O(L log L) for the heap that picks the smallest line_id among the ready lines and O(a log a) to sort the map rows, so that errors are the same for any row order. Total O(L log L + a log a + E). A cycle is found by walking one stuck line to its stuck children, O(L + E).
-- Natural amounts (built): O(n) with hash maps, memory O(L p) in total (built).
+- Natural amounts (built): O(n) with hash maps, memory O(L p) in total.
 - Evaluation: O((L + E) p) for actual, the same for budget.
 - Cash flow: O(n + a).
 - Aging: O(m), plus O(q log q) when the files are written sorted.
