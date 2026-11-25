@@ -1,4 +1,4 @@
-"""Calculation item values."""
+"""Item values."""
 
 import re
 from collections.abc import Mapping
