@@ -204,12 +204,13 @@ def _build(name: str, items: list[_Item], properties: list[str], file: str) -> T
     columns: list[Column] = []
     measures: list[Measure] = []
     partitions: list[Partition] = []
+    seen: set[tuple[str, str]] = set()
     for item in items:
-        same = [x for x in items if x.kind == item.kind and x.name == item.name]
-        if len(same) > 1:
+        if (item.kind, item.name) in seen:
             raise ValueError(
                 f"{plain(file)}: {item.kind} {ascii(item.name[:80])} appears twice"
             )
+        seen.add((item.kind, item.name))
         if item.kind == "measure":
             if not item.lines:
                 raise ValueError(
@@ -330,6 +331,15 @@ def parse_parameters(text: str, file: str) -> tuple[str, ...]:
     return tuple(result)
 
 
+def _first_repeat(names: list[str]) -> str | None:
+    seen: set[str] = set()
+    for name in names:
+        if name in seen:
+            return name
+        seen.add(name)
+    return None
+
+
 def check_unique(model: Model) -> None:
     tables = [t.name for t in model.tables]
     measures = [m.name for t in model.tables for m in t.measures]
@@ -339,17 +349,16 @@ def check_unique(model: Model) -> None:
         ("measure", measures),
         ("relationship", relations),
     ):
-        for name in names:
-            if names.count(name) > 1:
-                raise ValueError(f"model: {label} {ascii(name[:80])} appears twice")
+        again = _first_repeat(names)
+        if again is not None:
+            raise ValueError(f"model: {label} {ascii(again[:80])} appears twice")
     for table in model.tables:
-        names = [c.name for c in table.columns]
-        for name in names:
-            if names.count(name) > 1:
-                raise ValueError(
-                    f"model: column {ascii(name[:80])} appears twice in "
-                    f"{ascii(table.name[:80])}"
-                )
+        again = _first_repeat([c.name for c in table.columns])
+        if again is not None:
+            raise ValueError(
+                f"model: column {ascii(again[:80])} appears twice in "
+                f"{ascii(table.name[:80])}"
+            )
 
 
 def _read_text(path: Path) -> str:

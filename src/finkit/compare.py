@@ -2,6 +2,7 @@
 
 import csv
 import io
+from bisect import bisect_right
 from pathlib import Path
 
 from finkit.daxspec import BUCKETS, COLUMNS, QUERIES
@@ -220,25 +221,24 @@ def statement_values(files: Files, start_month: int) -> dict[str, Values]:
     amounts: Values = {}
     ytd: Values = {}
     prior: Values = {}
-    for (line, period), text in texts.items():
-        own = series[line]
-        amounts[("Statement Amount", line, text)] = own[period]
-        if kind[line] == "BS":
-            ytd[("YTD", line, text)] = own[period]
-        else:
+    for line, own in series.items():
+        order = sorted(own)
+        running = 0
+        year = None
+        for period in order:
+            text = texts[(line, period)]
+            amounts[("Statement Amount", line, text)] = own[period]
             fy = fiscal_year(period, start_month)
-            total = sum(
-                v
-                for p, v in own.items()
-                if p <= period and fiscal_year(p, start_month) == fy
-            )
-            ytd[("YTD", line, text)] = total
-        before = (period[0] - 1, period[1])
-        if kind[line] == "PL":
-            prior[("Prior Year", line, text)] = own.get(before, 0)
-        else:
-            known = [p for p in own if p <= before]
-            prior[("Prior Year", line, text)] = own[max(known)] if known else 0
+            if fy != year:
+                year, running = fy, 0
+            running += own[period]
+            ytd[("YTD", line, text)] = own[period] if kind[line] == "BS" else running
+            before = (period[0] - 1, period[1])
+            if kind[line] == "PL":
+                prior[("Prior Year", line, text)] = own.get(before, 0)
+            else:
+                at = bisect_right(order, before)
+                prior[("Prior Year", line, text)] = own[order[at - 1]] if at else 0
     return {"Statement Amount": amounts, "YTD": ytd, "Prior Year": prior}
 
 
