@@ -2,6 +2,7 @@ import importlib.util
 import os
 import re
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -167,3 +168,14 @@ def test_the_check_command_with_contract_accepts_the_notice(
     assert (model / NAME).exists()
     assert main(["check", str(model), "--contract", str(ROOT / "contract")]) == 0
     assert "FAIL" not in capsys.readouterr().out
+
+
+def test_the_notice_script_rejects_arguments() -> None:
+    result = subprocess.run(
+        [sys.executable, str(ROOT / "scripts" / "make_notices.py"), "x"],
+        capture_output=True,
+        text=True,
+        timeout=60,
+    )
+    assert result.returncode != 0
+    assert "takes no arguments" in result.stderr

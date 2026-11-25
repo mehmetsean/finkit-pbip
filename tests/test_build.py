@@ -279,7 +279,8 @@ def test_non_empty_folder_needs_force(tmp_path: Path) -> None:
     (out / "notes.txt").write_text("keep", encoding="utf-8")
     message = (
         f"output folder is not empty: {out} (use --force to replace "
-        "the model files and NOTICE.txt, other files are left alone)"
+        "the model files and a NOTICE.txt this tool wrote, "
+        "other files are left alone)"
     )
     with pytest.raises(ValueError, match=re.escape(message)):
         build_data(source, map_path, out)
@@ -526,7 +527,8 @@ def test_a_foreign_notice_is_never_replaced(tmp_path: Path, mine: str) -> None:
     (out / "FactGL.csv").write_text("old", encoding="utf-8")
     message = (
         f"output folder is not empty: {out} (use --force to replace "
-        "the model files and NOTICE.txt, other files are left alone)"
+        "the model files and a NOTICE.txt this tool wrote, "
+        "other files are left alone)"
     )
     with pytest.raises(ValueError, match=re.escape(message)):
         build_data(source, map_path, out)
@@ -574,3 +576,11 @@ def test_a_linked_notice_is_refused_with_force(tmp_path: Path, dangling: bool) -
     else:
         assert target.read_text(encoding="utf-8") == TEXT + "kept\n"
     assert not any(p.name.startswith(".out") for p in tmp_path.iterdir())
+
+
+def test_output_folder_cannot_be_the_source_folder(tmp_path: Path) -> None:
+    source, map_path = make(tmp_path)
+    before = sorted(p.name for p in source.iterdir())
+    with pytest.raises(ValueError, match="output folder is the source folder"):
+        build_data(source, map_path, source, force=True)
+    assert sorted(p.name for p in source.iterdir()) == before
