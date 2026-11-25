@@ -6,8 +6,7 @@ from finkit.contract import (
     MODEL_FILE,
     SNAPSHOT_FILE,
     contract_of,
-    filter_snapshot_of,
-    snapshot_of,
+    snapshots_of,
     to_text,
 )
 from finkit.tmdlread import read_model
@@ -21,12 +20,7 @@ def texts() -> dict[str, str]:
     model = read_model(DEFINITION)
     return {
         MODEL_FILE: to_text(contract_of(model)),
-        SNAPSHOT_FILE: to_text(
-            {
-                "measures": snapshot_of(model),
-                "role_filters": filter_snapshot_of(model),
-            }
-        ),
+        SNAPSHOT_FILE: to_text(snapshots_of(model)),
     }
 
 

@@ -37,5 +37,14 @@
   "Receivables on DimAccount": "cf60761467a75660ebd19ca48ea22619ce2ecf507e6ec43f58cb113429b709ce",
   "Receivables on DimVendor": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d",
   "Receivables on FactAPOpen": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d"
+ },
+ "calc_items": {
+  "TimeCalc.Current": "dcf45578e507d2ca79eafcf36319dd9bc297e20ad25039c3b4dbd553ea6fbc2e",
+  "TimeCalc.PriorYear": "8bbaeb3e5c05f530e22a0685bdd3a7080997449c008e15598c4f6e19377b1d2e",
+  "TimeCalc.YTD": "e32b62dd884f9141e4c5a994d4a00984035d4d8f76b0f6a388c6dc6facb08c3d",
+  "TimeCalc.YoYPercent": "87105a797f5acd618e6b4c5c52f6ce3eb09c315fcdd52d659f927c5534a4dc4f"
+ },
+ "calc_formats": {
+  "TimeCalc.YoYPercent": "d19903f17ff84eeafa8195208d2fc7513588bf1e388a5f1ace90c004c4a47cd1"
  }
 }

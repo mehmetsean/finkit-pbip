@@ -68,7 +68,7 @@ LINES = {x.line_id for x in LAYOUT_LINES}
 
 def test_the_fixture_has_the_eleven_model_tables(small: Small) -> None:
     tables = small_tables(small)
-    assert sorted(tables) == sorted(t.name for t in MODEL.tables)
+    assert sorted(tables) == sorted(t.name for t in MODEL.tables if t.group is None)
     assert len(tables["FactGL"][1]) == 12
     assert len(tables["DimAccount"][1]) == 5
     assert [r.name for r in MODEL.roles] == list(ALL_ROLES)

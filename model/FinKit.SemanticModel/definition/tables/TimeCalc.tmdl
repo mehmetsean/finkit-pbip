@@ -1,0 +1,28 @@
+table TimeCalc
+
+	calculationGroup
+		precedence: 10
+
+		calculationItem Current = SELECTEDMEASURE()
+
+		calculationItem YTD = CALCULATE(SELECTEDMEASURE(), DATESYTD(DimDate[date]))
+
+		calculationItem PriorYear = CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR(DimDate[date]))
+
+		calculationItem YoYPercent = DIVIDE(SELECTEDMEASURE() - CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR(DimDate[date])), CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR(DimDate[date])))
+
+			formatStringDefinition = "0.0%"
+
+	column Name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: Name
+		sortByColumn: Ordinal
+
+	column Ordinal
+		dataType: int64
+		isHidden
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: Ordinal
+

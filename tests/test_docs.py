@@ -130,12 +130,14 @@ def test_counts_in_the_docs_match_the_model() -> None:
     model = read_model(ROOT / "model" / "FinKit.SemanticModel" / "definition")
     measures = [m for t in model.tables for m in t.measures]
     public = [m for m in measures if not m.hidden]
-    assert (len(measures), len(public), len(QUERIES), len(model.tables)) == (
+    data_tables = [t for t in model.tables if t.group is None]
+    assert (len(measures), len(public), len(QUERIES), len(data_tables)) == (
         24,
         20,
         20,
         11,
     )
+    assert [t.name for t in model.tables if t.group is not None] == ["TimeCalc"]
     readme = (ROOT / "README.md").read_text("utf-8")
     assert "24 DAX measures (20 public, 4 hidden helpers)" in readme
     assert "24 measures: 20 public and 4 hidden helpers" in MAPPING

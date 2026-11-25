@@ -11,6 +11,7 @@ from finkit.tmdlread import (
     Column,
     Model,
     Relationship,
+    check_calc_groups,
     check_expressions,
     check_roles,
     check_unique,
@@ -29,8 +30,16 @@ SECTIONS = (
     "parameters",
     "roles",
     "queries",
+    "calcGroups",
 )
-SNAPSHOT_PARTS = (("measures", "measure"), ("role_filters", "role filter"))
+SNAPSHOT_PARTS = (
+    ("measures", "measure"),
+    ("role_filters", "role filter"),
+    ("calc_items", "calculation item"),
+    ("calc_formats", "calculation format string"),
+)
+CALC_PARTS = ("calc_items", "calc_formats")
+NOT_RUN = "It was not run on an engine. "
 MAX_BYTES = 1_000_000
 MAX_ITEMS = 10_000
 MAX_TEXT = 300
@@ -59,6 +68,8 @@ def _column(table: str, c: Column) -> str:
         "hidden" if c.hidden else "visible",
         "key" if c.key else "not key",
     ]
+    if c.sort_by:
+        shown.append(f"sort by {c.sort_by}")
     return f"{table}.{c.name} | " + " | ".join(shown)
 
 
@@ -78,9 +89,22 @@ def _queries(model: Model) -> list[str]:
     return found
 
 
+def _calc_groups(model: Model) -> list[str]:
+    found: list[str] = []
+    for table in model.tables:
+        if table.group is None:
+            continue
+        found.append(f"{table.name} | precedence {table.group.precedence}")
+        for position, item in enumerate(table.group.items):
+            shown = "own format" if item.format_string else "measure format"
+            found.append(f"{table.name}.{item.name} | position {position} | {shown}")
+    return found
+
+
 def contract_of(model: Model) -> Contract:
     check_unique(model)
     check_roles(model)
+    check_calc_groups(model)
     check_expressions(model)
     columns = [_column(t.name, c) for t in model.tables for c in t.columns]
     measures: list[str] = []
@@ -105,6 +129,7 @@ def contract_of(model: Model) -> Contract:
         "parameters": sorted(model.parameters),
         "roles": sorted(_roles(model)),
         "queries": sorted(_queries(model)),
+        "calcGroups": sorted(_calc_groups(model)),
     }
 
 
@@ -125,6 +150,33 @@ def filter_snapshot_of(model: Model) -> dict[str, str]:
         for p in role.permissions
     }
     return dict(sorted(found.items()))
+
+
+def calc_snapshot_of(model: Model) -> dict[str, dict[str, str]]:
+    check_unique(model)
+    check_calc_groups(model)
+    items: dict[str, str] = {}
+    formats: dict[str, str] = {}
+    for table in model.tables:
+        if table.group is None:
+            continue
+        for item in table.group.items:
+            name = f"{table.name}.{item.name}"
+            items[name] = expression_hash(item.expression)
+            if item.format_string:
+                formats[name] = expression_hash(item.format_string)
+    return {
+        "calc_items": dict(sorted(items.items())),
+        "calc_formats": dict(sorted(formats.items())),
+    }
+
+
+def snapshots_of(model: Model) -> dict[str, dict[str, str]]:
+    return {
+        "measures": snapshot_of(model),
+        "role_filters": filter_snapshot_of(model),
+        **calc_snapshot_of(model),
+    }
 
 
 def to_text(data: object) -> str:
@@ -208,7 +260,7 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
             problems.append(f"{section}: in the contract, not in the model: {item}")
         for item in sorted(set(found[section]) - set(contract[section])):
             problems.append(f"{section}: in the model, not in the contract: {item}")
-    now = {"measures": snapshot_of(model), "role_filters": filter_snapshot_of(model)}
+    now = snapshots_of(model)
     for part, label in SNAPSHOT_PARTS:
         for name in sorted(set(snapshot[part]) | set(now[part])):
             if name not in now[part]:
@@ -216,9 +268,10 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
             elif name not in snapshot[part]:
                 problems.append(f"snapshot: {label} {name} has no hash")
             elif snapshot[part][name] != now[part][name]:
+                engine = NOT_RUN if part in CALC_PARTS else ""
                 problems.append(
-                    f"snapshot: {label} {name} expression changed. It is not "
-                    f"verified on an engine until {SNAPSHOT_FILE} changes in the "
-                    "same change"
+                    f"snapshot: {label} {name} expression changed. {engine}"
+                    f"It is not verified on an engine until {SNAPSHOT_FILE} "
+                    "changes in the same change"
                 )
     return [plain(p)[:300] for p in problems]

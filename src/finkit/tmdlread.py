@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from finkit.calcgroup import check_format_string, columns_of, parse_calculation
 from finkit.mquery import Query, check_queries, check_query
 from finkit.readfile import FileTooLarge, find_file, kind_of, plain, read_limited
 from finkit.rolefilter import parse_filter
@@ -20,6 +21,16 @@ PROPERTY_RE = re.compile(r"\t\t(\w+)(?:: (.+))?")
 RELATION_RE = re.compile(r"relationship (\S+)")
 PROP_RE = re.compile(r"\t(\w+): (\S+)")
 HEAD_RE = re.compile(r"(model|database) (\S+)")
+GROUP_LINE = "\tcalculationGroup"
+PRECEDENCE_RE = re.compile(r"\t\tprecedence: (0|[1-9][0-9]{0,3})")
+ITEM_RE = re.compile(r"\t\tcalculationItem ([A-Za-z][A-Za-z0-9_]*) = (\S.*)")
+FORMAT_LINE_RE = re.compile(r"\t\t\tformatStringDefinition = (\S.*)")
+MAX_ITEMS = 50
+DISCOURAGE = "discourageImplicitMeasures"
+GROUP_COLUMNS = (
+    ("Name", "string", "", "none", "Name", False, False, "Ordinal"),
+    ("Ordinal", "int64", "0", "none", "Ordinal", True, False, ""),
+)
 REF_RE = re.compile(r"ref (table|role) ('[^']+'|\S+)")
 ROLE_RE = re.compile(r"role ([A-Za-z][A-Za-z0-9_]*)")
 PERMISSION_RE = re.compile(r"\ttablePermission ('[^']+'|[^ =']+) = (.+)")
@@ -32,6 +43,7 @@ VALUED = {
     "formatString",
     "summarizeBy",
     "sourceColumn",
+    "sortByColumn",
     "displayFolder",
     "description",
 }
@@ -62,6 +74,7 @@ class Column:
     source: str = ""
     hidden: bool = False
     key: bool = False
+    sort_by: str = ""
 
 
 @dataclass(frozen=True)
@@ -81,12 +94,26 @@ class Partition:
 
 
 @dataclass(frozen=True)
+class CalcItem:
+    name: str
+    expression: str
+    format_string: str = ""
+
+
+@dataclass(frozen=True)
+class CalcGroup:
+    precedence: int
+    items: tuple[CalcItem, ...]
+
+
+@dataclass(frozen=True)
 class Table:
     name: str
     columns: tuple[Column, ...]
     measures: tuple[Measure, ...]
     partitions: tuple[Partition, ...] = ()
     properties: tuple[str, ...] = ()
+    group: CalcGroup | None = None
 
 
 @dataclass(frozen=True)
@@ -180,6 +207,67 @@ def _set(item: _Item, line: str, file: str, number: int) -> None:
     item.props[key] = value or "true"
 
 
+class _Group:
+    def __init__(self) -> None:
+        self.precedence: int | None = None
+        self.items: list[CalcItem] = []
+
+    def add(self, line: str, depth: int, file: str, number: int) -> None:
+        if line.lstrip("\t").startswith("ordinal"):
+            raise _fail(
+                file,
+                number,
+                "ordinal lines are not accepted, the order of the items is the order",
+            )
+        precedence = PRECEDENCE_RE.fullmatch(line)
+        if depth == 2 and precedence is not None:
+            if self.precedence is not None:
+                raise _fail(file, number, "precedence appears twice")
+            if self.items:
+                raise _fail(file, number, "precedence must come before the items")
+            self.precedence = int(precedence.group(1))
+            return
+        item = ITEM_RE.fullmatch(line)
+        if depth == 2 and item is not None:
+            self._item(item.group(1), item.group(2), file, number)
+            return
+        shown = FORMAT_LINE_RE.fullmatch(line)
+        if depth == 3 and shown is not None:
+            self._format(shown.group(1), file, number)
+            return
+        raise _fail(file, number, "unexpected text")
+
+    def _item(self, name: str, expression: str, file: str, number: int) -> None:
+        if len(self.items) == MAX_ITEMS:
+            raise _fail(file, number, f"more than {MAX_ITEMS} calculation items")
+        if any(x.name == name for x in self.items):
+            raise _fail(file, number, f"calculation item {_shown(name)} appears twice")
+        try:
+            parse_calculation(expression)
+        except ValueError as e:
+            raise _fail(file, number, str(e)) from None
+        self.items.append(CalcItem(name, expression))
+
+    def _format(self, text: str, file: str, number: int) -> None:
+        if not self.items:
+            raise _fail(file, number, "formatStringDefinition has no item")
+        last = self.items[-1]
+        if last.format_string:
+            raise _fail(file, number, "formatStringDefinition appears twice")
+        try:
+            check_format_string(text)
+        except ValueError as e:
+            raise _fail(file, number, str(e)) from None
+        self.items[-1] = CalcItem(last.name, last.expression, text)
+
+    def close(self, file: str) -> CalcGroup:
+        if self.precedence is None:
+            raise ValueError(f"{plain(file)}: calculation group has no precedence")
+        if not self.items:
+            raise ValueError(f"{plain(file)}: calculation group has no items")
+        return CalcGroup(self.precedence, tuple(self.items))
+
+
 def parse_table(text: str, file: str) -> Table:
     lines = text.split("\n")
     found = TABLE_RE.fullmatch(lines[0])
@@ -189,6 +277,8 @@ def parse_table(text: str, file: str) -> Table:
     properties: list[str] = []
     current: _Item | None = None
     in_expression = False
+    group: _Group | None = None
+    in_group = False
     for number, line in enumerate(lines[1:], start=2):
         depth = len(line) - len(line.lstrip("\t"))
         if line == "":
@@ -197,7 +287,14 @@ def parse_table(text: str, file: str) -> Table:
             raise _fail(file, number, "unexpected text")
         elif depth == 1 and line.startswith("\t///"):
             continue
+        elif line == GROUP_LINE:
+            if group is not None:
+                raise _fail(file, number, "calculationGroup appears twice")
+            group, in_group, current = _Group(), True, None
+        elif in_group and group is not None and depth > 1:
+            group.add(line, depth, file, number)
         elif depth == 1:
+            in_group = False
             current, in_expression = _start(line)
             prop = TABLE_PROP_RE.fullmatch(line)
             if current is not None:
@@ -217,10 +314,17 @@ def parse_table(text: str, file: str) -> Table:
             current.lines.append(line.strip())
         else:
             raise _fail(file, number, "unexpected text")
-    return _build(found.group(1), items, properties, file)
+    closed = None if group is None else group.close(file)
+    return _build(found.group(1), items, properties, closed, file)
 
 
-def _build(name: str, items: list[_Item], properties: list[str], file: str) -> Table:
+def _build(
+    name: str,
+    items: list[_Item],
+    properties: list[str],
+    group: CalcGroup | None,
+    file: str,
+) -> Table:
     columns: list[Column] = []
     measures: list[Measure] = []
     partitions: list[Partition] = []
@@ -255,6 +359,7 @@ def _build(name: str, items: list[_Item], properties: list[str], file: str) -> T
                     p.get("sourceColumn", ""),
                     "isHidden" in p,
                     "isKey" in p,
+                    p.get("sortByColumn", ""),
                 )
             )
         else:
@@ -272,6 +377,7 @@ def _build(name: str, items: list[_Item], properties: list[str], file: str) -> T
         tuple(measures),
         tuple(partitions),
         tuple(properties),
+        group,
     )
 
 
@@ -350,7 +456,9 @@ def parse_head(
         ref = REF_RE.fullmatch(line)
         if line == "":
             continue
-        if prop is not None:
+        if line == f"\t{DISCOURAGE}" and word == "model":
+            settings.append(f"{word} {DISCOURAGE}")
+        elif prop is not None:
             settings.append(f"{word} {prop.group(1)}: {prop.group(2)}")
         elif ref is not None and word == "model":
             refs[ref.group(1)].append(unquote(ref.group(2)))
@@ -428,6 +536,7 @@ def _shown(text: str) -> str:
 
 def check_roles(model: Model) -> None:
     tables = {t.name for t in model.tables}
+    groups = {t.name for t in model.tables if t.group is not None}
     types = {(t.name, c.name): c.data_type for t in model.tables for c in t.columns}
     for role in model.roles:
         start = f"role {_shown(role.name)}"
@@ -439,12 +548,73 @@ def check_roles(model: Model) -> None:
                 raise ValueError(
                     f"{start}: table {_shown(p.table)} is not in the model"
                 )
+            if p.table in groups:
+                raise ValueError(
+                    f"{start}: table {_shown(p.table)} is a calculation group"
+                )
             for column, _ in parse_filter(p.filter).terms:
                 name = _shown(f"{p.table}.{column}")
                 if (p.table, column) not in types:
                     raise ValueError(f"{start}: column {name} is not in the model")
                 if types[(p.table, column)] != "string":
                     raise ValueError(f"{start}: column {name} is not a text column")
+
+
+def _column_facts(c: Column) -> tuple[str, str, str, str, str, bool, bool, str]:
+    return (
+        c.name,
+        c.data_type,
+        c.format_string,
+        c.summarize_by,
+        c.source,
+        c.hidden,
+        c.key,
+        c.sort_by,
+    )
+
+
+def _check_group(model: Model, table: Table, group: CalcGroup) -> None:
+    start = f"calculation group {_shown(table.name)}"
+    if table.measures or table.partitions or table.properties:
+        raise ValueError(f"{start}: only the Name and Ordinal columns are accepted")
+    if tuple(_column_facts(c) for c in table.columns) != GROUP_COLUMNS:
+        raise ValueError(f"{start}: only the Name and Ordinal columns are accepted")
+    again = _first_repeat([x.name for x in group.items])
+    if again is not None:
+        raise ValueError(f"{start}: item {_shown(again)} appears twice")
+    by_name = {t.name: t for t in model.tables}
+    for item in group.items:
+        where = f"{start}: item {_shown(item.name)}"
+        if item.format_string:
+            check_format_string(item.format_string)
+        for name, column in columns_of(parse_calculation(item.expression)):
+            shown = _shown(f"{name}.{column}")
+            if name not in by_name:
+                raise ValueError(f"{where}: table {_shown(name)} is not in the model")
+            found = [c for c in by_name[name].columns if c.name == column]
+            if not found:
+                raise ValueError(f"{where}: column {shown} is not in the model")
+            if found[0].data_type != "dateTime":
+                raise ValueError(f"{where}: column {shown} is not a date column")
+
+
+def check_calc_groups(model: Model) -> None:
+    for table in model.tables:
+        names = {c.name for c in table.columns}
+        for c in table.columns:
+            if c.sort_by and c.sort_by not in names:
+                raise ValueError(
+                    f"table {_shown(table.name)}: sortByColumn "
+                    f"{_shown(c.sort_by)} is not a column of the table"
+                )
+    groups = [(t, t.group) for t in model.tables if t.group is not None]
+    if groups and f"model {DISCOURAGE}" not in model.settings:
+        raise ValueError(f"model: a calculation group needs {DISCOURAGE}")
+    again = _first_repeat([str(g.precedence) for _, g in groups])
+    if again is not None:
+        raise ValueError(f"model: calculation group precedence {again} appears twice")
+    for table, group in groups:
+        _check_group(model, table, group)
 
 
 def check_expressions(model: Model) -> None:
@@ -525,5 +695,6 @@ def read_model(definition: Path) -> Model:
     )
     check_unique(model)
     check_roles(model)
+    check_calc_groups(model)
     check_expressions(model)
     return model

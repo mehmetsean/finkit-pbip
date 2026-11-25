@@ -301,7 +301,7 @@ def test_the_model_page_lists_the_tables_and_relationships(
     assert pairs == want
     html = (site / "model.html").read_text(encoding="utf-8")
     assert html.count('<g class="rel" ') == 11
-    assert html.count('<g class="box ') == 11
+    assert html.count('<g class="box ') == 12
     for table in contract["tables"]:
         assert f'data-table="{table}"' in html
     for want in contract["relationships"]:

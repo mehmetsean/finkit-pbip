@@ -10,7 +10,8 @@
   "FactAPOpen",
   "FactAROpen",
   "FactBudget",
-  "FactGL"
+  "FactGL",
+  "TimeCalc"
  ],
  "columns": [
   "BridgeLeaf.factor | int64 | format 0 | summarize none | source factor | visible | not key",
@@ -69,7 +70,9 @@
   "FactGL.je_id | string | format none | summarize none | source je_id | visible | not key",
   "FactGL.line_id | string | format none | summarize none | source line_id | visible | not key",
   "FactGL.period | string | format none | summarize none | source period | visible | not key",
-  "FactGL.posting_date | dateTime | format yyyy-mm-dd | summarize none | source posting_date | visible | not key"
+  "FactGL.posting_date | dateTime | format yyyy-mm-dd | summarize none | source posting_date | visible | not key",
+  "TimeCalc.Name | string | format none | summarize none | source Name | visible | not key | sort by Ordinal",
+  "TimeCalc.Ordinal | int64 | format 0 | summarize none | source Ordinal | hidden | not key"
  ],
  "relationships": [
   "BridgeLeaf.line_id -> DimStatementLine.line_id | many to one | oneDirection | active",
@@ -127,6 +130,7 @@
   "database compatibilityLevel: 1600",
   "model culture: en-US",
   "model defaultPowerBIDataSourceVersion: powerBI_V3",
+  "model discourageImplicitMeasures",
   "table DimDate dataCategory: Time"
  ],
  "parameters": [
@@ -156,5 +160,12 @@
   "LoadCsv | function | 89cae8bb6974570763ca430972b58b4c62eb2873dda9126233f88cf167ccbe5c",
   "OpenItemsAppended | query | 76c6f1600050b60b27daf03af640218f41b530001ccc868509c742e19795e6e9",
   "ReceivablesWithCustomer | query | d53805dda9e421a99e3e08d161a12d2798f8f677c92acb77f86f044d2978b580"
+ ],
+ "calcGroups": [
+  "TimeCalc | precedence 10",
+  "TimeCalc.Current | position 0 | measure format",
+  "TimeCalc.PriorYear | position 2 | measure format",
+  "TimeCalc.YTD | position 1 | measure format",
+  "TimeCalc.YoYPercent | position 3 | own format"
  ]
 }
