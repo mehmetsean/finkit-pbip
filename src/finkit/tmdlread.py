@@ -11,6 +11,13 @@ from finkit.readfile import FileTooLarge, find_file, kind_of, plain, read_limite
 from finkit.rolefilter import parse_filter
 
 MAX_BYTES = 5_000_000
+TOP_FILES = (
+    "database.tmdl",
+    "expressions.tmdl",
+    "model.tmdl",
+    "relationships.tmdl",
+)
+TOP_FOLDERS = ("tables", "roles")
 
 TABLE_RE = re.compile(r"table ('[^']+'|\S+)")
 MEASURE_RE = re.compile(r"\tmeasure ('[^']+'|[^ =']+) =(?: (.*))?")
@@ -641,14 +648,36 @@ def _read_text(path: Path) -> str:
         raise ValueError(f"{name}: could not read the file ({e.strerror})") from None
 
 
-def _names(folder: Path) -> list[str]:
+def _listing(folder: Path) -> list[str]:
     try:
         with os.scandir(folder) as entries:
-            return sorted(e.name for e in entries if e.name.endswith(".tmdl"))
+            return sorted(e.name for e in entries)
     except OSError as e:
         raise ValueError(
-            f"{folder.name}: could not list the folder ({e.strerror})"
+            f"{plain(folder.name)}: could not list the folder ({e.strerror})"
         ) from None
+
+
+def _unexpected(path: str) -> ValueError:
+    return ValueError(
+        f"{plain(path)}: not an expected file or folder of the model definition"
+    )
+
+
+def _check_top(definition: Path) -> None:
+    for name in _listing(definition):
+        if name not in TOP_FILES and name not in TOP_FOLDERS:
+            raise _unexpected(name[:80])
+        if name in TOP_FOLDERS and kind_of(definition / name) == "link":
+            raise ValueError(f"{name}: is a symbolic link, not read")
+
+
+def _names(folder: Path) -> list[str]:
+    names = _listing(folder)
+    for name in names:
+        if not name.endswith(".tmdl"):
+            raise _unexpected(f"{folder.name}/{name[:80]}")
+    return names
 
 
 def _read_roles(folder: Path) -> list[Role]:
@@ -664,6 +693,7 @@ def _read_roles(folder: Path) -> list[Role]:
 
 
 def read_model(definition: Path) -> Model:
+    _check_top(definition)
     folder = definition / "tables"
     tables = []
     for name in _names(folder):

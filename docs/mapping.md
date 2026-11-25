@@ -220,6 +220,7 @@ The contract check reads the model files with a strict reader (src/finkit/tmdlre
 - A blank line inside a multi-line measure expression.
 - A byte order mark at the start of a file.
 - Any property, line or indentation that the reader does not know.
+- Any file or folder under definition/ other than database.tmdl, expressions.tmdl, model.tmdl, relationships.tmdl and the folders tables and roles, and in those two folders any name that does not end in `.tmdl` in lower case. A subfolder, a file such as `.DS_Store` and a linked tables or roles folder are refused (tests/test_tmdlread_files.py).
 - In expressions.tmdl, anything but a parameter line (one line, `expression Name = value meta [...]`; a one-line expression with no `meta [` is refused) or a query (`expression Name =` alone on its line, then every line of the text indented with exactly two tabs and no blank line inside). `lineageTag`, `queryGroup` and annotation lines are not read.
 - In a role file, anything but the role line, `modelPermission: read` on the second line and one-line `tablePermission` filters inside the grammar in "Security roles" below.
 - In a calculation group table, anything but `calculationGroup`, one `precedence` line before the items, one-line `calculationItem` lines with at most one `formatStringDefinition` line each, and the columns Name and Ordinal as written in the file. An `ordinal` line is refused. A calculation group also needs the line `discourageImplicitMeasures` in model.tmdl.
