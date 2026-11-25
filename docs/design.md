@@ -1,6 +1,6 @@
 # Design
 
-Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, three security roles with their reader, contract lines and Python row reference (as text, not run on an engine), the mutation benchmark, the timing table (docs/benchmark.md), `finkit site`, the local check page, the mapping guide with a worked example and the limits page (docs/limits.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). Not built: `finkit mutate`, the retained earnings identity, the decision records for spec decisions 6 and 7, a workflow linter and the optional engine check (decision 7) (docs/spec.md).
+Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, five shared M queries with a checker and a Python reference of their table steps (as text, not run on an engine), three security roles with their reader, contract lines and Python row reference (as text, not run on an engine), the mutation benchmark, the timing table (docs/benchmark.md), `finkit site`, the local check page, the mapping guide with a worked example and the limits page (docs/limits.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). Not built: `finkit mutate`, the retained earnings identity, the decision records for spec decisions 6 and 7, a workflow linter and the optional engine check (decision 7) (docs/spec.md).
 
 ## Problem
 Text-only finance models need checks that cover both syntax and finance meaning.
@@ -92,6 +92,25 @@ Chosen design:
 Complexity: reading a filter is linear in its length. With R rows over all tables, k relationships and d the longest chain of relationships, `visible` is O(R) for the filters plus O(R + k) for each pass, and it needs at most d + 1 passes when the relationships have no cycle, so O(d (R + k)). With a cycle the passes are bounded by R, because every pass but the last removes a row. `reach` is O(d k). tests/test_roleview.py runs a chain of 200 tables listed in the worst order against a 5 second bound (a loose bound, not a speed claim). Nothing here was timed against a baseline; the naive reference in the property tests is a check of the rows, not of speed.
 
 Not built: no engine has applied the roles, the reference computes no measure under a role, there is no command for it, and the site does not show the roles. docs/limits.md, "Role filters were not run on an engine", lists what is unchecked.
+
+## Power Query queries
+
+Problem: the model needs shared Power Query M (a parameter, a typed load, append, merge, pivot and unpivot) that a reader can check, and nothing here runs M.
+
+Constraints: no M engine, no own M parser for the whole language, the same strict reading as the other model files, and no change to the eleven tables or the measures.
+
+Options: keep M in the partitions with a hash only; run an engine; write a full parser; or keep the queries as text in the serialized form, check their structure with a small checker and state the table rules in Python (chosen, docs/adr/0014-m-queries-as-checked-text.md).
+
+Chosen design:
+
+- `src/finkit/mquery.py` holds the checker. `tokens` splits the text into words, marks, text and numbers, `check_query` finds the `let` steps and the `in` name and walks every word, and `check_queries` adds the circle check across queries. It imports nothing from the rest of the package.
+- `src/finkit/tmdlread.py` reads `expression Name =` blocks into Query values next to the parameters, and `check_expressions` runs the checker on every query and every M partition.
+- `src/finkit/contract.py` adds one line for each query (name, function or query, hash of the text) to contract/model.json.
+- `src/finkit/mref.py` has `append`, `merge_left`, `unpivot_other` and `pivot` on a small table type.
+
+Complexity: with n the characters of a text and s its steps, `tokens` and `check_query` are O(n + s) for the text itself, with each word looked up in a set. The circle check visits each query once, so with q queries and u uses in all it is O(q + u). `append` is O(r) for r cells, `unpivot_other` is O(r), `pivot` and `merge_left` use a dictionary and are O(r) in the number of rows. tests/test_mquery.py runs long runs of one character as a check that the tokenizer does not stall. No timing against a baseline was made.
+
+Not built: no engine ran the queries, the checker looks at names and structure only, and there is no command for it beyond `finkit check`. docs/limits.md, "M queries were not run on an engine", lists what is unchecked.
 
 ## Static site and local check
 

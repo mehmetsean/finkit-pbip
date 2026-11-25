@@ -8,6 +8,8 @@
 - The DuckDB reference loads rows in one bulk insert instead of one row at a time. The output is the same (agreement and golden tests), and the timing table in docs/benchmark.md is measured again.
 - README and spec: the CI text matches the workflow, and the spec marks built parts as built.
 - Three row level security roles in the model (Payables, Receivables and ProfitAndLoss) with filters inside a small grammar. The strict reader reads role files, the contract and the snapshot pin every role and filter, and src/finkit/roleview.py gives the rows of the `build-data` tables each role is expected to see. contract/dax_snapshot.json has a new `role_filters` key and contract/model.json a new `roles` key. The role filters have not been run on an engine (docs/limits.md).
+- Power Query M as checked text. expressions.tmdl has a typed Date parameter (ReportDate), a function that loads a typed CSV file and four queries: an append of the open receivable and payable items, a merge that adds the customer name, a pivot of the budget by period and an unpivot back. `src/finkit/mquery.py` checks every query and partition (names, step order, the `in` line, an allowed function list, circles). `src/finkit/mref.py` is a Python reference of append, left merge, unpivot and pivot, checked against synthbiz data. contract/model.json has a new `queries` section. No M engine ran any of it (docs/limits.md, docs/adr/0014-m-queries-as-checked-text.md).
+- The README sentence about CI matches what ran. A test now fails if the role rows reference stops running the model checks.
 
 ## v0.1.0
 
