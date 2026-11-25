@@ -69,6 +69,12 @@ Not checked on an engine:
 - The format string. The reference applies none, and how an engine shows `"0.0%"` was not checked.
 - The ordinal and precedence of the items, and whether an engine needs the `discourageImplicitMeasures` line.
 
+Expected from the DAX text, not checked on an engine:
+
+- The AR and AP aging measures call `REMOVEFILTERS(DimDate)`, and As Of Date calls `REMOVEFILTERS()`. So on an aging measure PriorYear and YTD likely return the current value, and YoYPercent likely shows 0.0% where that value is not zero.
+- Statement Amount reads a balance sheet line through Leaf Balance, which is the balance as of the last date in the filter. So on a balance sheet line YTD likely returns that balance, while the reference adds the monthly values.
+- Statement Amount ends in `+ 0`. So for a month with no postings it likely gives 0, for example under PriorYear, while the reference gives blank for a month that its series does not have.
+
 The TMDL round trip: `bash scripts/tmdl_check_docker.sh` printed `tmdl: PASS` with the TimeCalc table present (run locally on 2026-11-25 in a copy of tools, model and scripts, not in CI, no log stored). It shows that the serializer reads the files and writes the same text, not that an engine runs them.
 
 Check: `pytest --no-cov tests/test_calcgroup.py tests/test_tmdlread_calc.py tests/test_contract_calc.py tests/test_calcview.py tests/test_docs_calc.py`. In tests/test_calcview.py, `test_year_to_date_restarts_in_january_by_hand`, `test_year_to_date_adds_the_values_of_any_series`, `test_a_zero_prior_year_gives_blank` and `test_a_blank_current_with_a_prior_value_is_minus_one` pin the rules above. In tests/test_contract_calc.py, `test_a_changed_item_fails_until_the_snapshot_changes` shows the gate. The round trip needs Docker: `bash scripts/tmdl_check_docker.sh`.

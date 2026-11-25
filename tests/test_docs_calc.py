@@ -11,7 +11,7 @@ from finkit.calcgroup import (
     UNIT_MONTHS,
     parse_calculation,
 )
-from finkit.tmdlread import MAX_ITEMS, read_model
+from finkit.tmdlread import MAX_GROUPS, MAX_ITEM_NAME, MAX_ITEMS, read_model
 
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = read_model(ROOT / "model" / "FinKit.SemanticModel" / "definition")
@@ -91,6 +91,14 @@ def test_the_limits_in_the_docs_are_the_code_ones() -> None:
     design = section(text("docs", "design.md"), "Calculation groups")
     assert f"capped at {MAX_EXPRESSION}" in design
     assert f"at most {MAX_ITEMS} in a file" in design
+    assert f"at most {MAX_GROUPS} groups, so at most {MAX_GROUPS * MAX_ITEMS}" in design
+    assert (
+        f"An item name has at most {MAX_ITEM_NAME} characters, and a model at "
+        f"most {MAX_GROUPS} calculation groups." in page
+    )
+    adr = text("docs", "adr", "0015-calculation-groups-as-checked-text.md")
+    assert f"an item name over {MAX_ITEM_NAME} characters" in adr
+    assert f"more than {MAX_GROUPS} groups" in adr
 
 
 def test_the_docs_point_to_the_limits_section_and_the_adr() -> None:
@@ -135,6 +143,39 @@ def test_the_grammar_module_imports_nothing_from_the_package() -> None:
             assert node.level == 0
             found.add(node.module or "")
     assert found == {"re", "dataclasses"}
+
+
+def measure(name: str) -> str:
+    found = [m for t in MODEL.tables for m in t.measures if m.name == name]
+    assert len(found) == 1
+    return " ".join(found[0].expression.split())
+
+
+def test_the_measure_text_behind_the_expected_engine_behavior() -> None:
+    aging = [
+        m.name
+        for t in MODEL.tables
+        if t.name in ("FactAROpen", "FactAPOpen")
+        for m in t.measures
+    ]
+    assert len(aging) == 10
+    for name in aging:
+        assert "REMOVEFILTERS(DimDate)" in measure(name), name
+        assert "[As Of Date]" in measure(name), name
+    assert "REMOVEFILTERS()" in measure("As Of Date")
+    amount = measure("Statement Amount")
+    assert '= "BS", [Leaf Balance], [Leaf Activity]' in amount
+    assert amount.endswith(") + 0")
+    balance = measure("Leaf Balance")
+    assert "VAR LastDate = MAX(DimDate[date])" in balance
+    assert "FactGL[posting_date] <= LastDate" in balance
+    limits = section(text("docs", "limits.md"), TITLE)
+    assert "Expected from the DAX text, not checked on an engine:" in limits
+    adr = text("docs", "adr", "0015-calculation-groups-as-checked-text.md")
+    assert "Expected from the DAX text and not checked on an engine" in adr
+    for page in (limits, adr):
+        assert "likely return the current value" in page
+        assert "`+ 0`" in page
 
 
 def test_the_limits_section_names_its_tests() -> None:

@@ -97,7 +97,7 @@ Not built: no engine has applied the roles, the reference computes no measure un
 
 Problem: the model needs shared Power Query M (a parameter, a typed load, append, merge, pivot and unpivot) that a reader can check, and nothing here runs M.
 
-Constraints: no M engine, no own M parser for the whole language, the same strict reading as the other model files, and no change to the eleven tables or the measures.
+Constraints: no M engine, no own M parser for the whole language, the same strict reading as the other model files, and no change to the eleven data tables or the measures.
 
 Options: keep M in the partitions with a hash only; run an engine; write a full parser; or keep the queries as text in the serialized form, check their structure with a small checker and state the table rules in Python (chosen, docs/adr/0014-m-queries-as-checked-text.md).
 
@@ -129,7 +129,7 @@ Chosen design:
 
 Rules and the item table are in docs/mapping.md, "Calculation groups".
 
-Complexity: with n the characters of an expression, `parse_calculation` is O(n): it reads from left to right, and each pattern is anchored at the current position and has no repeated groups next to each other. n is capped at 1000. With k items (at most 50 in a file) and c columns in the model, the reader finds repeated item names in O(k * k), and `check_calc_groups` parses each item again and looks up its columns, O(c + k * (n + c)). With m series entries and p output months, `apply_calc` is O(m + p), because year to date looks at no more than twelve months for each output month. tests/test_calcgroup.py bounds long hostile text at 5 seconds (a loose bound, not a speed claim). Nothing here was timed against a baseline; the naive reference in the property test is a check of the values, not of speed.
+Complexity: with n the characters of an expression, `parse_calculation` is O(n): it reads from left to right, and each pattern is anchored at the current position and has no repeated groups next to each other. n is capped at 1000. With k items in a table file (at most 50 in a file), c columns and r relationships in the model, and K items over all groups (at most 10 groups, so at most 500), the reader finds repeated item names in O(k * k). `check_calc_groups` builds the table and column lookup once, looks at each relationship once and parses each item again, O(c + r + K * n). With m series entries and p output months, `apply_calc` is O(m + p), because year to date looks at no more than twelve months for each output month. tests/test_calcgroup.py bounds long hostile text at 5 seconds (a loose bound, not a speed claim). Nothing here was timed against a baseline; the naive reference in the property test is a check of the values, not of speed.
 
 Not built: no engine has applied the group, the reference applies no format string, there is no command for it, and the site lists the table but not the items. docs/limits.md, "Calculation groups were not run on an engine", lists what is unchecked.
 
