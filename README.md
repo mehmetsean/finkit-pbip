@@ -47,14 +47,14 @@ For the reference, add a layout.csv and a bridge.csv for your own lines (start f
 
 ## Checks run locally
 
-ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit check` and the TMDL round trip in Docker. pytest covers the `finkit build-data` and `finkit reference` runs on synthbiz samples through tests/test_synthbiz.py and tests/test_synthbiz_reference.py, and the SQL engine through tests/test_sqlref_agreement.py, tests/test_cli_engine.py and tests/test_golden.py. The workflow in .github/workflows/ci.yml runs ruff, mypy and pytest, so it runs these tests too; its TMDL job is skipped while the repository is private. The TMDL round trip needs Docker, so run the Docker command above.
+ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit check` and the TMDL round trip in Docker. pytest covers the `finkit build-data` and `finkit reference` runs on synthbiz samples through tests/test_synthbiz.py and tests/test_synthbiz_reference.py, and the SQL engine through tests/test_sqlref_agreement.py, tests/test_cli_engine.py and tests/test_golden.py. The workflow in .github/workflows/ci.yml runs ruff, mypy and pytest, so it runs these tests too. The TMDL round trip is separate, see the Docker command above.
 
 ## Limits
 
 - The model has one table and one measure. No DAX has been run on a real engine.
 - The TMDL check ran on Linux aarch64 in Docker. It has not been run on Linux x64.
 - Power BI Desktop was not used.
-- The reference computes the numbers in Python and in DuckDB SQL. The model has no DAX that uses them yet, so neither reference has been compared with a DAX engine. The SQL engine reads whole inputs into an in-memory database and was not timed against the Python engine; no speed claim is made. It does not validate the map or the layout itself: `finkit reference --engine sql` runs the same map and layout checks first. The identity net income equals the change in retained earnings after close is not built. The reference assumes the journal has no closing entries, so current earnings are cumulative net income.
+- The reference computes the numbers in Python and in DuckDB SQL. The model has no DAX that uses them yet, so neither reference has been compared with a DAX engine. The SQL engine reads whole inputs into an in-memory database and was not timed against the Python engine; no speed claim is made. The SQL engine does not check the map or the layout itself. `finkit reference --engine sql` runs the same map and layout checks as the Python engine first. The identity net income equals the change in retained earnings after close is not built. The reference assumes the journal has no closing entries, so current earnings are cumulative net income.
 - Balance sheet lines are cumulative from the first period in the journal, with no opening balances and no closing entries. A month with no postings is not listed.
 - The shipped statement map, layout and bridge fit the synthbiz 0.3.0 chart of accounts only. Another chart needs its own map.
 - The loader reads whole files into memory and caps the rows and bytes it accepts (see the constants at the top of src/finkit/io.py). Files are opened without following links, only regular files are read, and bytes are counted while reading.

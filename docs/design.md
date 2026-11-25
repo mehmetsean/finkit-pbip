@@ -40,7 +40,7 @@ Two modules, `src/finkit/sqlref.py` and `src/finkit/sqlcheck.py`, compute the sa
 
 Chosen design:
 
-- Inputs are inserted into plain tables. The statement values come from a recursive query over the bridge edges that walks from every line to its leaves and multiplies the signs along each path. A balance sheet line sums the running total of its leaves, a P&L line sums the period activity. This is a different algorithm from the Python `evaluate` (children first, one value per line), so a shared mistake is less likely.
+- Inputs are inserted into plain tables. The statement values come from a recursive query over the bridge edges that walks from every line to its leaves and multiplies the signs along each path. A balance sheet line sums the running total of its leaves, a P&L line sums the period activity. This is a different algorithm from the Python `evaluate` (children first, one value per line).
 - Budget against actual runs the same query twice, once on the actual activity and once on the budget activity, over the union of the journal and budget periods.
 - The variance in basis points is integer division with half away from zero, written in SQL.
 - The identities are SQL aggregates. A small amount of Python formats the detail text, so the text matches the Python reference.

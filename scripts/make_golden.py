@@ -1,4 +1,4 @@
-"""Write the golden reference files for the synthbiz seeds."""
+"""Golden files."""
 
 import csv
 import json

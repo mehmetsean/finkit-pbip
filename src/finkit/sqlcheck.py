@@ -1,4 +1,4 @@
-"""Identities in SQL."""
+"""SQL identities."""
 
 import duckdb
 
