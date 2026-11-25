@@ -1,12 +1,12 @@
 # Design
 
-Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, the mutation benchmark, the timing table (docs/benchmark.md), `finkit site`, the local check page, the mapping guide with a worked example and the limits page (docs/limits.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). Not built: `finkit mutate`, the retained earnings identity and a workflow linter (docs/spec.md).
+Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, the mutation benchmark, the timing table (docs/benchmark.md), `finkit site`, the local check page, the mapping guide with a worked example and the limits page (docs/limits.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). Not built: `finkit mutate`, the retained earnings identity, the decision records for spec decisions 6 and 7, a workflow linter and the optional engine check (decision 7) (docs/spec.md).
 
 ## Problem
 Text-only finance models need checks that cover both syntax and finance meaning.
 
 ## Constraints
-- All checks run on a Linux machine with free tools. The TMDL round trip runs in Docker on Linux (scripts/tmdl_check_docker.sh).
+- All checks are meant to run on a Linux machine with free tools. So far only the TMDL round trip has been run on Linux, in Docker (scripts/tmdl_check_docker.sh). The other recorded runs were on macOS.
 - Power BI Desktop and a DAX engine are not available in CI.
 - No own TMDL parser or DAX engine.
 
@@ -31,7 +31,7 @@ Module boundaries. The core modules (these seven and `model.py`) import no io, c
 - `identities.py`: the accounting identities, each a Result(name, ok, detail, skipped), with a status of PASS, FAIL or SKIP.
 - `reference.py`: `reference(inputs, map_rows, lines, edges, as_of)` calls the modules above and returns one frozen Reference.
 
-Outside the core: `io.py` has `load_layout` and `load_bridge` next to the other loaders, `refout.py` turns a Reference into the six CSV files and `cli.py` has the `reference` command. Options and trade-offs for the sign rules are in docs/adr/0006-natural-sign-and-cumulative-balance.md. The output files and sign conventions are in docs/mapping.md.
+Outside the core: `io.py` has `load_layout` and `load_bridge` next to the other loaders, `refout.py` turns a Reference into the seven CSV files and `cli.py` has the `reference` command. Options and trade-offs for the sign rules are in docs/adr/0006-natural-sign-and-cumulative-balance.md. The output files and sign conventions are in docs/mapping.md.
 
 Chosen design: one `evaluate` function computes every statement line, for actual and for budget, so the two cannot drift. The identities are computed from account types, roles and the journal without the layout. The layout is compared with them only on the four lines TOTAL_ASSETS, TOTAL_LIABILITIES, TOTAL_EQUITY and TOTAL_LIABILITIES_AND_EQUITY, and a layout without any of them gets a SKIP line. A check with nothing to check also reports SKIP and does not change the exit status. The aging rules are written once in `aging.py`; a property test checks that its open amounts equal the open_cents of `build-data`.
 
@@ -90,13 +90,7 @@ Complexity: building is linear in the number of stored rows. The local check is 
 
 Limits: the stored output is for three synthbiz seeds. The page shows no DAX results. The Pyodide run happens on the main thread of the tab. Each file is capped at 20 MB, with no cap on the total size or the row count beyond that.
 
-Browser check record. The check uses a script, check.mjs, that is not in this repo. It opens one address with Playwright 1.64.1 in Chromium at 1366 by 900 and at 390 by 844, counts console errors, horizontal overflow and axe violations (axe-core playwright 4.14.0), and prints `RESULT: PASS` or the number of problems. With the site built and served as in the README, each page is checked like this, and the loop is what was run:
-
-    finkit site --out site
-    python3 -m http.server 8000 --directory site
-    for page in index pl balance-sheet cash-flow aging budget measures model local; do node check.mjs "http://localhost:8000/$page.html"; done
-
-Run on 2026-11-25: all 9 pages passed. This is a record of a run by hand. No workflow runs it, and it did not press the button that downloads Pyodide.
+No browser test is in this repo (docs/limits.md, "No browser test runs in this repo").
 
 ## Complexity
 n journal lines, a accounts, p periods, L layout lines, E bridge edges, m invoices and settlements, q parties.
@@ -108,4 +102,4 @@ n journal lines, a accounts, p periods, L layout lines, E bridge edges, m invoic
 - Aging: O(m), plus O(q log q) when the files are written sorted.
 - Identities: O(n + m + a + p), plus O(p) for the layout totals.
 
-The reference run time is in the table in docs/benchmark.md. It was measured on one machine and is not a claim for other machines. The rest of the planned algorithms are in docs/spec.md, "Complexity". The built file check reads each file once, so its cost grows with the number of files and bytes. With n rows over all source tables, the loader reads each file once and checks keys with hash maps, so its work grows linearly with n. `build-data` sorts each output table by key and computes the open amounts in one pass over the settlements and one over the invoices. Neither has been timed or compared with a baseline; no speed claim is made.
+The reference run time is in the table in docs/benchmark.md. It was measured on one machine and is not a claim for other machines. The other algorithms are in docs/spec.md, "Complexity". The built file check reads each file once, so its cost grows with the number of files and bytes. With n rows over all source tables, the loader reads each file once and checks keys with hash maps, so its work grows linearly with n. `build-data` sorts each output table by key and computes the open amounts in one pass over the settlements and one over the invoices. Neither has been timed or compared with a baseline; no speed claim is made.

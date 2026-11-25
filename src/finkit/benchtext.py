@@ -45,9 +45,18 @@ def machine_line(data: dict[str, object]) -> str:
     return (
         f"CPU {m['cpu']}, {m['cores']} cores, OS {m['os']}, "
         f"Python {m['python']}, duckdb {m['duckdb']}, pandas {m['pandas']}. "
-        f"{data['runs']} runs for Python and pandas, median. "
+        f"{run_words(data)} "
         f"DuckDB threads limited to {m['duckdb_threads']}. "
         f"One minute load average at the start: {m['load_average_start']}."
+    )
+
+
+def run_words(timing: dict[str, object]) -> str:
+    runs = timing["runs"]
+    if all(r["duckdb_runs"] == runs for r in _rows(timing)):
+        return f"{runs} runs each for Python, DuckDB and pandas, median."
+    return (
+        f"{runs} runs for Python and pandas, median. The DuckDB runs are in the table."
     )
 
 
@@ -94,6 +103,15 @@ def ratio_line(timing: dict[str, object]) -> str:
     )
 
 
+def faster_line(timing: dict[str, object]) -> str:
+    ratios = _ratios(timing)
+    if all(x > 1 for x in ratios):
+        return "In this run pure Python took less time than DuckDB at every size."
+    if all(x < 1 for x in ratios):
+        return "In this run DuckDB took less time than pure Python at every size."
+    return "In this run neither engine took less time at every size."
+
+
 def trend_line(timing: dict[str, object]) -> str:
     ratios = _ratios(timing)
     pairs = list(zip(ratios, ratios[1:], strict=False))
@@ -128,15 +146,32 @@ def before_line(before: dict[str, object], timing: dict[str, object]) -> str:
     assert isinstance(machine, dict)
     now = [f"{r['duckdb']:.3f}" for r in _rows(timing)]
     return (
-        "Before the bulk load, one run of the earlier code gave DuckDB times of "
-        f"{_join(seconds)} seconds (load average {machine['load_average_start']} "
-        f"at the start, stored in benchmarks/results/timing_before_bulk_load.json). "
+        "Before the bulk load, one benchmark run of the earlier code gave DuckDB "
+        f"times of {_join(seconds)} seconds "
+        f"(load average {machine['load_average_start']} at the start, "
+        "stored in benchmarks/results/timing_before_bulk_load.json). "
         f"The same sizes now take {_join(now)} seconds."
     )
 
 
 def _join(items: list[str]) -> str:
+    if len(items) == 1:
+        return items[0]
     return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def intro_line(data: dict[str, object], timing: dict[str, object]) -> str:
+    classes = data["classes"]
+    assert isinstance(classes, dict)
+    per = sorted({row["total"] for row in classes.values()})
+    runs = [str(r["duckdb_runs"]) for r in _rows(timing)]
+    return (
+        "The check covers the tables, the machine line, the counts in the method "
+        "sentence and the sentences made from the stored results: "
+        f"{_join([str(x) for x in per])} mutants in each of {len(classes)} "
+        f"classes, DuckDB runs of {_join(runs)}, which engine took less time, "
+        "the ratios, the ratio trend, the machine load and the earlier run."
+    )
 
 
 def prose_parts(
@@ -144,9 +179,11 @@ def prose_parts(
 ) -> list[str]:
     total = data["mutants"]
     return [
+        intro_line(data, timing),
         method_line(data),
         f"for these {total} defects",
         f"This runs the {total} mutants",
+        faster_line(timing),
         ratio_line(timing),
         trend_line(timing),
         busy_line(timing),

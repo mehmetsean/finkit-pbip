@@ -444,7 +444,21 @@ def test_the_timing_sentences_follow_the_numbers() -> None:
     rising = make([(1.0, 1.0), (1.0, 2.0), (1.0, 3.0)], 1.0, 10)
     assert benchtext.trend_line(rising) == "The ratio rose as the number of lines grew."
     mixed = make([(1.0, 1.0), (1.0, 3.0), (1.0, 2.0)], 1.0, 10)
-    assert "did not move in one direction" in benchtext.trend_line(mixed)
+    unclear = "The ratio did not move in one direction as the number of lines grew."
+    assert benchtext.trend_line(mixed) == unclear
+    tie_then_fall = make([(1.0, 2.0), (1.0, 2.0), (1.0, 1.0)], 1.0, 10)
+    assert benchtext.trend_line(tie_then_fall) == unclear
+    tie_then_rise = make([(1.0, 1.0), (1.0, 1.0), (1.0, 2.0)], 1.0, 10)
+    assert benchtext.trend_line(tie_then_rise) == unclear
+    python_wins = "In this run pure Python took less time than DuckDB at every size."
+    duckdb_wins = "In this run DuckDB took less time than pure Python at every size."
+    neither = "In this run neither engine took less time at every size."
+    assert benchtext.faster_line(make([(1.0, 3.0), (2.0, 3.0)], 1.0, 10)) == python_wins
+    assert benchtext.faster_line(make([(3.0, 1.0), (3.0, 2.0)], 1.0, 10)) == duckdb_wins
+    assert benchtext.faster_line(mixed) == neither
+    assert benchtext.faster_line(falling) == neither
+    assert benchtext.faster_line(make([(3.0, 1.0), (2.0, 2.0)], 1.0, 10)) == neither
+    assert benchtext.faster_line(make([(1.0, 3.0), (3.0, 1.0)], 1.0, 10)) == neither
     assert benchtext.busy_line(falling) == (
         "The machine was busy: the load average at the start (12.5) was above "
         "the number of cores (10), so the seconds are rough."
@@ -457,10 +471,54 @@ def test_the_timing_sentences_follow_the_numbers() -> None:
         "The machine was not busy"
     )
     assert benchtext.before_line(falling, rising) == (
-        "Before the bulk load, one run of the earlier code gave DuckDB times of "
+        "Before the bulk load, one benchmark run of the earlier code gave DuckDB times of "
         "3.000, 3.000 and 4.000 seconds (load average 12.5 at the start, stored "
         "in benchmarks/results/timing_before_bulk_load.json). The same sizes now "
         "take 1.000, 2.000 and 3.000 seconds."
+    )
+
+
+def test_the_run_words_and_the_intro_follow_the_stored_counts() -> None:
+    data = benchtext.load(RESULTS / "mutations.json")
+    timing = benchtext.load(RESULTS / "timing.json")
+    same = "5 runs each for Python, DuckDB and pandas, median."
+    assert benchtext.run_words(timing) == same
+    assert f"pandas 3.1.1. {same} DuckDB threads" in benchtext.machine_line(timing)
+    rows = timing["rows"]
+    assert isinstance(rows, list)
+    one = {**timing, "rows": [{**rows[0], "duckdb_runs": 1}, *rows[1:]]}
+    assert benchtext.run_words(one) == (
+        "5 runs for Python and pandas, median. The DuckDB runs are in the table."
+    )
+    assert benchtext.run_words({**timing, "runs": 3}) == (
+        "3 runs for Python and pandas, median. The DuckDB runs are in the table."
+    )
+    assert benchtext.intro_line(data, timing) == (
+        "The check covers the tables, the machine line, the counts in the method "
+        "sentence and the sentences made from the stored results: 5 mutants in "
+        "each of 9 classes, DuckDB runs of 5, 5 and 5, which engine took less "
+        "time, the ratios, the ratio trend, the machine load and the earlier run."
+    )
+    assert "DuckDB runs of 1, 5 and 5, which" in benchtext.intro_line(data, one)
+    classes = data["classes"]
+    assert isinstance(classes, dict)
+    first = next(iter(classes))
+    fewer = {k: v for k, v in classes.items() if k != first}
+    assert "5 mutants in each of 8 classes" in benchtext.intro_line(
+        {**data, "classes": fewer}, timing
+    )
+    uneven = {**classes, first: {**classes[first], "total": 4}}
+    assert "4 and 5 mutants in each of 9 classes" in benchtext.intro_line(
+        {**data, "classes": uneven}, timing
+    )
+    doc = (ROOT / "docs" / "benchmark.md").read_text(encoding="utf-8")
+    before = benchtext.load(RESULTS / "timing_before_bulk_load.json")
+    parts = benchtext.prose_parts(data, timing, before)
+    assert benchtext.intro_line(data, timing) in parts
+    assert benchtext.faster_line(timing) in parts
+    assert doc.splitlines()[2].count(benchtext.intro_line(data, timing)) == 1
+    assert "In this run" in doc and doc.count("In this run") == doc.count(
+        benchtext.faster_line(timing)
     )
 
 

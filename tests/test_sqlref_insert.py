@@ -30,6 +30,37 @@ def test_amounts_beyond_sixty_four_bits_are_kept() -> None:
     assert con.execute("SELECT debit FROM jl_raw").fetchone() == (big,)
 
 
+def test_small_and_huge_amounts_in_one_column_are_kept() -> None:
+    con = connect()
+    amounts = [1, 2**63, 10**30 + 1, -1, -(10**30) - 1, 2**53 + 1]
+    rows = [("JE-1", date(2025, 1, 1), "1000", a, 0) for a in amounts]
+    _insert(con, "jl_raw", rows)
+    assert con.execute("SELECT debit FROM jl_raw").fetchall() == [
+        (1,),
+        (9223372036854775808,),
+        (1000000000000000000000000000001,),
+        (-1,),
+        (-1000000000000000000000000000001,),
+        (9007199254740993,),
+    ]
+    kinds = con.execute("SELECT DISTINCT typeof(debit) FROM jl_raw").fetchall()
+    assert kinds == [("HUGEINT",)]
+
+
+def test_text_that_looks_like_a_number_or_a_date_stays_text() -> None:
+    con = connect()
+    rows = [("0100", "2025-01-01"), ("TRUE", "1e3")]
+    _insert(con, "map_cf", rows)
+    assert con.execute("SELECT * FROM map_cf").fetchall() == rows
+
+
+def test_nulls_before_a_value_are_kept() -> None:
+    con = connect()
+    rows = [("1000", "ASSET", "DEBIT", None), ("1100", "ASSET", "DEBIT", "cash")]
+    _insert(con, "accounts", rows)
+    assert con.execute("SELECT * FROM accounts").fetchall() == rows
+
+
 def test_a_column_of_nulls_is_kept() -> None:
     con = connect()
     _insert(con, "accounts", [("1000", "ASSET", "DEBIT", None)])

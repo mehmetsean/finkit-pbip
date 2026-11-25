@@ -13,8 +13,9 @@ from finkit.io import load_bridge, load_inputs, load_layout, load_statement_map
 from finkit.layout import Edge, LayoutLine, build_layout, leaf_factors
 from finkit.model import Inputs, Invoice, MapRow, Settlement
 from finkit.notice import NAME as NOTICE_NAME
+from finkit.notice import OWN_START
 from finkit.notice import TEXT as NOTICE_TEXT
-from finkit.readfile import kind_of, plain
+from finkit.readfile import kind_of, open_regular, plain
 from finkit.statements import check_map
 
 FILE_NAMES = (
@@ -227,6 +228,15 @@ def _write_notice(path: Path) -> None:
         f.write(NOTICE_TEXT)
 
 
+def _own_notice(path: Path) -> bool:
+    start = OWN_START.encode("utf-8")
+    try:
+        with open_regular(path) as f:
+            return f.read(len(start)) == start
+    except OSError:
+        return False
+
+
 def _clean(folder: Path) -> None:
     try:
         for path in folder.iterdir():
@@ -258,6 +268,11 @@ def write_tables(
             raise ValueError(
                 f"output folder is not empty: {shown} (use --force to replace "
                 "the model files and NOTICE.txt, other files are left alone)"
+            )
+        if kind_of(out / NOTICE_NAME) == "file" and not _own_notice(out / NOTICE_NAME):
+            raise ValueError(
+                f"NOTICE.txt in {shown} was not written by this tool "
+                "(--force does not replace it, move or delete it first)"
             )
         stage = out.parent / f".{out.name}.tmp-{secrets.token_hex(4)}"
         stage.mkdir()

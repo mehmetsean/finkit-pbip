@@ -41,6 +41,7 @@ def cpu_name() -> str:
             capture_output=True,
             text=True,
             check=False,
+            timeout=10,
         )
         if out.stdout.strip():
             return out.stdout.strip()
@@ -127,8 +128,8 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: python benchmarks/timing.py OUT.json", file=sys.stderr)
         return 2
-    if "TZ_SCRATCH" not in os.environ:
-        print("set TZ_SCRATCH to a folder with free space", file=sys.stderr)
+    if "FINKIT_SCRATCH" not in os.environ:
+        print("set FINKIT_SCRATCH to a folder with free space", file=sys.stderr)
         return 2
     load_start = round(os.getloadavg()[0], 1)
     real_connect = duckdb.connect
@@ -136,7 +137,7 @@ def main(argv: list[str]) -> int:
     def limited(database: str = ":memory:") -> duckdb.DuckDBPyConnection:
         return real_connect(database, config={"threads": THREADS})
 
-    parent = Path(os.environ["TZ_SCRATCH"]) / "tmp"
+    parent = Path(os.environ["FINKIT_SCRATCH"]) / "tmp"
     parent.mkdir(parents=True, exist_ok=True)
     folder = tempfile.TemporaryDirectory(dir=parent)
     duckdb.connect = limited  # type: ignore[assignment]

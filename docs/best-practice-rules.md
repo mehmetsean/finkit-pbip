@@ -21,6 +21,6 @@ A user can follow this guide on their own machine with their own install. No ana
 - The file rules and the contract with `finkit check model/FinKit.SemanticModel --contract contract`, which also checks the DAX snapshot. The workflow runs this as its own step.
 - The strict TMDL reader and the contract tests in pytest.
 - The accounting identities in the reference tests.
-- The TMDL serializer round trip in `scripts/tmdl_check.sh`, which the workflow runs only for a public repo.
+- The TMDL serializer round trip in `scripts/tmdl_check.sh`, which the tmdl job in the workflow runs when it is enabled (see ci.yml).
 
 These checks show that the files parse and match the contract. They do not show that the model follows any analyzer rule.

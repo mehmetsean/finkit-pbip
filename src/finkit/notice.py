@@ -2,10 +2,17 @@
 
 NAME = "NOTICE.txt"
 
+OWN_START = "All rights reserved by Mehmet Tuzunkan."
+
 LICENSE_LINE = (
-    "All rights reserved by Mehmet Tuzunkan. You may view the code and run it "
+    OWN_START + " You may view the code and run it "
     "to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: "
     "https://www.linkedin.com/in/mstuzunkan"
+)
+
+SCOPE = (
+    "This notice covers finkit-pbip, its file layout and its sample data. "
+    "Data you supply stays yours."
 )
 
 DISCLAIMER = (
@@ -15,4 +22,8 @@ DISCLAIMER = (
     "or compiled financial statements."
 )
 
-TEXT = LICENSE_LINE + "\n\n" + DISCLAIMER + "\n"
+SYNTHETIC = "Synthetic data."
+
+TEXT = LICENSE_LINE + "\n" + SCOPE + "\n\n" + DISCLAIMER + "\n"
+
+SAMPLE_TEXT = TEXT + SYNTHETIC + "\n"

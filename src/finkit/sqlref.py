@@ -162,9 +162,8 @@ def _insert(
 ) -> None:
     if not rows:
         return
-    kinds = [r[1] for r in con.execute(f"DESCRIBE {table}").fetchall()]
-    items = ", ".join(f"unnest(?::{kind}[])" for kind in kinds)
     columns = [list(column) for column in zip(*rows, strict=True)]
+    items = ", ".join("unnest(?)" for _ in columns)
     con.execute(f"INSERT INTO {table} SELECT {items}", columns)
 
 

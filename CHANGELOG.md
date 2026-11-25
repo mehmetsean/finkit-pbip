@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- `finkit reference` and `finkit build-data` write a NOTICE.txt (license line and disclaimer) into the output folder and print the disclaimer once. mapping/, model/FinKit.SemanticModel/ and tests/golden/ carry the same NOTICE.txt.
+- `finkit reference` and `finkit build-data` write a NOTICE.txt (license line and disclaimer) into the output folder and print the disclaimer once. The notice says that it covers finkit-pbip, its file layout and its sample data, and that data you supply stays yours. mapping/, model/FinKit.SemanticModel/, contract/, queries/, tests/golden/ and benchmarks/results/ carry a NOTICE.txt (`python scripts/make_notices.py` writes them).
+- With `--force`, a NOTICE.txt that the tool did not write is not replaced: the command stops with an error and writes nothing.
+- DATA.md says where the data comes from. The timing script reads the folder for its sample from `FINKIT_SCRATCH`.
 - The DuckDB reference loads rows in one bulk insert instead of one row at a time. The output is the same (agreement and golden tests), and the timing table in docs/benchmark.md is measured again.
 - README and spec: the CI text matches the workflow, and the spec marks built parts as built.
 

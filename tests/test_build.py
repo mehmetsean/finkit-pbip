@@ -4,6 +4,7 @@ import os
 import re
 from datetime import date
 from pathlib import Path
+from typing import BinaryIO
 
 import pytest
 
@@ -484,11 +485,14 @@ def test_notice_has_license_and_disclaimer(tmp_path: Path) -> None:
     assert text.endswith("\n") and "\r" not in text
 
 
-def test_force_replaces_an_old_notice(tmp_path: Path) -> None:
+def test_force_replaces_a_notice_the_tool_wrote_before(tmp_path: Path) -> None:
     source, map_path = make(tmp_path)
     out = tmp_path / "out"
     out.mkdir()
-    (out / NAME).write_text("old", encoding="utf-8")
+    old = "All rights reserved by Mehmet Tuzunkan. An older text.\n"
+    (out / NAME).write_text(old, encoding="utf-8")
+    build_data(source, map_path, out, force=True)
+    assert (out / NAME).read_text(encoding="utf-8") == TEXT
     build_data(source, map_path, out, force=True)
     assert (out / NAME).read_text(encoding="utf-8") == TEXT
 
@@ -504,13 +508,69 @@ def test_notice_that_is_a_folder_is_refused(tmp_path: Path) -> None:
     assert [p.name for p in out.iterdir()] == [NAME]
 
 
-def test_foreign_notice_needs_force_and_is_then_replaced(tmp_path: Path) -> None:
+def foreign_message(out: Path) -> str:
+    return (
+        f"NOTICE.txt in {out} was not written by this tool "
+        "(--force does not replace it, move or delete it first)"
+    )
+
+
+@pytest.mark.parametrize(
+    "mine", ["mine", "", "all rights reserved by Mehmet Tuzunkan.", "All rights"]
+)
+def test_a_foreign_notice_is_never_replaced(tmp_path: Path, mine: str) -> None:
     source, map_path = make(tmp_path)
     out = tmp_path / "out"
     out.mkdir()
-    (out / NAME).write_text("mine", encoding="utf-8")
-    with pytest.raises(ValueError, match="output folder is not empty"):
+    (out / NAME).write_text(mine, encoding="utf-8")
+    (out / "FactGL.csv").write_text("old", encoding="utf-8")
+    message = (
+        f"output folder is not empty: {out} (use --force to replace "
+        "the model files and NOTICE.txt, other files are left alone)"
+    )
+    with pytest.raises(ValueError, match=re.escape(message)):
         build_data(source, map_path, out)
-    assert (out / NAME).read_text(encoding="utf-8") == "mine"
-    build_data(source, map_path, out, force=True)
+    with pytest.raises(ValueError, match=re.escape(foreign_message(out))):
+        build_data(source, map_path, out, force=True)
+    assert (out / NAME).read_text(encoding="utf-8") == mine
+    assert (out / "FactGL.csv").read_text(encoding="utf-8") == "old"
+    assert sorted(p.name for p in out.iterdir()) == ["FactGL.csv", NAME]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["map.csv", "out", "src"]
+
+
+def test_a_notice_that_cannot_be_read_is_not_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    build_data(source, map_path, out)
+
+    def failing(path: Path) -> BinaryIO:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(fb, "open_regular", failing)
+    with pytest.raises(ValueError, match=re.escape(foreign_message(out))):
+        build_data(source, map_path, out, force=True)
     assert (out / NAME).read_text(encoding="utf-8") == TEXT
+
+
+@pytest.mark.parametrize("dangling", [False, True])
+def test_a_linked_notice_is_refused_with_force(tmp_path: Path, dangling: bool) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    target = tmp_path / "target.txt"
+    if not dangling:
+        target.write_text(TEXT + "kept\n", encoding="utf-8")
+    (out / NAME).symlink_to(target)
+    with pytest.raises(
+        ValueError, match=re.escape("output file is not a regular file: NOTICE.txt")
+    ):
+        build_data(source, map_path, out, force=True)
+    assert [p.name for p in out.iterdir()] == [NAME]
+    assert (out / NAME).is_symlink()
+    if dangling:
+        assert not target.exists()
+    else:
+        assert target.read_text(encoding="utf-8") == TEXT + "kept\n"
+    assert not any(p.name.startswith(".out") for p in tmp_path.iterdir())

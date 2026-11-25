@@ -1,6 +1,6 @@
 # finkit-pbip
 
-A finance semantic model written as TMDL text, with a Python and a DuckDB reference that check it.
+A finance semantic model written as TMDL text, with a Python and a DuckDB reference that compute the numbers the model is expected to give.
 
 A parse check says the text is valid. It does not say the balance sheet balances.
 
@@ -73,7 +73,7 @@ The numbers on the pages are the stored output of the Python reference, not DAX 
 
 The local check page runs `src/finkit/localcheck.py` in Pyodide, a Python runtime for the browser. It reads your chart of accounts and journal lines (and the optional invoice, receipt, payment and budget files), lets you pick your own column for each model column, checks the account map and prints the accounting identities, the statement lines and the net change in cash. Your files stay in the tab: the script has one same-origin request for the Python bundle and none that carry file contents (tests/test_site.py scans the script). The Python runtime itself, Pyodide 0.29.5, is downloaded from cdn.jsdelivr.net after you press the button, with a pinned address and an integrity hash. The rest of the site works without it. The page runs the pure Python reference only: no DuckDB, no DAX.
 
-The workflow in .github/workflows/ci.yml builds the site and runs the tests. A browser check of every page (console errors, horizontal overflow, axe rules) and a run of the local check page with the real Pyodide download were done by hand on the author's machine. Neither is in CI or in this repo, and the Pyodide run needs the network.
+The workflow in .github/workflows/ci.yml builds the site and runs the tests. A look at every page in a browser and a run of the local check page with the real Pyodide download were done by hand on the author's machine, in separate runs. Neither is in CI or in this repo (docs/limits.md, "No browser test runs in this repo"), and the Pyodide run needs the network.
 
 ## Benchmark
 
@@ -93,7 +93,7 @@ For the reference, add a layout.csv and a bridge.csv for your own lines (start f
 
 Run the commands in the table above on version 0.1.0 to repeat each check. All of them ran locally on the author's machine. The test job in .github/workflows/ci.yml runs ruff, ruff format, mypy --strict, pytest, `finkit site` and `finkit check` with the contract. `scripts/reproduce_readme.py --check` and the Docker TMDL round trip are not in CI. The tmdl job in the same file runs the round trip when it is enabled (see ci.yml).
 
-ruff, ruff format, mypy --strict, pytest with the coverage gate (branch coverage), `finkit check model/FinKit.SemanticModel --contract contract` and the TMDL round trip, run locally in Docker with `bash scripts/tmdl_check_docker.sh` (it printed `tmdl: PASS` on the model with the measures; it was not run in CI). tests/test_dax_measures.py checks the measure text, not results from an engine; tests/test_docs.py is the check for the counts in this README (24 measures, 20 public, 20 query files, eleven tables), and tests/test_mutants.py runs the mutation suite, asserts its catch counts and checks that docs/benchmark.md and this README hold the stored numbers (the mutation run and the reproduce script were run locally; the timing run was done once, by hand). pytest runs the contract check, the query file check, the `finkit compare` tests and the Python mirrors of the DAX rules (tests/test_contract.py, tests/test_dax_measures.py, tests/test_leaf_factors.py, tests/test_compare.py). pytest covers the `finkit build-data` and `finkit reference` runs on synthbiz samples through tests/test_synthbiz.py and tests/test_synthbiz_reference.py, and the SQL engine through tests/test_sqlref_agreement.py, tests/test_cli_engine.py and tests/test_golden.py. The test job in the workflow runs ruff, mypy and pytest, so it runs these tests too. The TMDL round trip is separate, see the Docker command above. The tmdl job in the workflow runs the round trip when it is enabled (see ci.yml); it can also be run locally with scripts/tmdl_check_docker.sh.
+These checks were run locally: ruff, ruff format, mypy --strict, pytest with the coverage gate (branch coverage) and `finkit check model/FinKit.SemanticModel --contract contract`. The TMDL round trip was run locally in Docker with `bash scripts/tmdl_check_docker.sh` and printed `tmdl: PASS` on the model with the measures; it was not run in CI. tests/test_dax_measures.py checks the measure text, not results from an engine; tests/test_docs.py is the check for the counts in this README (24 measures, 20 public, 20 query files, eleven tables), and tests/test_mutants.py runs the mutation suite, asserts its catch counts and checks that docs/benchmark.md and this README hold the stored numbers (the mutation run and the reproduce script were run locally; the timing run was done by hand and no test reruns it). pytest runs the contract check, the query file check, the `finkit compare` tests and the Python mirrors of the DAX rules (tests/test_contract.py, tests/test_dax_measures.py, tests/test_leaf_factors.py, tests/test_compare.py). pytest covers the `finkit build-data` and `finkit reference` runs on synthbiz samples through tests/test_synthbiz.py and tests/test_synthbiz_reference.py, and the SQL engine through tests/test_sqlref_agreement.py, tests/test_cli_engine.py and tests/test_golden.py. The test job in the workflow runs pytest, so it runs these tests too. The TMDL round trip is separate, see the Docker command above.
 
 ## Limits
 
@@ -111,10 +111,10 @@ The checked list is docs/limits.md. The list below adds detail.
 - The shipped statement map, layout and bridge fit the synthbiz 0.3.0 chart of accounts only. Another chart needs its own map.
 - The loader reads whole files into memory and caps the rows and bytes it accepts (see the constants at the top of src/finkit/io.py). Files are opened without following links, only regular files are read, and bytes are counted while reading.
 
-Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance. The output of `finkit reference` is an analysis of your ledger, not audited, reviewed or compiled financial statements. Synthetic data only.
+Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements. Synthetic data only.
 
 ## License
 
 All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan
 
-Third-party parts keep their own licenses, see THIRD_PARTY_NOTICES.md. Outside code contributions are not accepted. Bug reports by issue are fine.
+Third-party parts keep their own licenses, see THIRD_PARTY_NOTICES.md. Where the data comes from: DATA.md. Outside code contributions are not accepted. Bug reports by issue are fine.

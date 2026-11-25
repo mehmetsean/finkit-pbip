@@ -47,6 +47,7 @@ def main(argv: list[str]) -> int:
                 str(out / "timing.json"),
             ],
             check=True,
+            timeout=7200,
         )
         print(f"timing rerun written to {out / 'timing.json'}, not compared (noise)")
     timing_path = STORED / "timing.json"
