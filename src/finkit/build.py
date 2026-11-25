@@ -12,6 +12,8 @@ from finkit.datedim import date_range, date_rows
 from finkit.io import load_bridge, load_inputs, load_layout, load_statement_map
 from finkit.layout import Edge, LayoutLine, build_layout, leaf_factors
 from finkit.model import Inputs, Invoice, MapRow, Settlement
+from finkit.notice import NAME as NOTICE_NAME
+from finkit.notice import TEXT as NOTICE_TEXT
 from finkit.readfile import kind_of, plain
 from finkit.statements import check_map
 
@@ -220,6 +222,11 @@ def _write_csv(path: Path, table: Table) -> None:
         writer.writerows(table[1])
 
 
+def _write_notice(path: Path) -> None:
+    with path.open("x", newline="", encoding="utf-8") as f:
+        f.write(NOTICE_TEXT)
+
+
 def _clean(folder: Path) -> None:
     try:
         for path in folder.iterdir():
@@ -243,7 +250,7 @@ def write_tables(
         raise ValueError(f"output path is not a folder: {shown}")
     if kind_of(out.parent, follow=True) != "folder":
         raise ValueError(f"output parent folder not found: {shown}")
-    for name in names:
+    for name in (*names, NOTICE_NAME):
         if kind_of(out / name) not in ("missing", "file"):
             raise ValueError(f"output file is not a regular file: {name}")
     try:
@@ -259,10 +266,11 @@ def write_tables(
     try:
         for name in names:
             _write_csv(stage / name, tables[name])
+        _write_notice(stage / NOTICE_NAME)
         if kind == "missing":
             os.rename(stage, out)
         else:
-            for name in names:
+            for name in (*names, NOTICE_NAME):
                 os.replace(stage / name, out / name)
     except OSError as e:
         _clean(stage)
