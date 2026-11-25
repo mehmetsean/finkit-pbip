@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from finkit.tmdlread import parse_relationships, read_model
+from finkit.tmdlread import MAX_FILES, parse_relationships, read_model
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFINITION = ROOT / "model" / "FinKit.SemanticModel" / "definition"
@@ -140,3 +140,26 @@ def test_a_long_repeated_relationship_name_is_cut() -> None:
     shown = "r" * 80
     with fails(f"r.tmdl: line 5: relationship '{shown}' appears twice"):
         parse_relationships(relation(name, "a") + relation(name, "b"), "r.tmdl")
+
+
+@pytest.mark.parametrize("name", ["tables", "roles"])
+def test_too_many_files_in_a_folder_are_refused(tmp_path: Path, name: str) -> None:
+    target = copy_model(tmp_path)
+    have = len(list((target / name).iterdir()))
+    for number in range(MAX_FILES - have + 1):
+        (target / name / f"x{number}.tmdl").write_text("x", encoding="utf-8")
+    with fails(f"{name}: more than {MAX_FILES} files"):
+        read_model(target)
+
+
+def test_the_file_cap_itself_is_read(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    tables = target / "tables"
+    model = target / "model.tmdl"
+    refs = []
+    for number in range(MAX_FILES - len(list(tables.iterdir()))):
+        name = f"x{number}"
+        (tables / f"{name}.tmdl").write_text(f"table {name}\n", encoding="utf-8")
+        refs.append(f"ref table {name}\n")
+    model.write_text(model.read_text("utf-8") + "".join(refs), encoding="utf-8")
+    assert len(read_model(target).tables) == MAX_FILES == 200

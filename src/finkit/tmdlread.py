@@ -3,6 +3,7 @@
 import os
 import re
 from dataclasses import dataclass
+from itertools import islice
 from pathlib import Path
 
 from finkit.calcgroup import check_format_string, columns_of, parse_calculation
@@ -11,6 +12,7 @@ from finkit.readfile import FileTooLarge, find_file, kind_of, plain, read_limite
 from finkit.rolefilter import parse_filter
 
 MAX_BYTES = 5_000_000
+MAX_FILES = 200
 TOP_FILES = (
     "database.tmdl",
     "expressions.tmdl",
@@ -703,10 +705,10 @@ def _read_text(path: Path) -> str:
         raise ValueError(f"{name}: could not read the file ({e.strerror})") from None
 
 
-def _listing(folder: Path) -> list[str]:
+def _listing(folder: Path, limit: int | None = None) -> list[str]:
     try:
         with os.scandir(folder) as entries:
-            return sorted(e.name for e in entries)
+            return sorted(e.name for e in islice(entries, limit))
     except OSError as e:
         raise ValueError(
             f"{plain(folder.name)}: could not list the folder ({e.strerror})"
@@ -728,7 +730,9 @@ def _check_top(definition: Path) -> None:
 
 
 def _names(folder: Path) -> list[str]:
-    names = _listing(folder)
+    names = _listing(folder, MAX_FILES + 1)
+    if len(names) > MAX_FILES:
+        raise ValueError(f"{folder.name}: more than {MAX_FILES} files")
     for name in names:
         if not name.endswith(".tmdl"):
             raise _unexpected(f"{folder.name}/{name[:80]}")
