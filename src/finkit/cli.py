@@ -9,6 +9,7 @@ from pathlib import Path
 
 from finkit import __version__
 from finkit.build import build_data
+from finkit.contract import check_contract
 from finkit.files import check_folder
 from finkit.io import parse_date
 from finkit.refout import ENGINES, REFERENCE_FILES, run_reference
@@ -77,12 +78,36 @@ def run_reference_command(args: argparse.Namespace) -> int:
     return 0 if all(r.ok for r in results) else 1
 
 
+def run_check(args: argparse.Namespace) -> int:
+    problems = check_folder(args.model)
+    for problem in problems:
+        line = f"{problem.path}: {problem.message}"
+        print(printable(line))
+    if problems:
+        return 1
+    print("files: PASS")
+    if args.contract is None:
+        return 0
+    try:
+        found = check_contract(args.model / "definition", args.contract)
+    except ValueError as e:
+        print(printable(f"Error: {e}"), file=sys.stderr)
+        return 1
+    for line in found:
+        print(printable(line))
+    if found:
+        return 1
+    print("contract: PASS")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="finkit")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="check the files of a model folder")
     check.add_argument("model", type=path_argument)
+    check.add_argument("--contract", type=path_argument)
     build = sub.add_parser("build-data", help="write the model CSV files")
     build.add_argument("source", type=path_argument)
     build.add_argument("--map", required=True, type=path_argument, dest="map_path")
@@ -107,14 +132,7 @@ def main(argv: list[str] | None = None) -> int:
         return run_build(args)
     if args.command == "reference":
         return run_reference_command(args)
-    problems = check_folder(args.model)
-    for problem in problems:
-        line = f"{problem.path}: {problem.message}"
-        print(printable(line))
-    if problems:
-        return 1
-    print("files: PASS")
-    return 0
+    return run_check(args)
 
 
 if __name__ == "__main__":

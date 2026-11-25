@@ -1,9 +1,8 @@
 """Column map."""
 
-import json
 from pathlib import Path
-from typing import Any
 
+from finkit.jsonread import parse_json
 from finkit.readfile import FileTooLarge, find_file, plain, read_limited
 from finkit.tables import TABLES
 
@@ -13,30 +12,8 @@ MAX_BYTES = 1_000_000
 NAME_CAP = 128
 
 
-class DuplicateKeyError(ValueError):
-    pass
-
-
-def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-    out: dict[str, Any] = {}
-    for key, value in pairs:
-        if key in out:
-            raise DuplicateKeyError(f"duplicate key {ascii(key[:80])}")
-        out[key] = value
-    return out
-
-
 def parse_column_map(text: str, name: str) -> ColumnMap:
-    try:
-        data = json.loads(text, object_pairs_hook=_pairs)
-    except json.JSONDecodeError as e:
-        raise ValueError(f"{name}: not valid JSON, {e.msg}") from None
-    except RecursionError:
-        raise ValueError(f"{name}: not valid JSON, nested too deep") from None
-    except DuplicateKeyError as e:
-        raise ValueError(f"{name}: not valid JSON, {e}") from None
-    except ValueError:
-        raise ValueError(f"{name}: not valid JSON, number too long") from None
+    data = parse_json(text, name)
     if not isinstance(data, dict):
         raise ValueError(f"{name}: top level must be an object")
     result: ColumnMap = {}

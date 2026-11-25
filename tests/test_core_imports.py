@@ -28,6 +28,8 @@ BANNED_FINKIT = (
     "sqlcheck",
     "tmdlread",
     "daxspec",
+    "jsonread",
+    "contract",
 )
 SQL = ["sqlref", "sqlcheck"]
 PYTHON_LOGIC = ("statements", "cashflow", "aging", "budget", "identities", "reference")
