@@ -37,6 +37,21 @@ Known openings in the shipped roles: every role sees DimDate, DimStatementLine, 
 
 Check: `pytest --no-cov tests/test_rolefilter.py tests/test_tmdlread_roles.py tests/test_contract_roles.py tests/test_roleview.py tests/test_docs_roles.py`. In tests/test_roleview.py, `test_the_text_compare_is_exact`, `test_two_roles_are_joined_table_by_table_which_is_wider_than_the_row_union`, `test_other_relationship_shapes_are_refused`, `test_tables_that_no_filter_reaches_are_returned_whole` and `test_a_filter_on_the_account_table_alone_leaves_the_party_tables_open` pin the rules and openings above, and `test_data_errors` pins the error for a key with no row. In tests/test_contract_roles.py, `test_a_changed_filter_fails_until_the_snapshot_changes` shows the gate. The round trip needs Docker: `bash scripts/tmdl_check_docker.sh`.
 
+## M queries were not run on an engine
+
+The model has five shared Power Query M queries (a typed CSV load, an append, a merge, a pivot and an unpivot) in expressions.tmdl. No M engine ran them, so nothing here says that Power BI loads them or what rows they return. What exists is a structure check (src/finkit/mquery.py) and a Python reference of the four table steps (src/finkit/mref.py). The check shows that every name is defined before it is used, that the `in` line names the last step, that only listed functions appear and that queries do not form a circle. The reference shows what the table rules are meant to give on small tables and on a generated synthbiz ledger. Neither one executes M.
+
+Not checked:
+
+- Argument counts, argument types and column names inside a call. A call with a wrong column name passes the checker. tests/test_mref_data.py compares the column lists in the load calls with the headers of the CSV files, and that is the only column check.
+- Whether an engine returns the rows in the order of the reference, how it handles a null join key, and what Table.Pivot does with a cell outside the pivot values. The reference refuses the last two cases, and the data test compares rows after sorting.
+- Types: the typed columns, the date subtraction in days_open and the en-US culture were not run.
+- A path from another system. The queries use `DataFolder & "\" & fileName` like the partitions.
+- Refresh, privacy levels and query folding. The queries are not loaded into a table.
+- That the Microsoft serializer reads other forms of M expression. The Docker round trip printed `tmdl: PASS` on this model with the five queries (run locally on 2026-11-25, not in CI).
+
+Check: `pytest --no-cov tests/test_mquery.py tests/test_tmdlread_queries.py tests/test_contract_queries.py tests/test_mref.py tests/test_mref_data.py`. In tests/test_mref.py, `test_unpivot_of_pivot_returns_the_same_rows`, `test_append_adds_the_row_counts_and_keeps_the_order` and `test_merge_left_keeps_the_left_rows_when_right_keys_are_unique` are the property tests. In tests/test_mref_data.py, `test_budget_unpivot_of_the_wide_table_equals_the_budget_rows` compares the reference with the raw budget file. `test_a_circle_of_queries_is_refused` in tests/test_mquery.py and `test_a_bad_query_or_partition_stops_the_reader` in tests/test_tmdlread_queries.py show the planted breaks.
+
 ## No model hygiene analyzer is run in CI
 
 No model hygiene analyzer is run in CI. The manual steps, which use your own install, are in docs/best-practice-rules.md, and the reasons are in docs/adr/0010-best-practice-rules-manual.md. No result from one is claimed.

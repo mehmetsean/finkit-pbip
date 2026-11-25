@@ -128,9 +128,10 @@ mapping/layout.csv and mapping/bridge.csv are defaults for the synthbiz 0.3.0 ch
 
 The TMDL model in model/FinKit.SemanticModel/definition has one table file per CSV file that `finkit build-data --layout ... --bridge ...` writes, with the same names (FactGL, DimAccount, DimDate, DimStatementLine, BridgeStatementLine, BridgeLeaf, FactBudget, FactAROpen, FactAPOpen, DimCustomer, DimVendor). Each partition is a Power Query step list: read the CSV from `DataFolder & "\<Table>.csv"`, promote the header row, then set a type for every CSV column (text, whole number for cents and counts, date for dates) with the en-US culture.
 
-Parameters (expressions.tmdl):
+Parameters (expressions.tmdl, three, with the meta text pinned by the contract):
 
 - DataFolder: the folder that holds the eleven CSV files, as a Windows style path without a trailing backslash. The committed value C:\finkit\model-data is a placeholder. Change it before you refresh.
+- ReportDate: a date, default 2025-12-31 (`#date(2025, 12, 31)`). OpenItemsAppended uses it to add days_open. Nothing else reads it.
 - FiscalStartMonth: a whole number from 1 to 12, default 1 (the M code does not check the range; tests/test_fiscal_model.py checks that the committed value is from 1 to 12). DimDate adds fiscal_month = ((month - start + 12) mod 12) + 1 and fiscal_year, which is the calendar year in which the fiscal year ends (with start 1, the calendar year). With start 7, July 2025 is fiscal month 1 of fiscal year 2026.
 
 Columns that Power Query adds and no CSV has: fiscal_year and fiscal_month in DimDate, and period_start in FactBudget (the first day of the period, so the budget can relate to DimDate).
@@ -203,7 +204,7 @@ The reference side of this check is built and tested (tests/test_compare.py buil
 
 contract/model.json lists every table, column (with type and format string), relationship (with both cardinalities, the filter direction and whether it is active, defaults written out) and measure (table, name, format string, hidden or visible) as one line of text each. contract/dax_snapshot.json holds the SHA-256 of every measure expression, with each run of white space cut to one space first (a white space change inside a text literal is not seen). `finkit check model/FinKit.SemanticModel --contract contract` and tests/test_contract.py compare both files with the shipped TMDL text and print one line per difference. A changed expression is reported as not verified on an engine until the snapshot changes in the same change. model.json also has a `roles` section with one line for each security role and one for each table it filters, and dax_snapshot.json holds the SHA-256 of every role filter under `role_filters`, so a changed, added or deleted role or filter fails the same way (tests/test_contract_roles.py). To update both files after a change on purpose, run `python scripts/make_contract.py` and read the diff.
 
-The contract lines of columns also carry summarizeBy, sourceColumn, hidden and key, the partitions carry the type, the mode and a hash of the Power Query text, the parameters carry the name and the meta text (not the value, which a user changes), and settings carry the model and database properties and the table properties such as dataCategory. Descriptions and display folders are outside the contract (see docs/adr/0004-dax-snapshot-gate.md).
+The contract lines of columns also carry summarizeBy, sourceColumn, hidden and key, the partitions carry the type, the mode and a hash of the Power Query text, the parameters carry the name and the meta text (not the value, which a user changes), the shared M functions and queries carry the name, the kind (function or query) and a hash of the text, and settings carry the model and database properties and the table properties such as dataCategory. Descriptions and display folders are outside the contract (see docs/adr/0004-dax-snapshot-gate.md).
 
 The check reads the TMDL text with src/finkit/tmdlread.py. It handles only the form that the serializer writes back (the round trip keeps the files in that form), not general TMDL. A line that the reader does not know, a repeated name (table, column, measure, partition, relationship, role) and a model.tmdl whose `ref table` or `ref role` lines differ from the table and role files are errors. Line ends CRLF are read as LF. In the compare input a repeated row, a line that is both PL and BS and a statement other than PL or BS are errors.
 
@@ -219,6 +220,7 @@ The contract check reads the model files with a strict reader (src/finkit/tmdlre
 - A blank line inside a multi-line measure expression.
 - A byte order mark at the start of a file.
 - Any property, line or indentation that the reader does not know.
+- In expressions.tmdl, anything but a parameter line (one line, `expression Name = value meta [...]`) or a query (`expression Name =` alone on its line, then every line of the text indented with exactly two tabs and no blank line inside). `lineageTag`, `queryGroup` and annotation lines are not read.
 - In a role file, anything but the role line, `modelPermission: read` on the second line and one-line `tablePermission` filters inside the grammar in "Security roles" below.
 
 A change that makes the reader refuse a file is fixed by writing the file in the serialized form, or, if the serializer starts to write a new line for the model, by teaching the reader that line in the same change.
@@ -266,6 +268,31 @@ What each role filters, reaches through a relationship, or leaves open:
 No relationship joins DimAccount to FactAROpen, FactAPOpen, DimCustomer or DimVendor, so a filter on DimAccount alone leaves them open. Each role closes the ones it must not see with `FALSE()`. DimDate, DimStatementLine, BridgeStatementLine and BridgeLeaf are open in every role, so every role sees the calendar and the whole statement layout, including the labels of lines whose amounts it cannot see. Payables sees every vendor and every open payable, and Receivables every customer and every open receivable: there is no filter per party.
 
 tests/test_roleview.py checks the rows of each role by hand on a small ledger, on a synthbiz ledger against the raw CSV files, and against a naive reference in property tests. tests/test_docs_roles.py compares the two tables above with the model. The reference returns rows. It does not compute any measure under a role.
+
+## Power Query queries
+
+Status: built as text and checked in Python. No M engine ran the queries (docs/limits.md, "M queries were not run on an engine"). The queries are shared expressions in expressions.tmdl. They are not loaded as tables, so none of them changes the eleven tables or the 24 measures.
+
+| Name | Kind | What it does | Reference |
+| --- | --- | --- | --- |
+| LoadCsv | function | Loads `DataFolder & "\" & fileName`, promotes the header row and sets the types in the list `columnTypes`. | none (no table step to state) |
+| OpenItemsAppended | query | Loads FactAROpen.csv and FactAPOpen.csv, adds a `side` column (AR or AP) to each, appends them with Table.Combine and adds days_open (ReportDate minus invoice_date). | `append` |
+| ReceivablesWithCustomer | query | Joins FactAROpen to DimCustomer on party_id = customer_id (Table.NestedJoin, JoinKind.LeftOuter) and expands customer_name. | `merge_left` |
+| BudgetWide | query | Drops budget_id, takes the sorted distinct periods and pivots period into columns with List.Sum (Table.Pivot), one row for each account. | `pivot` |
+| BudgetLong | query | Takes BudgetWide and unpivots every column but account_id back into period and amount_cents (Table.UnpivotOtherColumns). | `unpivot_other` |
+
+What the checker (src/finkit/mquery.py) accepts. The text is one optional function head, `(name as type, ...) as type =>`, then one `let` with steps `Name = expression` separated by commas, then `in` and the name of the last step. The type words are text, number, date, table, list, logical and any. A name in an expression must be a parameter, another query, a parameter of the function or an earlier step; the error says "is not defined" or "is used before it is defined". A word with a dot must be in the `FUNCTIONS` set of the module (the functions and constants of the eleven partitions and the queries above, for example Table.Pivot and JoinKind.LeftOuter). Field names inside `[...]` are not looked up. The checker refuses: comments, a second `let`, quoted names (`#"..."`), any `#` word but `#date`, brackets that do not match, text in double quotes that is not closed, a repeated step name, a step or function parameter that has the name of a query or parameter, a query that has the name of a parameter, and queries that use each other in a circle. A text is at most 20000 characters with at most 200 steps, and a model has at most 200 queries. White space is read as single spaces. Every error names the query, and for a partition the table and the partition (for example `DimDate.DimDate`). What it does not check: argument counts, types, column names and results, which are listed in docs/limits.md.
+
+What the reference (src/finkit/mref.py) states, on a table of columns and rows whose cells are text, whole numbers or null:
+
+- `append(tables)` (Table.Combine): the columns are the union in order of first appearance, a missing cell is null, the rows keep their order.
+- `merge_left(left, left_key, right, right_key, expand, names)` (Table.NestedJoin with JoinKind.LeftOuter, then Table.ExpandTableColumn): every left row stays. A left row with no match gets null cells. A left row with n matches appears n times. A null key on either side is an error, and so is a new column name that already exists.
+- `unpivot_other(table, keep, attribute, value)` (Table.UnpivotOtherColumns): for each row and each column that is not kept, one row of the kept cells, the column name and the cell. A null cell makes no row. A zero does.
+- `pivot(table, values, attribute, value)` (Table.Pivot with List.Sum): one row for each distinct combination of the other columns, in order of first appearance, one column for each pivot value, a sum of whole numbers, null where no row had a value. A cell of the attribute column that is not in the pivot values is an error.
+
+The reference is a statement of the rules with tests, not an engine result. In particular, row order, null keys and the handling of a value outside the pivot values on an engine were not checked: the reference refuses the last two and the tests compare rows after sorting where the order is not the point.
+
+Tests: tests/test_mquery.py, tests/test_tmdlread_queries.py, tests/test_contract_queries.py, tests/test_mref.py and tests/test_mref_data.py.
 
 ## reference
 

@@ -1,0 +1,24 @@
+# ADR 14: Power Query M queries as checked text
+
+Status: accepted. Built: the shared M functions and queries in model/FinKit.SemanticModel/definition/expressions.tmdl, the reader for them in src/finkit/tmdlread.py, the M checker in src/finkit/mquery.py, the Python reference of four table steps in src/finkit/mref.py and the `queries` section of contract/model.json. No M engine ran any of it.
+
+Context: a finance model loads and shapes its data in Power Query M. The eleven partitions already are M text, but a model also needs shared pieces: a typed parameter, a function that loads a typed CSV file, a union of two files (append), a join that brings a name onto rows (merge), and the two reshaping steps between a wide and a long table (pivot and unpivot). Nothing here runs M, and the Docker round trip (docs/adr/0001-build-on-microsoft-serializer.md) only shows that the serializer reads the TMDL text, not that the M inside it means what it should.
+
+Options:
+- Keep M only inside the partitions and hash it, as before. A changed step is seen, nothing says whether a step name or a function name is still valid.
+- Run the queries on an M engine. None is available here, so this is not built, and a run is listed as unchecked in docs/limits.md.
+- Write a full M parser. A large piece of work for a language this project uses in a few forms.
+- Write the shared queries as text in the form the serializer writes back, read them with the strict reader, check their structure with a small checker, and keep a Python reference of what the four table steps do on small tables (chosen).
+
+Decision: the fourth option. A shared expression is either a parameter (one line with `meta [IsParameterQuery = true, ...]`) or a function or query (`expression Name =` followed by lines indented with two tabs). The checker in src/finkit/mquery.py accepts one `let` with named steps and one `in` that names the last step, an optional function head `(name as type, ...) as type =>`, only the functions and constants in its `FUNCTIONS` set, and only names that are a parameter, another query, a function parameter or an earlier step. It refuses comments, nested `let`, quoted names (`#"..."`) and any `#` word except `#date`. Partition text goes through the same checker. Queries may use each other in any order, but a circle of queries is refused.
+
+The reference in src/finkit/mref.py states what `Table.Combine`, `Table.NestedJoin` with `Table.ExpandTableColumn` (left outer), `Table.UnpivotOtherColumns` and `Table.Pivot` with a sum are expected to do on small tables. It was written from the behavior these functions are meant to have, and no engine confirmed it. Where an engine might differ, the reference refuses the input: a null join key, a pivot cell outside the pivot values, a new column that already exists.
+
+Consequences:
+- A name that is not defined, a name used before its step, an unlisted function, a nested `let`, a wrong `in` and a circle of queries each give one error text with the query name. Tests: tests/test_mquery.py (every branch with the exact text, a differential property test against a naive reference, and random text that must raise only ValueError) and tests/test_tmdlread_queries.py (the same checks through the model files, with planted breaks).
+- contract/model.json has a `queries` section, one line for each function or query with a hash of its text, and the new parameter ReportDate is in `parameters`. A changed query fails `finkit check --contract` until the contract changes in the same change. Tests: tests/test_contract_queries.py. A hash shows that a text changed, not that the new text is right.
+- The reference has hand-derived cases and property tests: unpivot after pivot returns the same rows, an append adds the row counts, and a left merge keeps the left row count when the right keys are unique. Tests: tests/test_mref.py.
+- tests/test_mref_data.py runs the reference on a generated synthbiz ledger: the column lists written in the queries equal the headers `finkit build-data` writes, the appended open items have the row count of both files, the merged customer names equal the raw customer file, and the unpivoted wide budget equals the budget rows summed by account and period. The arguments of the reference calls are tied to the query text by checking that text.
+- What this does not show is in docs/limits.md, "M queries were not run on an engine". The checker reads names and structure only: it does not check argument counts, types or column names, and it does not run any step.
+- The queries read their files through the `DataFolder` parameter with a Windows style path, like the partitions, so they were not tried with a path from another system.
+- The mutation benchmark (docs/adr/0011-mutation-benchmark.md) has no M defect class. tests/test_mutants.py asserts its counts with the new queries in the model.
