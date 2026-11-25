@@ -14,7 +14,7 @@ from finkit.contract import (
     contract_of,
     snapshots_of,
 )
-from finkit.tmdlread import Model, Table, read_model
+from finkit.tmdlread import CalcGroup, CalcItem, Model, Table, read_model
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFINITION = ROOT / "model" / "FinKit.SemanticModel" / "definition"
@@ -67,6 +67,33 @@ def test_a_model_without_groups_has_empty_parts() -> None:
     model = Model((Table("A", (), ()),), ())
     assert calc_snapshot_of(model) == {"calc_items": {}, "calc_formats": {}}
     assert contract_of(model)["calcGroups"] == []
+
+
+G = Table(
+    "G",
+    (),
+    (),
+    group=CalcGroup(1, (CalcItem("A", S),)),
+)
+
+
+def fails(message: str) -> pytest.RaisesExc:
+    return pytest.raises(ValueError, match=f"^{re.escape(message)}$")
+
+
+def test_the_contract_runs_the_calculation_group_checks() -> None:
+    with fails("model: a calculation group needs discourageImplicitMeasures"):
+        contract_of(Model((G,), ()))
+
+
+def test_the_calculation_hashes_run_the_name_checks() -> None:
+    with fails("model: table 'A' appears twice"):
+        calc_snapshot_of(Model((Table("A", (), ()), Table("A", (), ())), ()))
+
+
+def test_the_calculation_hashes_run_the_calculation_group_checks() -> None:
+    with fails("model: a calculation group needs discourageImplicitMeasures"):
+        calc_snapshot_of(Model((G,), ()))
 
 
 def test_a_changed_item_fails_until_the_snapshot_changes(

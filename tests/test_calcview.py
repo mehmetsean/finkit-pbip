@@ -148,8 +148,8 @@ def test_blank_numerator_and_blank_subtrahend(
 
 
 def test_a_difference_of_two_blanks_is_blank() -> None:
-    calc = parse_calculation(f"DIVIDE({S} - {S}, {S})")
-    assert apply_calc(calc, {}, ("2025-01",)) == {"2025-01": None}
+    calc = parse_calculation(f"DIVIDE({PRIOR} - {PRIOR}, {S})")
+    assert apply_calc(calc, {"2025-01": 5}, ("2025-01",)) == {"2025-01": None}
 
 
 @pytest.mark.parametrize(
@@ -186,6 +186,13 @@ def test_the_reference_reads_the_date_table_only() -> None:
     model = with_item(f"CALCULATE({S}, DATESYTD(FactGL[posting_date]))")
     with fails("calculation item 'X': the reference reads DimDate[date] only"):
         apply_item(model, "TimeCalc", "X", {}, ())
+
+
+def test_apply_item_runs_the_name_checks() -> None:
+    twice = replace(MODEL, tables=(*MODEL.tables, MODEL.tables[0]))
+    name = MODEL.tables[0].name
+    with fails(f"model: table '{name}' appears twice"):
+        apply_item(twice, "TimeCalc", "YTD", {}, ())
 
 
 def test_a_model_the_checks_refuse_is_refused() -> None:

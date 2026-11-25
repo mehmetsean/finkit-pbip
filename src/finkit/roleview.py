@@ -39,7 +39,7 @@ def _pick(model: Model, names: tuple[str, ...]) -> list[Role]:
 
 
 def _links(model: Model) -> list[Link]:
-    tables = set(_data_tables(model))
+    tables = {t.name for t in model.tables}
     links: list[Link] = []
     for r in model.relationships:
         shown = _cut(f"{r.from_column} -> {r.to_column}")
