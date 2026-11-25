@@ -1,0 +1,261 @@
+{
+ "mutants": 45,
+ "baseline": 10,
+ "pipeline": 45,
+ "classes": {
+  "syntax error": {
+   "total": 5,
+   "baseline": 5,
+   "pipeline": 5,
+   "layers": {
+    "parse": 5
+   }
+  },
+  "BOM": {
+   "total": 5,
+   "baseline": 5,
+   "pipeline": 5,
+   "layers": {
+    "files": 5
+   }
+  },
+  "relationship direction or cardinality": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  },
+  "missing relationship": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  },
+  "account mapped to the wrong line": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "numbers": 5
+   }
+  },
+  "sign flip in the bridge": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "numbers": 5
+   }
+  },
+  "aging bucket boundary": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  },
+  "renamed or deleted measure": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  },
+  "changed DAX expression": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  }
+ },
+ "each": [
+  [
+   "syntax error-1",
+   "parse"
+  ],
+  [
+   "syntax error-2",
+   "parse"
+  ],
+  [
+   "syntax error-3",
+   "parse"
+  ],
+  [
+   "syntax error-4",
+   "parse"
+  ],
+  [
+   "syntax error-5",
+   "parse"
+  ],
+  [
+   "BOM-1",
+   "files"
+  ],
+  [
+   "BOM-2",
+   "files"
+  ],
+  [
+   "BOM-3",
+   "files"
+  ],
+  [
+   "BOM-4",
+   "files"
+  ],
+  [
+   "BOM-5",
+   "files"
+  ],
+  [
+   "relationship direction or cardinality-1",
+   "contract"
+  ],
+  [
+   "relationship direction or cardinality-2",
+   "contract"
+  ],
+  [
+   "relationship direction or cardinality-3",
+   "contract"
+  ],
+  [
+   "relationship direction or cardinality-4",
+   "contract"
+  ],
+  [
+   "relationship direction or cardinality-5",
+   "contract"
+  ],
+  [
+   "missing relationship-1",
+   "contract"
+  ],
+  [
+   "missing relationship-2",
+   "contract"
+  ],
+  [
+   "missing relationship-3",
+   "contract"
+  ],
+  [
+   "missing relationship-4",
+   "contract"
+  ],
+  [
+   "missing relationship-5",
+   "contract"
+  ],
+  [
+   "account mapped to the wrong line-1",
+   "numbers"
+  ],
+  [
+   "account mapped to the wrong line-2",
+   "numbers"
+  ],
+  [
+   "account mapped to the wrong line-3",
+   "numbers"
+  ],
+  [
+   "account mapped to the wrong line-4",
+   "numbers"
+  ],
+  [
+   "account mapped to the wrong line-5",
+   "numbers"
+  ],
+  [
+   "sign flip in the bridge-1",
+   "numbers"
+  ],
+  [
+   "sign flip in the bridge-2",
+   "numbers"
+  ],
+  [
+   "sign flip in the bridge-3",
+   "numbers"
+  ],
+  [
+   "sign flip in the bridge-4",
+   "numbers"
+  ],
+  [
+   "sign flip in the bridge-5",
+   "numbers"
+  ],
+  [
+   "aging bucket boundary-1",
+   "contract"
+  ],
+  [
+   "aging bucket boundary-2",
+   "contract"
+  ],
+  [
+   "aging bucket boundary-3",
+   "contract"
+  ],
+  [
+   "aging bucket boundary-4",
+   "contract"
+  ],
+  [
+   "aging bucket boundary-5",
+   "contract"
+  ],
+  [
+   "renamed or deleted measure-1",
+   "contract"
+  ],
+  [
+   "renamed or deleted measure-2",
+   "contract"
+  ],
+  [
+   "renamed or deleted measure-3",
+   "contract"
+  ],
+  [
+   "renamed or deleted measure-4",
+   "contract"
+  ],
+  [
+   "renamed or deleted measure-5",
+   "contract"
+  ],
+  [
+   "changed DAX expression-1",
+   "contract"
+  ],
+  [
+   "changed DAX expression-2",
+   "contract"
+  ],
+  [
+   "changed DAX expression-3",
+   "contract"
+  ],
+  [
+   "changed DAX expression-4",
+   "contract"
+  ],
+  [
+   "changed DAX expression-5",
+   "contract"
+  ]
+ ]
+}
