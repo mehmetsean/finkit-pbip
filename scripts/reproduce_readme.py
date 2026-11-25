@@ -48,9 +48,8 @@ def main(argv: list[str]) -> int:
             ],
             check=True,
         )
-        timing_path = out / "timing.json"
-    else:
-        timing_path = STORED / "timing.json"
+        print(f"timing rerun written to {out / 'timing.json'}, not compared (noise)")
+    timing_path = STORED / "timing.json"
     data = benchtext.load(out / "mutations.json")
     timing = benchtext.load(timing_path)
     print(benchtext.headline(data))
@@ -72,6 +71,9 @@ def main(argv: list[str]) -> int:
         (doc, "docs/benchmark.md", benchtext.headline(data)),
         (readme, "README.md", benchtext.headline(data)),
     ]
+    for part in benchtext.prose_parts(data, timing):
+        wanted.append((doc, "docs/benchmark.md", part))
+    problems += benchtext.prose_problems(data, timing)
     for text, name, part in wanted:
         if part not in text:
             problems.append(f"{name} does not contain: {part.splitlines()[0]}")

@@ -1,6 +1,6 @@
 # Benchmark
 
-All numbers on this page are printed by `python scripts/reproduce_readme.py OUT_DIR --check`, which also compares them with this page and with the README. The data is synthetic (synthbiz seed 42, 12 months). Decision support only. Not legal, tax, accounting or assurance advice.
+All numbers on this page are printed by `python scripts/reproduce_readme.py OUT_DIR --check`, which also compares them with this page and with the README. The check covers the tables, the machine line, the counts in the method sentence, the ratio sentence, and three claims derived from the stored results: 5 mutants in each of 9 classes, pure Python faster than DuckDB at every size with a growing ratio, and DuckDB runs of 5, 5 and 1. The data is synthetic (synthbiz seed 42, 12 months). Decision support only. Not legal, tax, accounting or assurance advice.
 
 ## Mutation suite
 
@@ -32,7 +32,7 @@ Reading the table.
 
 - Baseline B catches the syntax error and BOM classes and nothing else. The relationship, measure, aging and DAX classes are well formed text, so only the contract sees them.
 - The five changed DAX expressions and the five aging boundary changes are caught by the snapshot gate as "changed, not verified". That says the text changed. It does not say the new expression is wrong, and a correct change fails the same way until the snapshot changes. No DAX was run on an engine.
-- The five account mapping mutants pass every accounting identity. Only the comparison with the golden file catches them. The five bridge sign flips fail the identity "layout totals equal the account type totals". `python benchmarks/mutations.py OUT.json` prints the first message for each mutant.
+- The five account mapping mutants pass every accounting identity. Only the comparison with the golden file catches them. The five bridge sign flips fail the identity "layout totals equal the account type totals". The five direction or cardinality mutants and the five missing relationship mutants both fail the contract, and their messages differ. A missing relationship gives one message, "in the contract, not in the model". A direction or cardinality change gives that message and a second one, "in the model, not in the contract", with the changed relationship. `python benchmarks/mutations.py OUT.json` prints the start of the messages for each mutant, and the stored results file holds them in full.
 
 ## Timing
 
@@ -46,7 +46,7 @@ Reference run time for n journal lines, median of the runs in the table (the siz
 
 CPU Apple M4, 10 cores, OS macOS-27.2.1-arm64-arm-64bit-Mach-O, Python 3.13.13, duckdb 2.0.1, pandas 3.1.1. 5 runs for Python and pandas, median. DuckDB threads limited to 2. One minute load average at the start: 32.4.
 
-In this run the pure Python reference took less time than the DuckDB reference at every size, and the gap grew with the number of lines. The SQL engine loads the rows with `executemany` (src/finkit/sqlref.py, `_insert`). How much of its time is that load was not measured. DuckDB ran once at the largest size because five runs would take hours on this machine, so that cell is a single measurement, not a median. The SQL engine exists as an independent check of the Python engine (docs/adr/0003-two-references-and-identities.md), not as the fast path.
+In this run the pure Python reference took less time than the DuckDB reference at every size, and the gap grew with the number of lines. DuckDB took 30, 58 and 124 times as long as pure Python at 10,000, 100,000 and 1,000,000 lines. The SQL engine loads the rows with `executemany` (src/finkit/sqlref.py, `_insert`). How much of its time is that load was not measured. DuckDB ran once at the largest size because five runs would take hours on this machine, so that cell is a single measurement, not a median. The SQL engine exists as an independent check of the Python engine (docs/adr/0003-two-references-and-identities.md), not as the fast path.
 
 ## Limits
 
@@ -62,4 +62,4 @@ In this run the pure Python reference took less time than the DuckDB reference a
     pip install -e ".[dev]"
     python scripts/reproduce_readme.py out --check
 
-This runs the 45 mutants (a few seconds) and takes the timing from benchmarks/results/timing.json. Add `--timing` to run benchmarks/timing.py again; set `TZ_SCRATCH` to a folder with free space, because the script writes a generated sample there. The timing run is long (see the table). tests/test_mutants.py asserts the catch counts and the layer of each class, and checks that this page and the README contain the stored numbers.
+This runs the 45 mutants and takes the timing from benchmarks/results/timing.json. Add `--timing` to run benchmarks/timing.py again and print the new run; the check still compares this page with the stored timing, because reruns differ by noise and are not compared with it; set `TZ_SCRATCH` to a folder with free space, because the script writes a generated sample there. The timing run is long (see the table). tests/test_mutants.py asserts the catch counts and the layer of each class, and checks that this page and the README contain the stored numbers.

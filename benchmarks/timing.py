@@ -138,23 +138,27 @@ def main(argv: list[str]) -> int:
     def limited(database: str = ":memory:") -> duckdb.DuckDBPyConnection:
         return real_connect(database, config={"threads": THREADS})
 
-    duckdb.connect = limited  # type: ignore[assignment]
     parent = Path(os.environ["TZ_SCRATCH"]) / "tmp"
     parent.mkdir(parents=True, exist_ok=True)
     folder = tempfile.TemporaryDirectory(dir=parent)
-    scratch = Path(folder.name)
-    write_dataset(
-        generate(Params(seed=42, months=12, budget_and_cash_flow=True)), scratch
-    )
-    base = load_inputs(scratch)
-    rows = load_statement_map(ROOT / "mapping" / "statement_map.csv")
-    lines = load_layout(ROOT / "mapping" / "layout.csv")
-    edges = load_bridge(ROOT / "mapping" / "bridge.csv")
-    results = []
-    for size in SIZES:
-        row = time_size(scaled(base, size), rows, lines, edges)
-        print(row)
-        results.append(row)
+    duckdb.connect = limited  # type: ignore[assignment]
+    try:
+        scratch = Path(folder.name)
+        write_dataset(
+            generate(Params(seed=42, months=12, budget_and_cash_flow=True)), scratch
+        )
+        base = load_inputs(scratch)
+        rows = load_statement_map(ROOT / "mapping" / "statement_map.csv")
+        lines = load_layout(ROOT / "mapping" / "layout.csv")
+        edges = load_bridge(ROOT / "mapping" / "bridge.csv")
+        results = []
+        for size in SIZES:
+            row = time_size(scaled(base, size), rows, lines, edges)
+            print(row)
+            results.append(row)
+    finally:
+        duckdb.connect = real_connect  # type: ignore[assignment]
+        folder.cleanup()
     data = {
         "machine": {
             "cpu": cpu_name(),
@@ -169,7 +173,6 @@ def main(argv: list[str]) -> int:
         "runs": RUNS,
         "rows": results,
     }
-    folder.cleanup()
     Path(argv[1]).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
     return 0
 

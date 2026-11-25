@@ -311,7 +311,8 @@ def run_mutant(
     except ValueError as e:
         return Outcome(mutant.mutant_id, mutant.kind, "contract", str(e))
     if found:
-        return Outcome(mutant.mutant_id, mutant.kind, "contract", found[0])
+        joined = "; ".join(found)
+        return Outcome(mutant.mutant_id, mutant.kind, "contract", joined)
     if mutant.patch.area == "mapping":
         text = numbers_problem(source, mapping_copy, golden, folder / "out")
         if text is not None:
@@ -339,6 +340,6 @@ def results_text(outcomes: list[Outcome]) -> str:
         "baseline": sum(o.baseline_caught for o in outcomes),
         "pipeline": sum(o.pipeline_caught for o in outcomes),
         "classes": summarize(outcomes),
-        "each": [[o.mutant_id, o.layer or "none"] for o in outcomes],
+        "each": [[o.mutant_id, o.layer or "none", o.detail] for o in outcomes],
     }
     return json.dumps(data, indent=1) + "\n"

@@ -17,7 +17,7 @@ dev = [
     "pytest",
     "pytest-cov",
     "hypothesis",
-    "pandas",
+    "pandas==3.1.1",
     "ruff",
     "mypy",
     "synthbiz @ git+https://github.com/mehmetsean/synthbiz@5ce1ee1e0b555e52c168f271303bb99308a3eaa7",
