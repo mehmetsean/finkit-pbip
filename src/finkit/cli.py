@@ -14,6 +14,8 @@ from finkit.contract import check_contract
 from finkit.files import check_folder
 from finkit.io import parse_date
 from finkit.refout import ENGINES, REFERENCE_FILES, run_reference
+from finkit.site import build_site
+from finkit.sitedata import DEFAULT_SEED, SEEDS
 
 
 def path_argument(text: str) -> Path:
@@ -107,6 +109,16 @@ def run_compare_command(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_site(args: argparse.Namespace) -> int:
+    try:
+        names = build_site(args.out, args.seed)
+    except (ValueError, OSError) as e:
+        print(printable(f"Error: {e}"), file=sys.stderr)
+        return 1
+    print(printable(f"site: wrote {len(names)} files to {args.out}"))
+    return 0
+
+
 def run_check(args: argparse.Namespace) -> int:
     problems = check_folder(args.model)
     for problem in problems:
@@ -161,6 +173,9 @@ def main(argv: list[str] | None = None) -> int:
     cmp.add_argument("results", type=path_argument)
     cmp.add_argument("--fiscal-start-month", type=month_argument, default=1)
     cmp.add_argument("--allow-partial", action="store_true")
+    site = sub.add_parser("site", help="build the static site")
+    site.add_argument("--out", type=path_argument, default=Path("site"))
+    site.add_argument("--seed", type=int, choices=SEEDS, default=DEFAULT_SEED)
     args = parser.parse_args(argv)
     if args.command == "build-data":
         return run_build(args)
@@ -168,6 +183,8 @@ def main(argv: list[str] | None = None) -> int:
         return run_reference_command(args)
     if args.command == "compare":
         return run_compare_command(args)
+    if args.command == "site":
+        return run_site(args)
     return run_check(args)
 
 

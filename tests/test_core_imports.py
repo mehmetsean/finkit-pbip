@@ -31,6 +31,14 @@ BANNED_FINKIT = (
     "jsonread",
     "contract",
     "compare",
+    "localcheck",
+    "site",
+    "sitedata",
+    "siteentries",
+    "sitefmt",
+    "sitelocal",
+    "sitepages",
+    "sitesvg",
 )
 SQL = ["sqlref", "sqlcheck"]
 PYTHON_LOGIC = ("statements", "cashflow", "aging", "budget", "identities", "reference")

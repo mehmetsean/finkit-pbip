@@ -1,6 +1,6 @@
 # Design
 
-Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, the mutation benchmark and the timing table (docs/benchmark.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). The other layers are planned, see docs/spec.md.
+Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, the mutation benchmark, the timing table (docs/benchmark.md), `finkit site` and the local check page are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). The other layers are planned, see docs/spec.md.
 
 ## Problem
 Text-only finance models need checks that cover both syntax and finance meaning.
@@ -71,6 +71,24 @@ Options for the contract: ask the serializer to export JSON (the plan in docs/sp
 Complexity: with n bytes of TMDL text, reading and checking the contract is O(n) plus a sort of the contract lines. The reader makes one pass over the lines, and the checks for repeated names keep a set of the names seen and stop at the first repeat, so they are O(items) and not O(items squared); tests/test_scale.py runs 50,000 columns, measures, tables, relationships and periods against a 5 second bound (a loose bound, not a speed claim). Each file is also capped at 5 MB. `finkit compare` with r result rows and e expected values is O(r + e log e) for the sorted output; YTD and Prior Year for a line with p periods cost O(p log p) in the derivation (one sort, a running total that restarts each fiscal year, and a binary search for the balance of a prior month). build-data writes the leaf factors in O(E times the leaves under a line) per line. Nothing here was timed and no speed claim is made.
 
 Not built: the measures were not run on an engine, so no claim is made that they give the reference numbers. The model checks and the Python mirrors listed in docs/mapping.md, "Measures", are what stands behind them.
+
+## Static site and local check
+
+Problem: show the reference numbers with the chain behind each one (measure, DAX text, Python function, identity checks), and let a visitor run the Python reference on their own ledger without sending it anywhere.
+
+Constraints: no server, no build tool, no external data calls, readable without a script, usable on a phone and with a keyboard.
+
+Options:
+
+- A single page app that computes in the browser. It needs a script for every page, so the numbers are not readable without it.
+- Pages generated in Python from stored reference output (chosen). The numbers are plain table cells, and a test can read them back and compare them with the stored file.
+- A server that runs the reference. It would see the user's files, so it is rejected.
+
+Chosen design: `src/finkit/site.py` builds the pages as strings from the files in `tests/golden` (the stored output that tests/test_golden.py compares with both references), the TMDL files read by `tmdlread.py` and `benchmarks/results/mutations.json`. `siteentries.py` is the one table that says which measure, Python function and identity checks stand behind each kind of number; a missing measure or check name is an error at build time. The relationship drawing is SVG text with fixed box positions in `sitesvg.py`, and the same relationships are listed in a table. The local check page is the only page with a script. `localcheck.py` is the Python entry point; the build copies it and the modules it needs into `finkit_bundle.json`, and a test runs that copy alone in a fresh interpreter. Pyodide is pinned to one version with an integrity hash and starts only when the visitor presses a button; a content security policy in a meta tag on every page lists the allowed hosts (the local page allows the whole cdn.jsdelivr.net host for scripts and connections, and a meta tag cannot set frame-ancestors). The integrity hash covers pyodide.js only; the other runtime files load from the same CDN version path without integrity checks. Results are built with DOM text nodes, never with HTML strings from the user's files.
+
+Complexity: building is linear in the number of stored rows. The local check is the same as the Python reference (see "Complexity" below), plus linear copying of the files into the runtime.
+
+Limits: the stored output is for three synthbiz seeds. The page shows no DAX results. The Pyodide run happens on the main thread of the tab. Each file is capped at 20 MB, with no cap on the total size or the row count beyond that.
 
 ## Complexity
 n journal lines, a accounts, p periods, L layout lines, E bridge edges, m invoices and settlements, q parties.
