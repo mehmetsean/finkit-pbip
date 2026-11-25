@@ -160,3 +160,56 @@ def test_round_trip(
             w.writerows(edges)
         assert load_layout(one) == tuple(LayoutLine(*x) for x in lines)
         assert load_bridge(two) == tuple(Edge(*x) for x in edges)
+
+
+def test_layout_label_with_newline_is_kept(tmp_path: Path) -> None:
+    text = 'line_id,statement,label,order\nA,PL,"Al\npha",10\n'
+    rows = load_layout(write(tmp_path, "layout.csv", text))
+    assert rows == (LayoutLine("A", "PL", "Al\npha", 10),)
+
+
+def test_layout_error_after_a_multi_line_label_names_the_right_line(
+    tmp_path: Path,
+) -> None:
+    text = 'line_id,statement,label,order\nA,PL,"Al\npha",10\nB,IS,Beta,5\n'
+    fail_layout(
+        tmp_path, text, "layout.csv: line 4: column statement: not an allowed value"
+    )
+
+
+def test_layout_error_inside_a_multi_line_row_names_its_first_line(
+    tmp_path: Path,
+) -> None:
+    text = 'line_id,statement,label,order\nA,PL,ok,1\nB,IS,"Be\nta\nx",5\n'
+    fail_layout(
+        tmp_path, text, "layout.csv: line 3: column statement: not an allowed value"
+    )
+
+
+def test_line_numbers_count_blank_lines(tmp_path: Path) -> None:
+    text = "line_id,statement,label,order\nA,PL,ok,1\n\n\nB,PL,x,two\n"
+    fail_layout(tmp_path, text, "layout.csv: line 5: column order: not an integer")
+
+
+def test_bridge_error_after_a_multi_line_id_names_the_right_line(
+    tmp_path: Path,
+) -> None:
+    text = 'parent_id,child_id,sign\n"A\nB",C,1\nA,C,2x\n'
+    fail_bridge(tmp_path, text, "bridge.csv: line 4: column sign: not an integer: '2x'")
+
+
+def layout_rows(count: int) -> str:
+    rows = "".join(f"L{n},PL,Label,{n}\n" for n in range(count))
+    return "line_id,statement,label,order\n" + rows
+
+
+def bridge_rows(count: int) -> str:
+    rows = "".join(f"P{n},C{n},1\n" for n in range(count))
+    return "parent_id,child_id,sign\n" + rows
+
+
+def test_layout_and_bridge_cap_is_10000_rows(tmp_path: Path) -> None:
+    assert len(load_layout(write(tmp_path, "layout.csv", layout_rows(10000)))) == 10000
+    assert len(load_bridge(write(tmp_path, "bridge.csv", bridge_rows(10000)))) == 10000
+    fail_layout(tmp_path, layout_rows(10001), "layout.csv: more than 10000 lines")
+    fail_bridge(tmp_path, bridge_rows(10001), "bridge.csv: more than 10000 lines")

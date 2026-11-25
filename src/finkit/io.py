@@ -39,6 +39,7 @@ from finkit.tables import (
 )
 
 MAX_ROWS_PER_FILE = 1_000_000
+MAX_LAYOUT_ROWS = 10_000
 MAX_TOTAL_ROWS = 2_000_000
 MAX_FILE_BYTES = 200_000_000
 MAX_TOTAL_BYTES = 400_000_000
@@ -163,9 +164,14 @@ def _positions(
 
 
 def _read_rows(
-    path: Path, spec: Spec, names: dict[str, str], budget: _Budget
+    path: Path,
+    spec: Spec,
+    names: dict[str, str],
+    budget: _Budget,
+    max_rows: int | None = None,
 ) -> list[Row]:
     name = plain(path.name)
+    cap_rows = MAX_ROWS_PER_FILE if max_rows is None else max_rows
     rows: list[Row] = []
     try:
         counted = _Counted(open_regular(path), budget, name)
@@ -178,10 +184,12 @@ def _read_rows(
                 raise ValueError(f"{name}: file is empty")
             wanted = _positions(name, header, spec, names)
             index = [header.index(w) for w in wanted]
+            before = reader.line_num
             for row in reader:
-                line = reader.line_num
-                if line > MAX_ROWS_PER_FILE + 1:
-                    raise ValueError(f"{name}: more than {MAX_ROWS_PER_FILE} lines")
+                line = before + 1
+                before = reader.line_num
+                if before > cap_rows + 1:
+                    raise ValueError(f"{name}: more than {cap_rows} lines")
                 if not row:
                     continue
                 budget.add_row(name)
@@ -324,10 +332,14 @@ def load_statement_map(path: Path) -> tuple[MapRow, ...]:
 
 
 def load_layout(path: Path) -> tuple[LayoutLine, ...]:
-    rows = _read_rows(find_file(path, True) or path, LAYOUT_SPEC, {}, _Budget())
+    rows = _read_rows(
+        find_file(path, True) or path, LAYOUT_SPEC, {}, _Budget(), MAX_LAYOUT_ROWS
+    )
     return tuple(LayoutLine(*v) for _, v in rows)
 
 
 def load_bridge(path: Path) -> tuple[Edge, ...]:
-    rows = _read_rows(find_file(path, True) or path, BRIDGE_SPEC, {}, _Budget())
+    rows = _read_rows(
+        find_file(path, True) or path, BRIDGE_SPEC, {}, _Budget(), MAX_LAYOUT_ROWS
+    )
     return tuple(Edge(*v) for _, v in rows)
