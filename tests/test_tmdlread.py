@@ -11,7 +11,11 @@ from finkit import tmdlread
 from finkit.tmdlread import (
     Column,
     Measure,
+    Model,
+    Partition,
     Relationship,
+    Table,
+    check_unique,
     parse_relationships,
     parse_table,
     read_model,
@@ -59,7 +63,11 @@ def test_parse_table_reads_measures_and_columns() -> None:
         Measure("One", "1 + 1", "#,0", False),
         Measure("Two Words", "VAR X = 2\nRETURN\nX", "0", True),
     )
-    assert table.columns == (Column("a", "string", "0"), Column("b c", "int64", ""))
+    assert table.columns == (
+        Column("a", "string", "0", "none"),
+        Column("b c", "int64", ""),
+    )
+    assert table.partitions == (Partition("P", "m", "import", "let A = 1 in A"),)
 
 
 def test_parse_table_ignores_partition_text() -> None:
@@ -88,7 +96,8 @@ def test_parse_table_rejects_an_empty_measure() -> None:
 
 def test_a_blank_line_ends_the_expression() -> None:
     text = "table T\n\n\tmeasure M =\n\t\t\tA\n\n\t\t\tB\n"
-    assert parse_table(text, "x.tmdl").measures[0].expression == "A"
+    with fails("x.tmdl: line 6: unexpected text"):
+        parse_table(text, "x.tmdl")
 
 
 def test_the_shipped_files_have_no_empty_measure_and_unique_names() -> None:
@@ -268,3 +277,189 @@ def test_long_names_are_cut_in_messages() -> None:
     name = "N" * 200
     with fails(f"measure '{'N' * 80}' is empty"):
         parse_table(f"table T\n\n\tmeasure {name} =\n\t\tformatString: 0\n", "x.tmdl")
+
+
+HEAD = "table T\n\n"
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (HEAD + "\tmeasure M = 1\n\t\t\t+ 1\n", "x.tmdl: line 4: unexpected text"),
+        (
+            HEAD + "\tmeasure M = 1\n\t\tformatString: 0\n\t\t\t+ 1\n",
+            "x.tmdl: line 5: unexpected text",
+        ),
+        (
+            HEAD + "\tmeasure M = 1\n\t\tformatString: 0\n\t\tjunk\n",
+            "x.tmdl: line 5: unexpected text",
+        ),
+        (
+            HEAD + "\tmeasure M = 1\n\t\tdataType: string\n",
+            "x.tmdl: line 4: unexpected text",
+        ),
+        (
+            HEAD + "\tmeasure M = 1\n\t\tisHidden: true\n",
+            "x.tmdl: line 4: wrong form for isHidden",
+        ),
+        (
+            HEAD + "\tmeasure M = 1\n\t\tformatString\n",
+            "x.tmdl: line 4: wrong form for formatString",
+        ),
+        (
+            HEAD + "\tmeasure M = 1\n\t\tisHidden\n\t\tisHidden\n",
+            "x.tmdl: line 5: isHidden appears twice",
+        ),
+        (
+            HEAD + "\tcolumn a\n\t\tdataType: string\n\t\tdataType: int64\n",
+            "x.tmdl: line 5: dataType appears twice",
+        ),
+        (HEAD + "\tcolumn a\n\t\tcolor: red\n", "x.tmdl: line 4: unexpected text"),
+        (HEAD + "\tcolumn a\n\t\t\tdeeper\n", "x.tmdl: line 4: unexpected text"),
+        (HEAD + "\thierarchy H\n", "x.tmdl: line 3: unexpected text"),
+        (HEAD + "\t\tformatString: 0\n", "x.tmdl: line 3: unexpected text"),
+        (
+            HEAD + "\tpartition P = m\n\t\tmode: import\n\t\tmode: import\n",
+            "x.tmdl: line 5: unexpected text",
+        ),
+        (
+            HEAD + "\tpartition P = m\n\t\tcolor: red\n",
+            "x.tmdl: line 4: unexpected text",
+        ),
+        (
+            HEAD + "\tpartition P = m\n\t\t\tsource text\n",
+            "x.tmdl: line 4: unexpected text",
+        ),
+        (
+            HEAD + "\tdataCategory: Time\n\t\tformatString: 0\n",
+            "x.tmdl: line 4: unexpected text",
+        ),
+        (HEAD + "\tcolumn a\n\tcolumn a\n", "x.tmdl: column 'a' appears twice"),
+        (
+            HEAD + "\tmeasure M = 1\n\tmeasure M = 2\n",
+            "x.tmdl: measure 'M' appears twice",
+        ),
+        (
+            HEAD + "\tpartition P = m\n\tpartition P = m\n",
+            "x.tmdl: partition 'P' appears twice",
+        ),
+    ],
+)
+def test_parse_table_rejects_anything_it_does_not_read(text: str, message: str) -> None:
+    with fails(message):
+        parse_table(text, "x.tmdl")
+
+
+def test_descriptions_and_display_folders_are_read_and_ignored() -> None:
+    text = (
+        HEAD
+        + "\t/// A note\n\tmeasure M = 1\n\t\tformatString: 0\n\t\tdisplayFolder: X\n"
+        + "\t\tdescription: y\n\n\tcolumn a\n\t\tdataType: string\n\t\tdisplayFolder: Z\n"
+    )
+    table = parse_table(text, "x.tmdl")
+    assert table.measures == (Measure("M", "1", "0", False),)
+    assert table.columns[0].data_type == "string"
+
+
+def test_column_flags_are_read() -> None:
+    text = (
+        HEAD
+        + "\tcolumn a\n\t\tisHidden\n\t\tisKey\n\t\tsourceColumn: s\n\t\tsummarizeBy: sum\n"
+    )
+    column = parse_table(text, "x.tmdl").columns[0]
+    assert (column.hidden, column.key, column.source, column.summarize_by) == (
+        True,
+        True,
+        "s",
+        "sum",
+    )
+
+
+def test_crlf_files_read_like_lf_files(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    for path in target.rglob("*.tmdl"):
+        path.write_bytes(path.read_bytes().replace(b"\n", b"\r\n"))
+    assert read_model(target) == read_model(DEFINITION)
+
+
+def test_a_lone_carriage_return_is_refused(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    path = target / "tables" / "DimVendor.tmdl"
+    path.write_bytes(path.read_bytes().replace(b"\n", b"\r\r\n", 1))
+    with pytest.raises(
+        ValueError, match="DimVendor.tmdl: line 1: expected a table line"
+    ):
+        read_model(target)
+
+
+def edit_file(path: Path, old: str, new: str) -> None:
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new, 1), encoding="utf-8")
+
+
+def test_read_model_refuses_a_repeated_measure_name_in_two_tables(
+    tmp_path: Path,
+) -> None:
+    target = copy_model(tmp_path)
+    edit_file(
+        target / "tables" / "DimVendor.tmdl",
+        "\n\tcolumn",
+        "\n\tmeasure 'AR Current' = 1\n\n\tcolumn",
+    )
+    with fails("model: measure 'AR Current' appears twice"):
+        read_model(target)
+
+
+def test_read_model_refuses_a_repeated_relationship(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    path = target / "relationships.tmdl"
+    text = path.read_text(encoding="utf-8")
+    block = text.split("\n\n")[0] + "\n\n"
+    path.write_text(
+        text + block.replace("relationship ", "relationship Again_"), encoding="utf-8"
+    )
+    with fails("appears twice"):
+        read_model(target)
+
+
+def test_check_unique_finds_a_repeated_table_and_column() -> None:
+    table = parse_table("table T\n\n\tcolumn a\n", "x.tmdl")
+    with fails("model: table 'T' appears twice"):
+        check_unique(Model((table, table), ()))
+    two = Table("U", (Column("a", "s", ""), Column("a", "s", "")), ())
+    with fails("model: column 'a' appears twice in 'U'"):
+        check_unique(Model((two,), ()))
+
+
+def test_model_files_are_read_strictly(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    edit_file(target / "model.tmdl", "ref table DimVendor\n", "")
+    with fails("model.tmdl: the ref table lines differ from the table files"):
+        read_model(target)
+    target = copy_model(tmp_path / "b")
+    edit_file(target / "model.tmdl", "\tculture: en-US\n", "\tculture en-US\n")
+    with fails("model.tmdl: line 2: unexpected text"):
+        read_model(target)
+    target = copy_model(tmp_path / "c")
+    edit_file(target / "database.tmdl", "database FinKit", "model FinKit")
+    with fails("database.tmdl: line 1: expected a database line"):
+        read_model(target)
+    target = copy_model(tmp_path / "d")
+    edit_file(
+        target / "expressions.tmdl", "expression DataFolder", "expressionDataFolder"
+    )
+    with fails("expressions.tmdl: line 1: unexpected text"):
+        read_model(target)
+    target = copy_model(tmp_path / "e")
+    edit_file(target / "model.tmdl", "model Model", "table Model")
+    with fails("model.tmdl: line 1: expected a model line"):
+        read_model(target)
+
+
+def test_parameters_pin_the_meta_and_not_the_value() -> None:
+    model = read_model(DEFINITION)
+    assert model.parameters[1] == (
+        'FiscalStartMonth | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = "Number"]'
+    )
+    assert "C:" not in "".join(model.parameters)

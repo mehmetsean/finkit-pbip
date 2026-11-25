@@ -7,11 +7,19 @@ from pathlib import Path
 
 from finkit.jsonread import parse_json
 from finkit.readfile import FileTooLarge, find_file, plain, read_limited
-from finkit.tmdlread import Model, Relationship, read_model
+from finkit.tmdlread import Column, Model, Relationship, check_unique, read_model
 
 MODEL_FILE = "model.json"
 SNAPSHOT_FILE = "dax_snapshot.json"
-SECTIONS = ("tables", "columns", "relationships", "measures")
+SECTIONS = (
+    "tables",
+    "columns",
+    "relationships",
+    "measures",
+    "partitions",
+    "settings",
+    "parameters",
+)
 MAX_BYTES = 1_000_000
 MAX_ITEMS = 10_000
 MAX_TEXT = 300
@@ -31,14 +39,30 @@ def _relationship(r: Relationship) -> str:
     return f"{r.from_column} -> {r.to_column} | {ends} | {r.direction} | {state}"
 
 
+def _column(table: str, c: Column) -> str:
+    shown = [
+        c.data_type,
+        f"format {c.format_string or 'none'}",
+        f"summarize {c.summarize_by or 'default'}",
+        f"source {c.source or 'none'}",
+        "hidden" if c.hidden else "visible",
+        "key" if c.key else "not key",
+    ]
+    return f"{table}.{c.name} | " + " | ".join(shown)
+
+
 def contract_of(model: Model) -> Contract:
-    columns = []
+    check_unique(model)
+    columns = [_column(t.name, c) for t in model.tables for c in t.columns]
+    measures: list[str] = []
+    partitions: list[str] = []
+    settings = list(model.settings)
     for table in model.tables:
-        for c in table.columns:
-            extra = f" {c.format_string}" if c.format_string else ""
-            columns.append(f"{table.name}.{c.name} {c.data_type}{extra}")
-    measures = []
-    for table in model.tables:
+        settings.extend(f"table {table.name} {x}" for x in table.properties)
+        partitions.extend(
+            f"{table.name}.{p.name} | {p.kind} | {p.mode} | {expression_hash(p.source)}"
+            for p in table.partitions
+        )
         for m in table.measures:
             shown = "hidden" if m.hidden else "visible"
             measures.append(f"{table.name}.{m.name} | {m.format_string} | {shown}")
@@ -47,10 +71,14 @@ def contract_of(model: Model) -> Contract:
         "columns": sorted(columns),
         "relationships": sorted(_relationship(r) for r in model.relationships),
         "measures": sorted(measures),
+        "partitions": sorted(partitions),
+        "settings": sorted(settings),
+        "parameters": sorted(model.parameters),
     }
 
 
 def snapshot_of(model: Model) -> dict[str, str]:
+    check_unique(model)
     found = {
         m.name: expression_hash(m.expression) for t in model.tables for m in t.measures
     }

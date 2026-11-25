@@ -190,6 +190,14 @@ def fiscal_year(period: Period, start_month: int) -> int:
     return year + 1
 
 
+def put(values: Values, key: Key, value: int | None, table: str) -> None:
+    if key in values:
+        measure, name, period = key
+        where = f"{shown(name) or '-'} {shown(period) or '-'}"
+        raise ValueError(f"{table}: a second row for {shown(measure)} {where}")
+    values[key] = value
+
+
 def statement_values(files: Files, start_month: int) -> dict[str, Values]:
     rows = columns(
         files, "statements.csv", ("statement", "line_id", "period", "amount_cents")
@@ -199,7 +207,14 @@ def statement_values(files: Files, start_month: int) -> dict[str, Values]:
     texts: dict[tuple[str, Period], str] = {}
     for statement, line, text, amount in rows:
         period = parse_period(text, "statements.csv")
-        kind[line] = statement
+        if statement not in ("PL", "BS"):
+            raise ValueError(
+                f"statements.csv: statement must be PL or BS: {shown(statement)}"
+            )
+        if kind.setdefault(line, statement) != statement:
+            raise ValueError(f"statements.csv: line {shown(line)} is both PL and BS")
+        if (line, period) in texts:
+            raise ValueError(f"statements.csv: a second row for {shown(line)} {text}")
         series.setdefault(line, {})[period] = to_cents(amount, "statements.csv")
         texts[(line, period)] = text
     amounts: Values = {}
@@ -247,11 +262,15 @@ def budget_values(files: Files) -> dict[str, Values]:
     ):
         parse_period(period, "budget_vs_actual.csv")
         where = "budget_vs_actual.csv"
-        result["Actual"][("Actual", line, period)] = to_cents(actual, where)
-        result["Budget"][("Budget", line, period)] = to_cents(budget, where)
-        result["Variance"][("Variance", line, period)] = to_cents(variance, where)
         cell = None if basis == "" else to_cents(basis, where)
-        result["Variance Percent"][("Variance Percent", line, period)] = cell
+        got = {
+            "Actual": to_cents(actual, where),
+            "Budget": to_cents(budget, where),
+            "Variance": to_cents(variance, where),
+            "Variance Percent": cell,
+        }
+        for measure, value in got.items():
+            put(result[measure], (measure, line, period), value, where)
     return result
 
 
@@ -297,8 +316,12 @@ def cash_values(files: Files) -> dict[str, Values]:
     tie = identity_status(files, CASH_IDENTITY)
     for period, net in columns(files, "cash_flow.csv", ("period", "net_change_cents")):
         parse_period(period, "cash_flow.csv")
-        result["Cash Flow Net Change"][("Cash Flow Net Change", "", period)] = to_cents(
-            net, "cash_flow.csv"
+        key = ("Cash Flow Net Change", "", period)
+        put(
+            result["Cash Flow Net Change"],
+            key,
+            to_cents(net, "cash_flow.csv"),
+            "cash_flow.csv",
         )
         if balance == "PASS":
             result["Balance Check"][("Balance Check", "", period)] = 0
@@ -316,7 +339,7 @@ def aging_values(files: Files, table: str, prefix: str) -> dict[str, Values]:
         key = party if scope == "PARTY" else ""
         for bucket, cell in zip(BUCKETS, cells, strict=True):
             measure = f"{prefix} {bucket}"
-            result[measure][(measure, key, "")] = to_cents(cell, table)
+            put(result[measure], (measure, key, ""), to_cents(cell, table), table)
     return result
 
 

@@ -203,7 +203,11 @@ The reference side of this check is built and tested (tests/test_compare.py buil
 
 contract/model.json lists every table, column (with type and format string), relationship (with both cardinalities, the filter direction and whether it is active, defaults written out) and measure (table, name, format string, hidden or visible) as one line of text each. contract/dax_snapshot.json holds the SHA-256 of every measure expression, with each run of white space cut to one space first (a white space change inside a text literal is not seen). `finkit check model/FinKit.SemanticModel --contract contract` and tests/test_contract.py compare both files with the shipped TMDL text and print one line per difference. A changed expression is reported as not verified on an engine until the snapshot changes in the same change. To update both files after a change on purpose, run `python scripts/make_contract.py` and read the diff.
 
-The check reads the TMDL text with src/finkit/tmdlread.py. It handles only the form that the serializer writes back (the round trip keeps the files in that form), not general TMDL.
+The contract lines of columns also carry summarizeBy, sourceColumn, hidden and key, the partitions carry the type, the mode and a hash of the Power Query text, the parameters carry the name and the meta text (not the value, which a user changes), and settings carry the model and database properties and the table properties such as dataCategory. Descriptions and display folders are outside the contract (see docs/adr/0004-dax-snapshot-gate.md).
+
+The check reads the TMDL text with src/finkit/tmdlread.py. It handles only the form that the serializer writes back (the round trip keeps the files in that form), not general TMDL. A line that the reader does not know, a repeated name (table, column, measure, partition, relationship) and a model.tmdl whose `ref table` lines differ from the table files are errors. Line ends CRLF are read as LF. In the compare input a repeated row, a line that is both PL and BS and a statement other than PL or BS are errors.
+
+A value cell of the query results has at most 18 digits, with an optional minus sign.
 
 ## reference
 

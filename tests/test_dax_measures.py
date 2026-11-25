@@ -196,3 +196,10 @@ def test_aging_measures_ignore_the_date_filter() -> None:
         for label in DAX_BUCKETS:
             text = MEASURES[f"{prefix} {label}"].expression
             assert "REMOVEFILTERS(DimDate)" in text, (prefix, label)
+
+
+def test_the_model_has_24_measures_20_public_and_4_hidden() -> None:
+    every = [m for t in MODEL.tables for m in t.measures]
+    assert len(every) == 24
+    assert sum(1 for m in every if not m.hidden) == 20
+    assert sorted(m.name for m in every if m.hidden) == sorted(HIDDEN)

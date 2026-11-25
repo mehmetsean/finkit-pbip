@@ -12,9 +12,25 @@ MAX_BYTES = 5_000_000
 TABLE_RE = re.compile(r"table ('[^']+'|\S+)")
 MEASURE_RE = re.compile(r"\tmeasure ('[^']+'|[^ =']+) =(?: (.*))?")
 COLUMN_RE = re.compile(r"\tcolumn ('[^']+'|\S+)")
-PROPERTY_RE = re.compile(r"\t\t(\w+)(?:: (.*))?")
+PARTITION_RE = re.compile(r"\tpartition ('[^']+'|\S+) = (\w+)")
+TABLE_PROP_RE = re.compile(r"\t(dataCategory): (\S+)")
+PROPERTY_RE = re.compile(r"\t\t(\w+)(?:: (.+))?")
 RELATION_RE = re.compile(r"relationship (\S+)")
 PROP_RE = re.compile(r"\t(\w+): (\S+)")
+HEAD_RE = re.compile(r"(model|database) (\S+)")
+REF_RE = re.compile(r"ref table ('[^']+'|\S+)")
+EXPRESSION_RE = re.compile(r"expression (\S+) = (.*)")
+FLAGS = {"isHidden", "isKey"}
+VALUED = {
+    "dataType",
+    "formatString",
+    "summarizeBy",
+    "sourceColumn",
+    "displayFolder",
+    "description",
+}
+MEASURE_KEYS = {"formatString", "isHidden", "displayFolder", "description"}
+COLUMN_KEYS = VALUED | FLAGS
 DEFAULTS = {
     "fromCardinality": "many",
     "toCardinality": "one",
@@ -36,6 +52,10 @@ class Column:
     name: str
     data_type: str
     format_string: str
+    summarize_by: str = ""
+    source: str = ""
+    hidden: bool = False
+    key: bool = False
 
 
 @dataclass(frozen=True)
@@ -47,10 +67,20 @@ class Measure:
 
 
 @dataclass(frozen=True)
+class Partition:
+    name: str
+    kind: str
+    mode: str
+    source: str
+
+
+@dataclass(frozen=True)
 class Table:
     name: str
     columns: tuple[Column, ...]
     measures: tuple[Measure, ...]
+    partitions: tuple[Partition, ...] = ()
+    properties: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -67,6 +97,8 @@ class Relationship:
 class Model:
     tables: tuple[Table, ...]
     relationships: tuple[Relationship, ...]
+    settings: tuple[str, ...] = ()
+    parameters: tuple[str, ...] = ()
 
 
 def unquote(name: str) -> str:
@@ -84,9 +116,9 @@ class _Item:
         self.kind = kind
         self.name = name
         self.lines = lines
-        self.data_type = ""
-        self.format_string = ""
-        self.hidden = False
+        self.props: dict[str, str] = {}
+        self.kind_text = ""
+        self.in_source = False
 
 
 def _start(line: str) -> tuple[_Item | None, bool]:
@@ -98,20 +130,34 @@ def _start(line: str) -> tuple[_Item | None, bool]:
     column = COLUMN_RE.fullmatch(line)
     if column is not None:
         return _Item("column", unquote(column.group(1)), []), False
+    part = PARTITION_RE.fullmatch(line)
+    if part is not None:
+        item = _Item("partition", unquote(part.group(1)), [])
+        item.kind_text = part.group(2)
+        return item, False
     return None, False
 
 
-def _set(item: _Item, line: str) -> None:
-    prop = PROPERTY_RE.fullmatch(line)
-    if prop is None:
+def _set(item: _Item, line: str, file: str, number: int) -> None:
+    if item.kind == "partition":
+        if line == "\t\tsource =":
+            item.in_source = True
+            return
+        found = re.fullmatch(r"\t\tmode: (\w+)", line)
+        if found is None or item.props:
+            raise _fail(file, number, "unexpected text")
+        item.props["mode"] = found.group(1)
         return
-    key, value = prop.group(1), prop.group(2) or ""
-    if key == "formatString":
-        item.format_string = value
-    if key == "dataType":
-        item.data_type = value
-    if key == "isHidden":
-        item.hidden = True
+    prop = PROPERTY_RE.fullmatch(line)
+    allowed = MEASURE_KEYS if item.kind == "measure" else COLUMN_KEYS
+    if prop is None or prop.group(1) not in allowed:
+        raise _fail(file, number, "unexpected text")
+    key, value = prop.group(1), prop.group(2)
+    if (key in FLAGS) != (value is None):
+        raise _fail(file, number, f"wrong form for {key}")
+    if key in item.props:
+        raise _fail(file, number, f"{key} appears twice")
+    item.props[key] = value or "true"
 
 
 def parse_table(text: str, file: str) -> Table:
@@ -120,29 +166,50 @@ def parse_table(text: str, file: str) -> Table:
     if found is None:
         raise _fail(file, 1, "expected a table line")
     items: list[_Item] = []
+    properties: list[str] = []
     current: _Item | None = None
     in_expression = False
     for number, line in enumerate(lines[1:], start=2):
+        depth = len(line) - len(line.lstrip("\t"))
         if line == "":
             in_expression = False
-        elif not line.startswith("\t"):
+        elif depth == 0:
             raise _fail(file, number, "unexpected text")
-        elif in_expression and current is not None and line.startswith("\t\t\t"):
-            current.lines.append(line[3:])
-        elif not line.startswith("\t\t"):
+        elif depth == 1 and line.startswith("\t///"):
+            continue
+        elif depth == 1:
             current, in_expression = _start(line)
+            prop = TABLE_PROP_RE.fullmatch(line)
             if current is not None:
                 items.append(current)
-        elif current is not None:
+            elif prop is not None:
+                properties.append(f"{prop.group(1)}: {prop.group(2)}")
+            else:
+                raise _fail(file, number, "unexpected text")
+        elif current is None:
+            raise _fail(file, number, "unexpected text")
+        elif depth == 2:
             in_expression = False
-            _set(current, line)
-    columns = tuple(
-        Column(i.name, i.data_type, i.format_string)
-        for i in items
-        if i.kind == "column"
-    )
-    measures = []
+            _set(current, line, file, number)
+        elif in_expression:
+            current.lines.append(line[3:])
+        elif current.kind == "partition" and current.in_source:
+            current.lines.append(line.strip())
+        else:
+            raise _fail(file, number, "unexpected text")
+    return _build(found.group(1), items, properties, file)
+
+
+def _build(name: str, items: list[_Item], properties: list[str], file: str) -> Table:
+    columns: list[Column] = []
+    measures: list[Measure] = []
+    partitions: list[Partition] = []
     for item in items:
+        same = [x for x in items if x.kind == item.kind and x.name == item.name]
+        if len(same) > 1:
+            raise ValueError(
+                f"{plain(file)}: {item.kind} {ascii(item.name[:80])} appears twice"
+            )
         if item.kind == "measure":
             if not item.lines:
                 raise ValueError(
@@ -150,10 +217,41 @@ def parse_table(text: str, file: str) -> Table:
                 )
             measures.append(
                 Measure(
-                    item.name, "\n".join(item.lines), item.format_string, item.hidden
+                    item.name,
+                    "\n".join(item.lines),
+                    item.props.get("formatString", ""),
+                    "isHidden" in item.props,
                 )
             )
-    return Table(unquote(found.group(1)), columns, tuple(measures))
+        elif item.kind == "column":
+            p = item.props
+            columns.append(
+                Column(
+                    item.name,
+                    p.get("dataType", ""),
+                    p.get("formatString", ""),
+                    p.get("summarizeBy", ""),
+                    p.get("sourceColumn", ""),
+                    "isHidden" in p,
+                    "isKey" in p,
+                )
+            )
+        else:
+            partitions.append(
+                Partition(
+                    item.name,
+                    item.kind_text,
+                    item.props.get("mode", ""),
+                    " ".join(" ".join(item.lines).split()),
+                )
+            )
+    return Table(
+        unquote(name),
+        tuple(columns),
+        tuple(measures),
+        tuple(partitions),
+        tuple(properties),
+    )
 
 
 def _close(props: dict[str, str], file: str, number: int) -> Relationship:
@@ -195,11 +293,70 @@ def parse_relationships(text: str, file: str) -> tuple[Relationship, ...]:
     return tuple(result)
 
 
+def parse_head(
+    text: str, file: str, word: str
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    settings: list[str] = []
+    refs: list[str] = []
+    lines = text.split("\n")
+    found = HEAD_RE.fullmatch(lines[0])
+    if found is None or found.group(1) != word:
+        raise _fail(file, 1, f"expected a {word} line")
+    for number, line in enumerate(lines[1:], start=2):
+        prop = PROP_RE.fullmatch(line)
+        ref = REF_RE.fullmatch(line)
+        if line == "":
+            continue
+        if prop is not None:
+            settings.append(f"{word} {prop.group(1)}: {prop.group(2)}")
+        elif ref is not None and word == "model":
+            refs.append(unquote(ref.group(1)))
+        else:
+            raise _fail(file, number, "unexpected text")
+    return tuple(settings), tuple(refs)
+
+
+def parse_parameters(text: str, file: str) -> tuple[str, ...]:
+    result = []
+    for number, line in enumerate(text.split("\n"), start=1):
+        found = EXPRESSION_RE.fullmatch(line)
+        if line == "":
+            continue
+        if found is None:
+            raise _fail(file, number, "unexpected text")
+        value = found.group(2)
+        meta = value.split(" meta ", 1)[1] if " meta " in value else ""
+        result.append(f"{found.group(1)} | {meta}")
+    return tuple(result)
+
+
+def check_unique(model: Model) -> None:
+    tables = [t.name for t in model.tables]
+    measures = [m.name for t in model.tables for m in t.measures]
+    relations = [f"{r.from_column} -> {r.to_column}" for r in model.relationships]
+    for label, names in (
+        ("table", tables),
+        ("measure", measures),
+        ("relationship", relations),
+    ):
+        for name in names:
+            if names.count(name) > 1:
+                raise ValueError(f"model: {label} {ascii(name[:80])} appears twice")
+    for table in model.tables:
+        names = [c.name for c in table.columns]
+        for name in names:
+            if names.count(name) > 1:
+                raise ValueError(
+                    f"model: column {ascii(name[:80])} appears twice in "
+                    f"{ascii(table.name[:80])}"
+                )
+
+
 def _read_text(path: Path) -> str:
     name = plain(path.name)
     try:
         raw = read_limited(find_file(path, True) or path, MAX_BYTES)
-        return raw.decode("utf-8")
+        return raw.decode("utf-8").replace("\r\n", "\n")
     except FileTooLarge:
         raise ValueError(f"{name}: file is larger than {MAX_BYTES} bytes") from None
     except UnicodeDecodeError:
@@ -226,4 +383,17 @@ def read_model(definition: Path) -> Model:
     relations = parse_relationships(
         _read_text(definition / "relationships.tmdl"), "relationships.tmdl"
     )
-    return Model(tuple(tables), relations)
+    settings, refs = parse_head(
+        _read_text(definition / "model.tmdl"), "model.tmdl", "model"
+    )
+    more, _ = parse_head(
+        _read_text(definition / "database.tmdl"), "database.tmdl", "database"
+    )
+    parameters = parse_parameters(
+        _read_text(definition / "expressions.tmdl"), "expressions.tmdl"
+    )
+    if sorted(refs) != sorted(t.name for t in tables):
+        raise ValueError("model.tmdl: the ref table lines differ from the table files")
+    model = Model(tuple(tables), relations, (*settings, *more), parameters)
+    check_unique(model)
+    return model

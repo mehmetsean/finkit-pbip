@@ -19,7 +19,7 @@ from finkit.contract import (
     parse_snapshot,
     snapshot_of,
 )
-from finkit.tmdlread import read_model
+from finkit.tmdlread import Column, Measure, Model, Table, read_model
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFINITION = ROOT / "model" / "FinKit.SemanticModel" / "definition"
@@ -69,9 +69,19 @@ def test_the_files_are_what_the_script_writes() -> None:
 def test_contract_facts_by_hand() -> None:
     data = json.loads((FOLDER / "model.json").read_text(encoding="utf-8"))
     assert len(data["tables"]) == 11
-    assert "FactGL.amount_cents int64 0" in data["columns"]
-    assert "DimDate.date dateTime yyyy-mm-dd" in data["columns"]
-    assert "DimAccount.role string" in data["columns"]
+    gl = "FactGL.amount_cents | int64 | format 0 | summarize none"
+    assert f"{gl} | source amount_cents | visible | not key" in data["columns"]
+    date_key = "DimDate.date | dateTime | format yyyy-mm-dd | summarize none"
+    assert f"{date_key} | source date | visible | key" in data["columns"]
+    assert "table DimDate dataCategory: Time" in data["settings"]
+    assert "model culture: en-US" in data["settings"]
+    assert "database compatibilityLevel: 1600" in data["settings"]
+    assert len(data["partitions"]) == 11
+    assert any(
+        x.startswith("FactGL.FactGL | m | import | ") for x in data["partitions"]
+    )
+    assert len(data["parameters"]) == 2
+    assert data["parameters"][0].startswith("DataFolder | [IsParameterQuery = true")
     one = "BridgeLeaf.line_id -> DimStatementLine.line_id"
     assert f"{one} | many to one | oneDirection | active" in data["relationships"]
     assert len(data["relationships"]) == 11
@@ -189,14 +199,121 @@ def test_a_changed_relationship_property_fails(work: tuple[Path, Path]) -> None:
     assert check_contract(model, folder) == []
 
 
+@pytest.mark.parametrize(
+    ("file", "old", "new", "section"),
+    [
+        ("tables/FactGL.tmdl", "summarizeBy: none", "summarizeBy: sum", "columns"),
+        (
+            "tables/FactGL.tmdl",
+            "\t\tsourceColumn: je_id",
+            "\t\tsourceColumn: je_id\n\t\tisHidden",
+            "columns",
+        ),
+        ("tables/DimDate.tmdl", "\t\tisKey\n", "", "columns"),
+        ("tables/FactGL.tmdl", "sourceColumn: je_id", "sourceColumn: other", "columns"),
+        ("tables/FactGL.tmdl", 'Delimiter = ","', 'Delimiter = ";"', "partitions"),
+        ("tables/FactGL.tmdl", "mode: import", "mode: directQuery", "partitions"),
+        ("expressions.tmdl", 'Type = "Number"', 'Type = "Text"', "parameters"),
+        ("model.tmdl", "culture: en-US", "culture: de-DE", "settings"),
+        (
+            "database.tmdl",
+            "compatibilityLevel: 1600",
+            "compatibilityLevel: 1500",
+            "settings",
+        ),
+        ("tables/DimDate.tmdl", "\tdataCategory: Time\n", "", "settings"),
+    ],
+)
+def test_every_pinned_property_fails_the_gate_when_it_changes(
+    work: tuple[Path, Path], file: str, old: str, new: str, section: str
+) -> None:
+    model, folder = work
+    edit(model / file, old, new)
+    problems = check_contract(model, folder)
+    assert len(problems) >= 1
+    assert all(p.startswith(f"{section}: ") for p in problems), problems
+
+
+def test_extra_text_after_a_measure_header_cannot_pass_the_gate(
+    work: tuple[Path, Path],
+) -> None:
+    model, folder = work
+    path = model / "tables" / "DimStatementLine.tmdl"
+    edit(
+        path,
+        "measure Variance = [Actual] - [Budget]\n",
+        "measure Variance = [Actual] - [Budget]\n\t\t\t+ 1\n",
+    )
+    with fails("DimStatementLine.tmdl: line 22: unexpected text"):
+        check_contract(model, folder)
+
+
+def test_descriptions_and_display_folders_are_outside_the_contract(
+    work: tuple[Path, Path],
+) -> None:
+    model, folder = work
+    path = model / "tables" / "DimStatementLine.tmdl"
+    edit(
+        path,
+        "measure Variance = [Actual] - [Budget]\n",
+        "measure Variance = [Actual] - [Budget]\n\t\tdescription: a note\n\t\tdisplayFolder: Checks\n",
+    )
+    assert check_contract(model, folder) == []
+
+
+def test_repeated_names_are_refused_not_hidden(work: tuple[Path, Path]) -> None:
+    model, folder = work
+    path = model / "tables" / "DimStatementLine.tmdl"
+    edit(path, "\tmeasure Variance =", "\tmeasure Actual = 1\n\n\tmeasure Variance =")
+    with fails("DimStatementLine.tmdl: measure 'Actual' appears twice"):
+        check_contract(model, folder)
+    with pytest.raises(
+        ValueError, match=re.escape("model: measure 'Actual' appears twice")
+    ):
+        snapshot_of(
+            Model(
+                (
+                    Table("A", (), (Measure("Actual", "1", "0", False),)),
+                    Table("B", (), (Measure("Actual", "2", "0", False),)),
+                ),
+                (),
+            )
+        )
+    with pytest.raises(
+        ValueError, match=re.escape("model: measure 'Actual' appears twice")
+    ):
+        contract_of(
+            Model(
+                (
+                    Table(
+                        "A",
+                        (),
+                        (
+                            Measure("Actual", "1", "0", False),
+                            Measure("Actual", "2", "0", False),
+                        ),
+                    ),
+                ),
+                (),
+            )
+        )
+    with fails("model: table 'A' appears twice"):
+        contract_of(Model((Table("A", (), ()), Table("A", (), ())), ()))
+    with fails("model: column 'c' appears twice in 'A'"):
+        contract_of(
+            Model((Table("A", (Column("c", "s", ""), Column("c", "s", "")), ()),), ())
+        )
+
+
 def test_a_missing_table_fails(work: tuple[Path, Path]) -> None:
     model, folder = work
     (model / "tables" / "DimVendor.tmdl").unlink()
+    edit(model / "model.tmdl", "ref table DimVendor\n", "")
     problems = check_contract(model, folder)
     assert "tables: in the contract, not in the model: DimVendor" in problems
-    assert (
-        "columns: in the contract, not in the model: DimVendor.vendor_id string"
-        in problems
+    assert any(
+        p.startswith("columns: in the contract, not in the model: DimVendor.vendor_id")
+        for p in problems
     )
 
 
@@ -204,6 +321,11 @@ def test_an_extra_table_fails(work: tuple[Path, Path]) -> None:
     model, folder = work
     shutil.copy(model / "tables" / "DimVendor.tmdl", model / "tables" / "DimExtra.tmdl")
     edit(model / "tables" / "DimExtra.tmdl", "table DimVendor", "table DimExtra")
+    edit(
+        model / "model.tmdl",
+        "ref table DimVendor\n",
+        "ref table DimVendor\nref table DimExtra\n",
+    )
     assert "tables: in the model, not in the contract: DimExtra" in check_contract(
         model, folder
     )
@@ -214,13 +336,12 @@ def test_contract_text_with_a_control_character_is_escaped(
 ) -> None:
     model, folder = work
     edit(
-        model / "tables" / "DimVendor.tmdl", "table DimVendor", "table 'Dim\x1bVendor'"
-    )
-    (model / "tables" / "DimVendor.tmdl").rename(
-        model / "tables" / "Dim\x1bVendor.tmdl"
+        model / "tables" / "DimVendor.tmdl",
+        "column vendor_name",
+        "column vendor\x1bname",
     )
     problems = check_contract(model, folder)
-    assert any("Dim\\x1bVendor" in p for p in problems)
+    assert any("vendor\\x1bname" in p for p in problems)
     assert all(p.isascii() and p.isprintable() for p in problems)
 
 
@@ -230,6 +351,9 @@ def good_contract() -> dict[str, list[str]]:
         "columns": ["A.x string"],
         "relationships": [],
         "measures": [],
+        "partitions": [],
+        "settings": [],
+        "parameters": [],
     }
 
 
@@ -338,7 +462,18 @@ JSON_VALUES = st.recursive(
     lambda inner: (
         st.lists(inner, max_size=3)
         | st.dictionaries(
-            st.sampled_from(["tables", "columns", "relationships", "measures", "a"]),
+            st.sampled_from(
+                [
+                    "tables",
+                    "columns",
+                    "relationships",
+                    "measures",
+                    "partitions",
+                    "settings",
+                    "parameters",
+                    "a",
+                ]
+            ),
             inner,
             max_size=5,
         )

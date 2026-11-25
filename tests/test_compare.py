@@ -739,3 +739,61 @@ def test_a_real_reference_run_loads_like_the_golden_file(tmp_path: Path) -> None
     found = load_expected(out)
     assert found == load_expected(GOLDEN)
     assert len(found["statements.csv"][1]) > 0
+
+
+def edit_rows(name: str, change: object) -> compare.Files:
+    files = golden()
+    assert callable(change)
+    change(files[name]["rows"])
+    return parse_files(files)
+
+
+def test_duplicate_and_mixed_expected_rows_are_refused() -> None:
+    def twice_statement(rows: list[list[str]]) -> None:
+        rows.append(list(rows[0]))
+
+    with fails("statements.csv: a second row for REVENUE 2025-01"):
+        expected_values(edit_rows("statements.csv", twice_statement), 1)
+
+    def mixed(rows: list[list[str]]) -> None:
+        rows[0][0] = "BS"
+
+    with fails("statements.csv: line REVENUE is both PL and BS"):
+        expected_values(edit_rows("statements.csv", mixed), 1)
+
+    def odd(rows: list[list[str]]) -> None:
+        rows[0][0] = "XX"
+
+    with fails("statements.csv: statement must be PL or BS: XX"):
+        expected_values(edit_rows("statements.csv", odd), 1)
+
+    def twice_budget(rows: list[list[str]]) -> None:
+        rows.append(list(rows[0]))
+
+    with fails("budget_vs_actual.csv: a second row for Actual REVENUE 2025-01"):
+        expected_values(edit_rows("budget_vs_actual.csv", twice_budget), 1)
+
+    def twice_cash(rows: list[list[str]]) -> None:
+        rows.append(list(rows[0]))
+
+    with fails("cash_flow.csv: a second row for Cash Flow Net Change - 2025-01"):
+        expected_values(edit_rows("cash_flow.csv", twice_cash), 1)
+
+    def twice_party(rows: list[list[str]]) -> None:
+        rows.append(list(rows[0]))
+
+    with fails("aging_ar.csv: a second row for AR Current"):
+        expected_values(edit_rows("aging_ar.csv", twice_party), 1)
+
+    def twice_total(rows: list[list[str]]) -> None:
+        total = next(r for r in rows if r[0] == "TOTAL")
+        rows.append(list(total))
+
+    with fails("aging_ap.csv: a second row for AP Current - -"):
+        expected_values(edit_rows("aging_ap.csv", twice_total), 1)
+
+    def empty_party(rows: list[list[str]]) -> None:
+        rows[0][1] = ""
+
+    with fails("aging_ar.csv: a second row for AR Current - -"):
+        expected_values(edit_rows("aging_ar.csv", empty_party), 1)
