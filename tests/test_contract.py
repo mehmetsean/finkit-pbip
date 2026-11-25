@@ -63,7 +63,9 @@ def test_the_files_are_what_the_script_writes() -> None:
     assert made.FOLDER == FOLDER
     for name, text in made.texts().items():
         assert (FOLDER / name).read_text(encoding="utf-8") == text
-    assert sorted(p.name for p in FOLDER.iterdir()) == sorted(made.texts())
+    assert sorted(p.name for p in FOLDER.iterdir()) == sorted(
+        [*made.texts(), "NOTICE.txt"]
+    )
 
 
 def test_contract_facts_by_hand() -> None:

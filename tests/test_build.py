@@ -4,12 +4,14 @@ import os
 import re
 from datetime import date
 from pathlib import Path
+from typing import BinaryIO
 
 import pytest
 
 import finkit.build as fb
 from finkit.build import FILE_NAMES, build_data, build_tables, write_tables
 from finkit.io import load_inputs, load_statement_map
+from finkit.notice import DISCLAIMER, LICENSE_LINE, NAME, TEXT
 from helpers import (
     AR_RECEIPTS,
     BUDGET,
@@ -242,7 +244,8 @@ def test_written_files(tmp_path: Path) -> None:
         "FactAROpen.csv": 2,
         "FactAPOpen.csv": 1,
     }
-    assert sorted(p.name for p in out.iterdir()) == sorted(FILE_NAMES)
+    assert sorted(p.name for p in out.iterdir()) == sorted((*FILE_NAMES, NAME))
+    assert (out / NAME).read_text(encoding="utf-8") == TEXT
     for name in FILE_NAMES:
         data = (out / name).read_bytes()
         assert not data.startswith(b"\xef\xbb\xbf")
@@ -266,7 +269,7 @@ def test_existing_empty_folder_is_used(tmp_path: Path) -> None:
     out = tmp_path / "out"
     out.mkdir()
     build_data(source, map_path, out)
-    assert len(list(out.iterdir())) == 7
+    assert len(list(out.iterdir())) == 8
 
 
 def test_non_empty_folder_needs_force(tmp_path: Path) -> None:
@@ -275,8 +278,8 @@ def test_non_empty_folder_needs_force(tmp_path: Path) -> None:
     out.mkdir()
     (out / "notes.txt").write_text("keep", encoding="utf-8")
     message = (
-        f"output folder is not empty: {out} (use --force to overwrite "
-        "the model files, other files are left alone)"
+        f"output folder is not empty: {out} (use --force to replace "
+        "the model files and NOTICE.txt, other files are left alone)"
     )
     with pytest.raises(ValueError, match=re.escape(message)):
         build_data(source, map_path, out)
@@ -292,7 +295,7 @@ def test_force_overwrites_known_files_only(tmp_path: Path) -> None:
     build_data(source, map_path, out, force=True)
     assert (out / "notes.txt").read_text(encoding="utf-8") == "keep"
     assert read(out / "FactGL.csv")[0][0] == "line_id"
-    assert len(list(out.iterdir())) == 8
+    assert len(list(out.iterdir())) == 9
 
 
 def test_output_path_is_a_file(tmp_path: Path) -> None:
@@ -365,7 +368,8 @@ def test_failure_while_writing_keeps_old_set(
         write_tables(out, later, force=True)
     assert {n: (out / n).read_bytes() for n in FILE_NAMES} == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["map.csv", "out", "src", "x"]
-    assert len(list(out.iterdir())) == 7
+    assert len(list(out.iterdir())) == 8
+    assert (out / NAME).read_text(encoding="utf-8") == TEXT
 
 
 def test_failure_while_writing_new_folder_leaves_nothing(
@@ -464,3 +468,109 @@ def test_output_dangling_symlink_is_refused(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match=re.escape(message)):
         build_data(source, map_path, link)
     assert not (tmp_path / "nowhere").exists()
+
+
+def test_notice_has_license_and_disclaimer(tmp_path: Path) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    build_data(source, map_path, out)
+    text = (out / NAME).read_text(encoding="utf-8")
+    assert NAME == "NOTICE.txt"
+    assert text.startswith("All rights reserved by Mehmet Tuzunkan.")
+    assert "https://www.linkedin.com/in/mstuzunkan" in text
+    assert (
+        "Decision support only. Not legal, tax, accounting or assurance advice." in text
+    )
+    assert LICENSE_LINE in text and DISCLAIMER in text
+    assert text.endswith("\n") and "\r" not in text
+
+
+def test_force_replaces_a_notice_the_tool_wrote_before(tmp_path: Path) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    old = "All rights reserved by Mehmet Tuzunkan. An older text.\n"
+    (out / NAME).write_text(old, encoding="utf-8")
+    build_data(source, map_path, out, force=True)
+    assert (out / NAME).read_text(encoding="utf-8") == TEXT
+    build_data(source, map_path, out, force=True)
+    assert (out / NAME).read_text(encoding="utf-8") == TEXT
+
+
+def test_notice_that_is_a_folder_is_refused(tmp_path: Path) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    (out / NAME).mkdir(parents=True)
+    with pytest.raises(
+        ValueError, match=re.escape("output file is not a regular file: NOTICE.txt")
+    ):
+        build_data(source, map_path, out, force=True)
+    assert [p.name for p in out.iterdir()] == [NAME]
+
+
+def foreign_message(out: Path) -> str:
+    return (
+        f"NOTICE.txt in {out} was not written by this tool "
+        "(--force does not replace it, move or delete it first)"
+    )
+
+
+@pytest.mark.parametrize(
+    "mine", ["mine", "", "all rights reserved by Mehmet Tuzunkan.", "All rights"]
+)
+def test_a_foreign_notice_is_never_replaced(tmp_path: Path, mine: str) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / NAME).write_text(mine, encoding="utf-8")
+    (out / "FactGL.csv").write_text("old", encoding="utf-8")
+    message = (
+        f"output folder is not empty: {out} (use --force to replace "
+        "the model files and NOTICE.txt, other files are left alone)"
+    )
+    with pytest.raises(ValueError, match=re.escape(message)):
+        build_data(source, map_path, out)
+    with pytest.raises(ValueError, match=re.escape(foreign_message(out))):
+        build_data(source, map_path, out, force=True)
+    assert (out / NAME).read_text(encoding="utf-8") == mine
+    assert (out / "FactGL.csv").read_text(encoding="utf-8") == "old"
+    assert sorted(p.name for p in out.iterdir()) == ["FactGL.csv", NAME]
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["map.csv", "out", "src"]
+
+
+def test_a_notice_that_cannot_be_read_is_not_replaced(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    build_data(source, map_path, out)
+
+    def failing(path: Path) -> BinaryIO:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(fb, "open_regular", failing)
+    with pytest.raises(ValueError, match=re.escape(foreign_message(out))):
+        build_data(source, map_path, out, force=True)
+    assert (out / NAME).read_text(encoding="utf-8") == TEXT
+
+
+@pytest.mark.parametrize("dangling", [False, True])
+def test_a_linked_notice_is_refused_with_force(tmp_path: Path, dangling: bool) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    target = tmp_path / "target.txt"
+    if not dangling:
+        target.write_text(TEXT + "kept\n", encoding="utf-8")
+    (out / NAME).symlink_to(target)
+    with pytest.raises(
+        ValueError, match=re.escape("output file is not a regular file: NOTICE.txt")
+    ):
+        build_data(source, map_path, out, force=True)
+    assert [p.name for p in out.iterdir()] == [NAME]
+    assert (out / NAME).is_symlink()
+    if dangling:
+        assert not target.exists()
+    else:
+        assert target.read_text(encoding="utf-8") == TEXT + "kept\n"
+    assert not any(p.name.startswith(".out") for p in tmp_path.iterdir())

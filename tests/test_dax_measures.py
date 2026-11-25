@@ -102,7 +102,7 @@ def test_every_reference_in_a_query_exists_and_the_output_has_four_columns() -> 
 def test_query_files_are_what_the_script_writes() -> None:
     folder = ROOT / "queries"
     assert sorted(p.name for p in folder.iterdir()) == sorted(
-        f"{q.stem}.dax" for q in QUERIES
+        [*(f"{q.stem}.dax" for q in QUERIES), "NOTICE.txt"]
     )
     assert make_queries().FOLDER == folder
     for query in QUERIES:

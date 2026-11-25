@@ -129,7 +129,8 @@ def test_model_lists_every_table_file() -> None:
 
 
 def test_one_csv_per_table_and_all_csv_files_are_used(data: Path) -> None:
-    written = sorted(p.name for p in data.iterdir())
+    written = sorted(p.name for p in data.iterdir() if p.suffix == ".csv")
+    assert sorted(p.name for p in data.iterdir()) == sorted([*written, "NOTICE.txt"])
     assert written == sorted(FILE_NAMES + EXTRA_FILE_NAMES)
     assert sorted(f"{name}.csv" for name in TABLES) == written
 

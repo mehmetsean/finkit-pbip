@@ -3,17 +3,19 @@ import re
 import shutil
 import subprocess
 from datetime import date
-from importlib.metadata import version
+from importlib.metadata import metadata, version
 from pathlib import Path
 
 import pytest
 
 from finkit import __version__
+from finkit.build import EXTRA_FILE_NAMES, FILE_NAMES
 from finkit.colmap import parse_column_map
 from finkit.daxspec import QUERIES
 from finkit.files import MAX_BYTES
 from finkit.layout import Layout
 from finkit.model import Inputs, MapRow
+from finkit.notice import DISCLAIMER
 from finkit.reference import reference
 from finkit.refout import REFERENCE_FILES, reference_tables
 from finkit.sitedata import SEEDS
@@ -54,7 +56,8 @@ def test_mapping_guide_statement_map_example_matches_columns() -> None:
 
 def test_no_dash_characters_in_docs_or_code() -> None:
     paths = [ROOT / "README.md", *ROOT.glob("docs/**/*.md"), *ROOT.glob("src/**/*.py")]
-    paths += [ROOT / "CHANGELOG.md", ROOT / "THIRD_PARTY_NOTICES.md"]
+    paths += [ROOT / "CHANGELOG.md", ROOT / "THIRD_PARTY_NOTICES.md", ROOT / "DATA.md"]
+    paths += [*ROOT.glob("scripts/*.py"), *ROOT.glob("benchmarks/*.py")]
     paths += list(ROOT.glob("tests/*.py")) + list(ROOT.glob("mapping/*.csv"))
     bad = [p.name for p in paths if DASHES.search(p.read_text("utf-8"))]
     assert bad == []
@@ -93,7 +96,7 @@ def test_every_identity_is_described_in_the_guide(small: Small) -> None:
 
 def test_no_will_in_public_text() -> None:
     paths = [ROOT / "README.md", ROOT / "THIRD_PARTY_NOTICES.md", ROOT / "CHANGELOG.md"]
-    paths += list(ROOT.glob("docs/**/*.md"))
+    paths += [ROOT / "DATA.md", *ROOT.glob("docs/**/*.md")]
     bad = [p.name for p in paths if WILL.search(p.read_text("utf-8"))]
     assert bad == []
     assert len(paths) > 8
@@ -113,7 +116,7 @@ PATH_RE = re.compile(
 
 
 def test_every_file_named_in_the_docs_exists() -> None:
-    texts = [ROOT / "README.md", *ROOT.glob("docs/**/*.md")]
+    texts = [ROOT / "README.md", ROOT / "DATA.md", *ROOT.glob("docs/**/*.md")]
     texts = [x for x in texts if x.name != "spec.md"]
     names = set()
     for path in texts:
@@ -173,10 +176,7 @@ def test_every_limit_has_a_check_line() -> None:
 
 
 def test_limits_page_has_the_disclaimer_and_no_will() -> None:
-    assert (
-        "Decision support only. Not legal, tax, accounting or assurance advice."
-        in LIMITS
-    )
+    assert DISCLAIMER in LIMITS
     assert not WILL.search(LIMITS)
     assert not DASHES.search(LIMITS)
 
@@ -238,7 +238,12 @@ def test_the_shell_facts_in_the_limits_page_hold() -> None:
     if not (ROOT / ".git").exists() or shutil.which("git") is None:
         pytest.skip("not a git checkout")
     out = subprocess.run(
-        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
+        ["git", "ls-files"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
     ).stdout.splitlines()
     assert not [x for x in out if "dax-results" in x.lower()]
     assert sorted(x for x in out if x.endswith(".csv")) == [
@@ -246,3 +251,185 @@ def test_the_shell_facts_in_the_limits_page_hold() -> None:
         "mapping/layout.csv",
         "mapping/statement_map.csv",
     ]
+
+
+CI_NAMES = {
+    "ruff check .": "ruff",
+    "ruff format --check .": "ruff format",
+    "mypy --strict src": "mypy --strict",
+    "pytest": "pytest",
+    'finkit site --out "$RUNNER_TEMP/site"': "`finkit site`",
+    "finkit check model/FinKit.SemanticModel --contract contract": (
+        "`finkit check` with the contract"
+    ),
+}
+CI_TOOLS = re.compile(
+    r"The test job in \.github/workflows/ci\.yml runs (.+?) and (.+?)\. "
+)
+NOT_IN_CI = (
+    "`scripts/reproduce_readme.py --check` and the Docker TMDL round trip "
+    "are not in CI."
+)
+
+
+def ci_text_problems(readme: str, ci: str) -> list[str]:
+    section = readme.split("## Checks run locally", 1)[1].split("## Limits", 1)[0]
+    job = ci.split("\n  test:\n", 1)[1].split("\n  tmdl:\n", 1)[0]
+    runs = re.findall(r"^      - run: (.+)$", job, re.MULTILINE)
+    checks = runs[runs.index('uv pip install -e ".[dev]"') + 1 :]
+    found = CI_TOOLS.search(section)
+    if found is None:
+        return ["the README has no sentence that lists the test job"]
+    named = [*found.group(1).split(", "), found.group(2)]
+    problems = []
+    if [CI_NAMES.get(c, c) for c in checks] != named:
+        problems.append("the README list is not the run lines of the test job")
+    if NOT_IN_CI not in section:
+        problems.append("the README does not say what is not in CI")
+    if "reproduce_readme" in job or "tmdl_check" in job:
+        problems.append("the test job runs a check the README calls not in CI")
+    return problems
+
+
+def test_ci_text_matches_the_workflow() -> None:
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8")
+    section = README.split("## Checks run locally", 1)[1].split("## Limits", 1)[0]
+    assert ci_text_problems(README, ci) == []
+    assert len(CI_NAMES) == 6
+    assert "tmdl job" in section
+    assert "private" not in section
+    assert "if: ${{ !github.event.repository.private }}" in ci.split("  tmdl:")[1]
+
+
+CI_MUTANTS = (
+    ("ci", "      - run: mypy --strict src\n", ""),
+    ("ci", "      - run: ruff format --check .\n", ""),
+    ("ci", "      - run: ruff check .\n", ""),
+    ("ci", "      - run: pytest\n", ""),
+    ("ci", '      - run: finkit site --out "$RUNNER_TEMP/site"\n', ""),
+    (
+        "ci",
+        "      - run: finkit check model/FinKit.SemanticModel --contract contract\n",
+        "",
+    ),
+    ("ci", "      - run: pytest\n", "      - run: pytest\n      - run: pyright\n"),
+    (
+        "ci",
+        "      - run: pytest\n",
+        "      - run: pytest\n      - run: bash scripts/tmdl_check.sh\n",
+    ),
+    ("readme", "mypy --strict, pytest,", "mypy --strict, pytest, semgrep,"),
+    ("readme", "runs ruff, ruff format, mypy", "runs ruff, mypy"),
+    ("readme", "are not in CI.", "also runs in CI."),
+)
+
+
+@pytest.mark.parametrize(("where", "old", "new"), CI_MUTANTS)
+def test_the_ci_text_check_fails_on_a_changed_line(
+    where: str, old: str, new: str
+) -> None:
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8")
+    job = ci.split("\n  tmdl:\n", 1)[0]
+    rest = ci[len(job) :]
+    section = README.split("## Checks run locally", 1)[1].split("## Limits", 1)[0]
+    if where == "ci":
+        assert job.count(old) == 1
+        assert ci_text_problems(README, job.replace(old, new) + rest) != []
+    else:
+        assert section.count(old) == 1
+        assert ci_text_problems(README.replace(old, new), ci) != []
+
+
+def test_the_data_page_names_the_pinned_synthbiz_commit() -> None:
+    data = (ROOT / "DATA.md").read_text("utf-8")
+    project = (ROOT / "pyproject.toml").read_text("utf-8")
+    pin = re.search(r"mehmetsean/synthbiz@([0-9a-f]{40})\"", project)
+    assert pin is not None
+    assert f"commit {pin.group(1)} (version {version('synthbiz')})" in data
+    assert f"commit {pin.group(1)}." in (ROOT / "THIRD_PARTY_NOTICES.md").read_text(
+        "utf-8"
+    )
+    stated = metadata("synthbiz")["License-Expression"]
+    assert f"gives the license as {stated}," in data
+    assert f"prints `{version('synthbiz')} {stated}`" in data
+    for seed in SEEDS:
+        assert f"seed-{seed}.json" in data
+    assert "Synthetic data only. No real company data is in this repo." in data
+    license_line = README.split("## License\n\n", 1)[1].split("\n", 1)[0]
+    assert license_line.startswith("All rights reserved. You may view the code")
+    assert license_line in data
+    assert "Where the data comes from: DATA.md." in README
+
+
+def test_adr_map_in_the_spec_matches_the_files() -> None:
+    spec = (ROOT / "docs" / "spec.md").read_text("utf-8")
+    section = spec.split("## Decision numbers and ADR files", 1)[1].split("\n## ", 1)[0]
+    named = re.findall(r"docs/adr/(\d{4}-[a-z0-9-]+\.md)", section)
+    files = sorted(p.name for p in (ROOT / "docs" / "adr").glob("*.md"))
+    assert len(named) == len(set(named)) > 0
+    assert sorted(named) == files
+    mapped = dict(re.findall(r"- Spec (\d) is docs/adr/(\S+)\.", section))
+    assert sorted(mapped) == ["1", "2", "3", "4", "5", "8", "9"]
+    for number, name in mapped.items():
+        assert (ROOT / "docs" / "adr" / name).exists(), number
+    for number in ("6", "7"):
+        assert f"- Spec {number} has no ADR file (planned)." in section
+    assert not any(n.startswith(("0007", "0008")) for n in files)
+
+
+def test_changelog_lists_what_is_not_built() -> None:
+    log = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    section = log.split("## Not built in v0.1", 1)[1]
+    words = (
+        "`finkit mutate`",
+        "retained earnings",
+        "workflow linter",
+        "optional engine check",
+        "ecision records for spec decisions 6 and 7",
+    )
+    for word in words:
+        assert word in section
+    spec = (ROOT / "docs" / "spec.md").read_text("utf-8")
+    status = spec.split("\n", 3)[2]
+    assert "Planned and not built:" in status
+    design = (ROOT / "docs" / "design.md").read_text("utf-8").split("\n", 3)[2]
+    assert "Not built:" in design
+    for word in words:
+        assert word in status
+        assert word in design
+
+
+def _readme_bullet(start: str) -> str:
+    readme = (ROOT / "README.md").read_text("utf-8")
+    found = [x for x in readme.splitlines() if x.startswith(start)]
+    assert len(found) == 1, start
+    return found[0]
+
+
+def test_readme_lists_the_real_reference_files() -> None:
+    bullet = _readme_bullet("- `finkit reference SOURCE")
+    written = bullet.split(" It writes ", 1)[1].split(", prints", 1)[0]
+    assert re.findall(r"[a-z_]+\.csv", written) == list(REFERENCE_FILES)
+    assert len(REFERENCE_FILES) == 7
+    assert "NOTICE.txt" in bullet
+
+
+def test_readme_lists_the_real_build_data_files() -> None:
+    bullet = _readme_bullet("- `finkit build-data SOURCE")
+    first, second = bullet.split("With `--layout", 1)
+    assert re.findall(r"[A-Za-z]+\.csv", first.split("writes ", 1)[1]) == list(
+        FILE_NAMES
+    )
+    extra = second.split("it also writes ", 1)[1].split(", the eleven", 1)[0]
+    assert re.findall(r"[A-Za-z]+\.csv", extra) == list(EXTRA_FILE_NAMES)
+    assert len(FILE_NAMES) + len(EXTRA_FILE_NAMES) == 11
+    assert "NOTICE.txt" in bullet
+
+
+def test_readme_opens_with_three_short_lines() -> None:
+    readme = (ROOT / "README.md").read_text("utf-8")
+    first = readme.split("\n## ", 1)[0].split("\n\n")[1:]
+    assert len(first) == 3
+    assert all(len(x.split()) <= 25 for x in first)
+    assert "45 of 45" in first[2] and "10 of 45" in first[2]
+    assert "python scripts/reproduce_readme.py out --check" in first[2]

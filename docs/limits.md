@@ -24,7 +24,7 @@ Check: `test_a_changed_expression_fails_until_the_snapshot_changes` in tests/tes
 
 No model hygiene analyzer is run in CI. The manual steps, which use your own install, are in docs/best-practice-rules.md, and the reasons are in docs/adr/0010-best-practice-rules-manual.md. No result from one is claimed.
 
-Check: `grep -n "run:" .github/workflows/ci.yml` lists every command the workflow runs: ruff, mypy, pytest, `finkit site`, `finkit check` and, once the repo is public, the TMDL round trip. None of them is a hygiene tool.
+Check: `grep -n "run:" .github/workflows/ci.yml` lists every command the workflow runs: ruff, ruff format, mypy, pytest, `finkit site`, `finkit check` and the TMDL round trip when the tmdl job is enabled. None of them is a hygiene tool.
 
 ## The serializer package may lag Power BI Desktop
 
@@ -37,6 +37,12 @@ Check: `grep -n Version tools/tmdlcheck/tmdlcheck.csproj` shows the pinned versi
 Every ledger in the repo comes from synthbiz or is written by hand in a test or in docs/mapping.md. No real company data is in the repo. The checks show that the pipeline works on generated ledgers and on small hand-written ones, not on any real company.
 
 Check: `git ls-files '*.csv'` lists mapping/statement_map.csv, mapping/layout.csv and mapping/bridge.csv, which are mapping files for the synthbiz chart of accounts. The test data is generated at test time by tests/test_synthbiz.py and tests/test_synthbiz_reference.py.
+
+## No browser test runs in this repo
+
+The site pages were opened by hand once in headless Chromium, at a desktop size and at a phone size, and looked at for console errors, sideways overflow and accessibility findings. No browser test is in this repo or in the workflow, so nothing is claimed for the current head. In that check the Pyodide download button was not pressed.
+
+Check: `grep -ci playwright .github/workflows/ci.yml` prints 0 and `git ls-files | grep -c "\.mjs$"` prints 0.
 
 ## The site move is not atomic
 

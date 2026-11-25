@@ -278,7 +278,7 @@ function showResult(data) {
   result.appendChild(buildTable("Statement lines by period", ["Line", ...periods], lines, 1));
   const flow = data.cash_flow.map(([period, net]) => [period, cents(net)]);
   result.appendChild(buildTable("Net change in cash", ["Period", "Net change"], flow, 1));
-  result.appendChild(cell("p", "Decision support only. This is an analysis of your ledger, not audited, reviewed or compiled financial statements."));
+  result.appendChild(cell("p", "Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements."));
 }
 
 function onRun(event) {

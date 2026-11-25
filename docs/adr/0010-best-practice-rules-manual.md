@@ -14,6 +14,6 @@ Decision: the fourth option. A user can follow docs/best-practice-rules.md on th
 
 Consequences:
 - No README or spec text says that the analyzer runs here, and no result is claimed.
-- CI checks the TMDL round trip (public repo only), the strict reader, the contract and the DAX snapshot (`finkit check --contract`) and the accounting identities.
-- tests/test_best_practice_docs.py checks that the test job in ci.yml has the contract step, that the tmdl job is skipped for a private repo, that no analyzer step is in ci.yml, and that no README or docs line (except the manual guide) claims an analyzer run in CI without a negation. It does not check the analyzer itself.
+- CI checks the TMDL round trip (when the tmdl job is enabled, see ci.yml), the strict reader, the contract and the DAX snapshot (`finkit check --contract`) and the accounting identities.
+- tests/test_best_practice_docs.py checks that the test job in ci.yml has the contract step, that the tmdl job has its enabling condition, that no analyzer step is in ci.yml, and that no README or docs line (except the manual guide) claims an analyzer run in CI without a negation. It does not check the analyzer itself.
 - The decision can be reopened if the terms of use for CI are confirmed.

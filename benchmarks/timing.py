@@ -32,7 +32,6 @@ SIZES = (10_000, 100_000, 1_000_000)
 RUNS = 5
 THREADS = 2
 SEED = 7
-SLOW_SIZE = 100_000
 
 
 def cpu_name() -> str:
@@ -42,6 +41,7 @@ def cpu_name() -> str:
             capture_output=True,
             text=True,
             check=False,
+            timeout=10,
         )
         if out.stdout.strip():
             return out.stdout.strip()
@@ -109,7 +109,6 @@ def time_size(
     edges: tuple[Edge, ...],
 ) -> dict[str, object]:
     layout = build_layout(lines, edges, rows)
-    duckdb_runs = RUNS if len(inputs.journal_lines) <= SLOW_SIZE else 1
     as_of: date = max(x.posting_date for x in inputs.journal_lines)
 
     def run_sql() -> object:
@@ -119,8 +118,8 @@ def time_size(
     return {
         "lines": len(inputs.journal_lines),
         "python": median_seconds(lambda: reference(inputs, rows, lines, edges)),
-        "duckdb": median_seconds(run_sql, duckdb_runs),
-        "duckdb_runs": duckdb_runs,
+        "duckdb": median_seconds(run_sql),
+        "duckdb_runs": RUNS,
         "pandas": median_seconds(lambda: pandas_groupby(inputs)),
     }
 
@@ -129,8 +128,8 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: python benchmarks/timing.py OUT.json", file=sys.stderr)
         return 2
-    if "TZ_SCRATCH" not in os.environ:
-        print("set TZ_SCRATCH to a folder with free space", file=sys.stderr)
+    if "FINKIT_SCRATCH" not in os.environ:
+        print("set FINKIT_SCRATCH to a folder with free space", file=sys.stderr)
         return 2
     load_start = round(os.getloadavg()[0], 1)
     real_connect = duckdb.connect
@@ -138,7 +137,7 @@ def main(argv: list[str]) -> int:
     def limited(database: str = ":memory:") -> duckdb.DuckDBPyConnection:
         return real_connect(database, config={"threads": THREADS})
 
-    parent = Path(os.environ["TZ_SCRATCH"]) / "tmp"
+    parent = Path(os.environ["FINKIT_SCRATCH"]) / "tmp"
     parent.mkdir(parents=True, exist_ok=True)
     folder = tempfile.TemporaryDirectory(dir=parent)
     duckdb.connect = limited  # type: ignore[assignment]

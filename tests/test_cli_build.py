@@ -30,7 +30,8 @@ def test_build_data_prints_counts(
         "DimVendor.csv: 1 rows",
         "FactAROpen.csv: 2 rows",
         "FactAPOpen.csv: 1 rows",
-        f"build-data: wrote 7 files to {out}",
+        f"build-data: wrote 8 files to {out}",
+        "Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements.",
     ]
 
 

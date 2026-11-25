@@ -2,17 +2,8 @@
 
 from html import escape
 
-DISCLAIMER = (
-    "Decision support only. Not legal, tax, accounting or assurance advice. "
-    "No guarantee of compliance or that the statements are correct for your "
-    "business. The statements are an analysis of a ledger, not audited, reviewed "
-    "or compiled financial statements."
-)
-LICENSE_LINE = (
-    "All rights reserved. You may view the code and run it to evaluate it. "
-    "Commercial use needs a paid license from Mehmet Tuzunkan: "
-    "https://www.linkedin.com/in/mstuzunkan"
-)
+from finkit.notice import DISCLAIMER, LICENSE_LINE, SCOPE
+
 BANNER = (
     "Synthetic data. The numbers on this page come from the synthbiz generator "
     "(seed {seed}, {months} months). They are not from a real company."
@@ -86,6 +77,7 @@ def page(
 <footer>
 <p>{esc(DISCLAIMER)}</p>
 <p>{esc(LICENSE_LINE)}</p>
+<p>{esc(SCOPE)}</p>
 </footer>
 </body>
 </html>

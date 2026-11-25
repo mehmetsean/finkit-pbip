@@ -59,7 +59,7 @@ def test_eleven_files_with_layout_and_bridge(tmp_path: Path) -> None:
     assert counts["BridgeLeaf.csv"] == 14
     assert counts["FactGL.csv"] == 12
     assert sorted(p.name for p in out.iterdir()) == sorted(
-        FILE_NAMES + EXTRA_FILE_NAMES
+        [*FILE_NAMES, *EXTRA_FILE_NAMES, "NOTICE.txt"]
     )
 
 
@@ -142,7 +142,7 @@ def test_without_layout_the_seven_files_stay(tmp_path: Path) -> None:
     out = tmp_path / "out"
     counts = build_data(source, map_path, out)
     assert list(counts) == list(FILE_NAMES)
-    assert sorted(p.name for p in out.iterdir()) == sorted(FILE_NAMES)
+    assert sorted(p.name for p in out.iterdir()) == sorted([*FILE_NAMES, "NOTICE.txt"])
 
 
 def test_layout_without_bridge_is_refused(tmp_path: Path) -> None:
@@ -188,7 +188,9 @@ def test_cli_writes_eleven_files(
     args += ["--layout", str(layout), "--bridge", str(bridge)]
     assert main(args) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[-1] == f"build-data: wrote 11 files to {out}"
+    assert lines[-2] == f"build-data: wrote 12 files to {out}"
+    assert lines[-1].startswith("Decision support only. Not legal, tax,")
+    assert sum(x.startswith("Decision support only") for x in lines) == 1
     assert "DimDate.csv: 365 rows" in lines
 
 

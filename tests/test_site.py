@@ -1,6 +1,7 @@
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import unicodedata
@@ -14,6 +15,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from finkit.cli import main
+from finkit.notice import DISCLAIMER, LICENSE_LINE, SCOPE
 from finkit.sitedata import SEEDS
 from finkit.sitefmt import money
 from finkit.sitelocal import MODULES, PYODIDE_SRI, PYODIDE_URL, PYODIDE_VERSION
@@ -514,6 +516,7 @@ def test_the_bundle_is_the_source_and_runs_alone(site: Path, tmp_path: Path) -> 
         capture_output=True,
         text=True,
         check=True,
+        timeout=120,
     )
     result = json.loads(done.stdout)
     assert result["ok"] is True
@@ -603,12 +606,33 @@ def test_every_page_is_built_for_keyboard_and_screen_reader_use(
 def test_the_site_shows_the_disclaimer_and_the_license_line(site: Path) -> None:
     for name in PAGES:
         html = (site / name).read_text(encoding="utf-8")
-        assert (
-            "Decision support only. Not legal, tax, accounting or assurance advice."
-            in html
-        )
-        assert "All rights reserved." in html
-        assert "https://www.linkedin.com/in/mstuzunkan" in html
+        footer = html.split("<footer>", 1)[1]
+        assert f"<p>{DISCLAIMER}</p>" in footer
+        assert f"<p>{LICENSE_LINE}</p>" in footer
+        assert f"<p>{SCOPE}</p>" in footer
+        assert LICENSE_LINE.startswith("All rights reserved by Mehmet Tuzunkan.")
+        assert LICENSE_LINE.endswith("https://www.linkedin.com/in/mstuzunkan")
+
+
+def test_every_copy_of_the_disclaimer_is_the_full_text(site: Path) -> None:
+    start = "Decision support only."
+    assert DISCLAIMER.startswith(start + " Not legal, tax, accounting or assurance")
+    docs = [ROOT / "README.md", ROOT / "DATA.md", ROOT / "CHANGELOG.md"]
+    docs += sorted(ROOT.glob("docs/**/*.md"))
+    built = [site / name for name in PAGES] + [site / "local.js"]
+    counts = {}
+    for path in [*docs, *built, SRC / "site_assets" / "local.js"]:
+        text = path.read_text(encoding="utf-8")
+        assert text.count(start) == text.count(DISCLAIMER), path.name
+        counts[path.name] = text.count(DISCLAIMER)
+    for name in ("README.md", "limits.md", "benchmark.md", "mapping.md", "spec.md"):
+        assert counts[name] == 1, name
+    for path in built:
+        assert counts[path.name] == 1, path.name
+    sources = [p for p in SRC.glob("*.py") if p.name != "notice.py"]
+    assert len(sources) > 20
+    for path in sources:
+        assert start not in path.read_text(encoding="utf-8"), path.name
 
 
 def test_a_clean_error_when_the_repo_files_are_missing(
@@ -888,3 +912,28 @@ def test_an_oserror_without_a_message_is_a_clean_error(
     assert main(["site", "--out", str(tmp_path / "out")]) == 1
     err = capsys.readouterr().err
     assert err == "Error: out: could not write the site (unknown error)\n"
+
+
+def test_the_limits_page_says_that_no_browser_test_runs() -> None:
+    limits = (ROOT / "docs" / "limits.md").read_text(encoding="utf-8")
+    section = limits.split("## No browser test runs in this repo", 1)[1]
+    section = section.split("\n## ", 1)[0]
+    assert "No browser test is in this repo or in the workflow" in section
+    assert "`grep -ci playwright .github/workflows/ci.yml` prints 0" in section
+    assert '`git ls-files | grep -c "\\.mjs$"` prints 0' in section
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "playwright" not in ci.lower()
+    design = (ROOT / "docs" / "design.md").read_text(encoding="utf-8")
+    assert "check.mjs" not in design and "pages passed" not in design
+    if not (ROOT / ".git").exists() or shutil.which("git") is None:
+        pytest.skip("not a git checkout")
+    tracked = subprocess.run(
+        ["git", "ls-files"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60,
+    ).stdout.splitlines()
+    assert len(tracked) > 100
+    assert [x for x in tracked if x.endswith(".mjs")] == []

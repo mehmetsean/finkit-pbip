@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `finkit reference` and `finkit build-data` write a NOTICE.txt (license line and disclaimer) into the output folder and print the disclaimer once. The notice says that it covers finkit-pbip, its file layout and its sample data, and that data you supply stays yours. mapping/, model/FinKit.SemanticModel/, contract/, queries/, tests/golden/ and benchmarks/results/ carry a NOTICE.txt (`python scripts/make_notices.py` writes them).
+- With `--force`, a NOTICE.txt that the tool did not write is not replaced: the command stops with an error and writes nothing.
+- DATA.md says where the data comes from. The timing script reads the folder for its sample from `FINKIT_SCRATCH`.
+- The DuckDB reference loads rows in one bulk insert instead of one row at a time. The output is the same (agreement and golden tests), and the timing table in docs/benchmark.md is measured again.
+- README and spec: the CI text matches the workflow, and the spec marks built parts as built.
+
 ## v0.1.0
 
 First version. Everything below was written and checked on synthetic data only. The DAX has not been run on an engine (docs/limits.md).
@@ -11,3 +19,14 @@ First version. Everything below was written and checked on synthetic data only. 
 - `finkit site`: a static site from the stored reference output, with a browser page that runs the Python reference on your own files.
 - Mapping guide with a worked example, and a page of limits (docs/mapping.md, docs/limits.md).
 - Site writer: the marker file is written and moved first, and a write error without a message is reported cleanly.
+
+## Not built in v0.1
+
+These are in docs/spec.md and do not exist yet.
+
+- The command `finkit mutate`. The mutation suite runs through `python benchmarks/mutations.py` and `scripts/reproduce_readme.py` (docs/adr/0011-mutation-benchmark.md).
+- The accounting identity that net income equals the change in retained earnings after close. The reference assumes the journal has no closing entries.
+- The optional engine check through a personal workspace (spec decision 7). No DAX has been run on an engine.
+- A workflow linter.
+- Decision records for spec decisions 6 and 7. docs/spec.md, "Decision numbers and ADR files", maps the numbers.
+- A check on Windows with Power BI Desktop.

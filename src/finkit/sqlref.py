@@ -162,8 +162,9 @@ def _insert(
 ) -> None:
     if not rows:
         return
-    marks = ", ".join("?" for _ in rows[0])
-    con.executemany(f"INSERT INTO {table} VALUES ({marks})", list(rows))
+    columns = [list(column) for column in zip(*rows, strict=True)]
+    items = ", ".join("unnest(?)" for _ in columns)
+    con.execute(f"INSERT INTO {table} SELECT {items}", columns)
 
 
 def _load(

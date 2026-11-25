@@ -1,6 +1,6 @@
 # Benchmark
 
-All numbers on this page are printed by `python scripts/reproduce_readme.py OUT_DIR --check`, which also compares them with this page and with the README. The check covers the tables, the machine line, the counts in the method sentence, the ratio sentence, and three claims derived from the stored results: 5 mutants in each of 9 classes, pure Python faster than DuckDB at every size with a growing ratio, and DuckDB runs of 5, 5 and 1. The data is synthetic (synthbiz seed 42, 12 months). Decision support only. Not legal, tax, accounting or assurance advice.
+All numbers on this page are printed by `python scripts/reproduce_readme.py OUT_DIR --check`, which also compares them with this page and with the README. The check covers the tables, the machine line, the counts in the method sentence and the sentences made from the stored results: 5 mutants in each of 9 classes, DuckDB runs of 5, 5 and 5, which engine took less time, the ratios, the ratio trend, the machine load and the earlier run. The data is synthetic (synthbiz seed 42, 12 months). Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements.
 
 ## Mutation suite
 
@@ -40,13 +40,15 @@ Reference run time for n journal lines, median of the runs in the table (the siz
 
 | GL lines | Pure Python (s) | DuckDB (s) | DuckDB runs | pandas groupby (s) |
 | --- | --- | --- | --- | --- |
-| 10,000 | 0.268 | 7.930 | 5 | 0.009 |
-| 100,000 | 1.111 | 63.909 | 5 | 0.158 |
-| 1,000,000 | 4.875 | 606.886 | 1 | 0.589 |
+| 10,000 | 0.064 | 0.334 | 5 | 0.014 |
+| 100,000 | 0.543 | 0.792 | 5 | 0.073 |
+| 1,000,000 | 7.599 | 9.359 | 5 | 1.602 |
 
-CPU Apple M4, 10 cores, OS macOS-27.2.1-arm64-arm-64bit-Mach-O, Python 3.13.13, duckdb 2.0.1, pandas 3.1.1. 5 runs for Python and pandas, median. DuckDB threads limited to 2. One minute load average at the start: 32.4.
+CPU Apple M4, 10 cores, OS macOS-27.2.1-arm64-arm-64bit-Mach-O, Python 3.13.13, duckdb 2.0.1, pandas 3.1.1. 5 runs each for Python, DuckDB and pandas, median. DuckDB threads limited to 2. One minute load average at the start: 19.3.
 
-In this run the pure Python reference took less time than the DuckDB reference at every size, and the gap grew with the number of lines. DuckDB took 30, 58 and 124 times as long as pure Python at 10,000, 100,000 and 1,000,000 lines. The SQL engine loads the rows with `executemany` (src/finkit/sqlref.py, `_insert`). How much of its time is that load was not measured. DuckDB ran once at the largest size because one run took about 10 minutes and five runs would take about 50 minutes on this machine, so that cell is a single measurement, not a median. The SQL engine exists as an independent check of the Python engine (docs/adr/0003-two-references-and-identities.md), not as the fast path.
+In this run pure Python took less time than DuckDB at every size. DuckDB took 5.2, 1.5 and 1.2 times as long as pure Python at 10,000, 100,000 and 1,000,000 lines. The ratio fell as the number of lines grew. The machine was busy: the load average at the start (19.3) was above the number of cores (10), so the seconds are rough.
+
+The SQL engine loads each table in one bulk statement (src/finkit/sqlref.py, `_insert`). Before the bulk load, one benchmark run of the earlier code gave DuckDB times of 7.930, 63.909 and 606.886 seconds (load average 32.4 at the start, stored in benchmarks/results/timing_before_bulk_load.json). The same sizes now take 0.334, 0.792 and 9.359 seconds. The earlier code loaded the rows one by one with `executemany`; the two runs differ in the load method and in the machine load, and the change was not split between the two causes. The SQL engine exists as an independent check of the Python engine (docs/adr/0003-two-references-and-identities.md), not as the fast path.
 
 ## Limits
 
@@ -62,4 +64,4 @@ In this run the pure Python reference took less time than the DuckDB reference a
     pip install -e ".[dev]"
     python scripts/reproduce_readme.py out --check
 
-This runs the 45 mutants and takes the timing from benchmarks/results/timing.json. Add `--timing` to run benchmarks/timing.py again and print the new run; the check still compares this page with the stored timing, because reruns differ by noise and are not compared with it; set `TZ_SCRATCH` to a folder with free space, because the script writes a generated sample there. The timing run is long (see the table). tests/test_mutants.py asserts the catch counts and the layer of each class, and checks that this page and the README contain the stored numbers.
+This runs the 45 mutants and takes the timing from benchmarks/results/timing.json. Add `--timing` to run benchmarks/timing.py again and print the new run; the check still compares this page with the stored timing, because reruns differ by noise and are not compared with it; set `FINKIT_SCRATCH` to a folder with free space, because the script writes a generated sample there. tests/test_mutants.py asserts the catch counts and the layer of each class, and checks that this page and the README contain the stored numbers.

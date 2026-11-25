@@ -13,6 +13,7 @@ from finkit.compare import run_compare
 from finkit.contract import check_contract
 from finkit.files import check_folder
 from finkit.io import parse_date
+from finkit.notice import DISCLAIMER
 from finkit.refout import ENGINES, REFERENCE_FILES, run_reference
 from finkit.site import build_site
 from finkit.sitedata import DEFAULT_SEED, SEEDS
@@ -61,7 +62,8 @@ def run_build(args: argparse.Namespace) -> int:
         return 1
     for name, rows in counts.items():
         print(f"{name}: {rows} rows")
-    print(printable(f"build-data: wrote {len(counts)} files to {args.out}"))
+    print(printable(f"build-data: wrote {len(counts) + 1} files to {args.out}"))
+    print(DISCLAIMER)
     return 0
 
 
@@ -83,7 +85,8 @@ def run_reference_command(args: argparse.Namespace) -> int:
         return 1
     for result in results:
         print(printable(f"{result.status}: {result.name}: {result.detail}"))
-    print(printable(f"reference: wrote {len(REFERENCE_FILES)} files to {args.out}"))
+    print(printable(f"reference: wrote {len(REFERENCE_FILES) + 1} files to {args.out}"))
+    print(DISCLAIMER)
     return 0 if all(r.ok for r in results) else 1
 
 

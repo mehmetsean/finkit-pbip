@@ -63,9 +63,12 @@ def test_reference_prints_one_line_per_identity(
         "PASS: aging buckets equal open payables: aging buckets and subledger are 0",
         "PASS: open receivables equal the control account: subledger and control account are 5500",
         "PASS: open payables equal the control account: subledger and control account are 0",
-        f"reference: wrote 7 files to {out}",
+        f"reference: wrote 8 files to {out}",
+        "Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements.",
     ]
-    assert sorted(p.name for p in out.iterdir()) == sorted(REFERENCE_FILES)
+    assert sorted(p.name for p in out.iterdir()) == sorted(
+        [*REFERENCE_FILES, "NOTICE.txt"]
+    )
 
 
 def test_output_files_by_hand(tmp_path: Path) -> None:
@@ -343,12 +346,12 @@ def test_reference_keeps_build_data_files_in_the_same_folder(
     source = tmp_path / "src"
     build_data(source, tmp_path / "map.csv", out)
     built = {p.name: p.read_bytes() for p in out.iterdir()}
-    assert len(built) == 7
+    assert len(built) == 8
     assert main([*args, "--out", str(out)]) == 1
     assert main([*args, "--out", str(out), "--force"]) == 0
     for name, data in built.items():
         assert (out / name).read_bytes() == data
-    assert len(list(out.iterdir())) == 14
+    assert len(list(out.iterdir())) == 15
     assert not any(p.name.startswith(".out") for p in tmp_path.iterdir())
 
 
