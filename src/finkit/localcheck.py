@@ -85,6 +85,8 @@ def run_local(
         return json.dumps(_empty(f"the files are larger than {MAX_TEXT} characters"))
     try:
         result = _run(files, column_map, map_text, layout_text, bridge_text)
+    except UnicodeEncodeError:
+        result = _empty("text is not valid UTF-8")
     except (ValueError, OSError) as e:
         result = _empty(str(e)[:400])
     return json.dumps(result)

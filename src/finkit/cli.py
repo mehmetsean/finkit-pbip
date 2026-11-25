@@ -112,7 +112,7 @@ def run_compare_command(args: argparse.Namespace) -> int:
 def run_site(args: argparse.Namespace) -> int:
     try:
         names = build_site(args.out, args.seed)
-    except ValueError as e:
+    except (ValueError, OSError) as e:
         print(printable(f"Error: {e}"), file=sys.stderr)
         return 1
     print(printable(f"site: wrote {len(names)} files to {args.out}"))

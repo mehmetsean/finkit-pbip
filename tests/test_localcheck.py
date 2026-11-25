@@ -209,3 +209,50 @@ def test_a_table_name_that_is_not_a_known_table_is_refused(
     assert result["ok"] is False
     assert result["error"] == f"unknown table name {ascii(name[:80])}"
     assert list(tmp_path.iterdir()) == []
+
+
+@pytest.mark.parametrize("table", ["journal_lines", "chart_of_accounts"])
+def test_a_lone_surrogate_is_a_clean_message(table: str) -> None:
+    files = {k.removesuffix(".csv"): v for k, v in FILES.items()}
+    files[table] = files[table] + "\ud800"
+    result = small_run(files)
+    assert result["ok"] is False
+    assert result["error"] == "text is not valid UTF-8"
+    payload_text = json.dumps(
+        {
+            "files": files,
+            "column_map": "",
+            "map": MAP,
+            "layout": LAYOUT_SMALL,
+            "bridge": BRIDGE_SMALL,
+        }
+    )
+    assert json.loads(run_json(payload_text))["error"] == "text is not valid UTF-8"
+
+
+def test_a_line_with_a_debit_and_a_credit_and_empty_cells_are_accepted() -> None:
+    files = {k.removesuffix(".csv"): v for k, v in FILES.items()}
+    files["journal_lines"] = (
+        files["journal_lines"]
+        .replace(
+            "JL-1,JE-1,2025-01-05,2025-01,1100,10000,0",
+            "JL-1,JE-1,2025-01-05,2025-01,1100,10000,500",
+        )
+        .replace(
+            "JL-3,JE-2,2025-01-20,2025-01,1000,4000,0",
+            "JL-3,JE-2,2025-01-20,2025-01,1000,4000,",
+        )
+    )
+    result = small_run(files)
+    assert result["ok"] is True
+    statuses = {row[0]: row[1] for row in result["identities"]}  # type: ignore[attr-defined]
+    assert statuses["journal entries balance"] == "FAIL"
+
+
+def test_a_period_that_disagrees_with_the_posting_date_is_not_checked() -> None:
+    files = {k.removesuffix(".csv"): v for k, v in FILES.items()}
+    plain = small_run(files)
+    files["journal_lines"] = files["journal_lines"].replace(
+        "JL-1,JE-1,2025-01-05,2025-01,", "JL-1,JE-1,2025-01-05,2031-12,"
+    )
+    assert small_run(files) == plain

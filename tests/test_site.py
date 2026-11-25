@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import subprocess
 import sys
@@ -13,6 +14,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from finkit.cli import main
+from finkit.sitedata import SEEDS
 from finkit.sitefmt import money
 from finkit.sitelocal import MODULES, PYODIDE_SRI, PYODIDE_URL, PYODIDE_VERSION
 from finkit.tables import TABLES
@@ -32,11 +34,24 @@ PAGES = (
 )
 
 
-@pytest.fixture(scope="module")
-def site(tmp_path_factory: pytest.TempPathFactory) -> Path:
+@pytest.fixture(scope="module", params=SEEDS)
+def case(
+    request: pytest.FixtureRequest, tmp_path_factory: pytest.TempPathFactory
+) -> tuple[int, Path]:
+    seed: int = request.param
     out = tmp_path_factory.mktemp("site") / "out"
-    assert main(["site", "--out", str(out)]) == 0
-    return out
+    assert main(["site", "--out", str(out), "--seed", str(seed)]) == 0
+    return seed, out
+
+
+@pytest.fixture(scope="module")
+def site(case: tuple[int, Path]) -> Path:
+    return case[1]
+
+
+@pytest.fixture(scope="module")
+def seed(case: tuple[int, Path]) -> int:
+    return case[0]
 
 
 @pytest.fixture(scope="module")
@@ -78,12 +93,14 @@ def test_money_agrees_with_decimal_formatting(value: int) -> None:
     assert money(str(value)) == shown(str(value))
 
 
-def test_the_profit_and_loss_equals_the_golden_file(pages: dict[str, Page]) -> None:
+def test_the_profit_and_loss_equals_the_golden_file(
+    pages: dict[str, Page], seed: int
+) -> None:
     rows = cells(pages["pl.html"], "Profit and loss by period")
-    expected = [r for r in golden(42)["statements.csv"] if r[0] == "PL"]
+    expected = [r for r in golden(seed)["statements.csv"] if r[0] == "PL"]
     periods = sorted({r[3] for r in expected})
     assert len(rows) == 7
-    assert len(expected) == 7 * 12
+    assert len(expected) == 7 * len(periods)
     seen = 0
     for row in rows:
         line = [r for r in expected if r[2] == row[0]["text"]]
@@ -94,37 +111,43 @@ def test_the_profit_and_loss_equals_the_golden_file(pages: dict[str, Page]) -> N
             seen += 1
     assert seen == len(expected)
     assert rows[0][0]["text"] == "Revenue"
-    assert rows[0][1]["text"] == "125,095.56"
+    if seed == 42:
+        assert rows[0][1]["text"] == "125,095.56"
 
 
-def test_the_balance_sheet_equals_the_golden_file(pages: dict[str, Page]) -> None:
+def test_the_balance_sheet_equals_the_golden_file(
+    pages: dict[str, Page], seed: int
+) -> None:
     rows = cells(pages["balance-sheet.html"], "Balance sheet by period")
-    expected = [r for r in golden(42)["statements.csv"] if r[0] == "BS"]
+    expected = [r for r in golden(seed)["statements.csv"] if r[0] == "BS"]
     flat = [c for row in rows for c in row[1:]]
-    assert len(flat) == len(expected) == 14 * 12
+    assert len(flat) == len(expected) > 100
     assert [c["links"][0]["data-cents"] for c in flat] == [r[4] for r in expected]  # type: ignore[index]
     assert [c["text"] for c in flat] == [shown(r[4]) for r in expected]
 
 
-def test_the_cash_flow_equals_the_golden_file(pages: dict[str, Page]) -> None:
+def test_the_cash_flow_equals_the_golden_file(
+    pages: dict[str, Page], seed: int
+) -> None:
     rows = cells(pages["cash-flow.html"], "Cash flow by period")
-    expected = golden(42)["cash_flow.csv"]
-    assert len(rows) == len(expected) == 12
+    expected = golden(seed)["cash_flow.csv"]
+    assert len(rows) == len(expected) > 6
     for row, want in zip(rows, expected, strict=True):
         assert row[0]["text"] == want[0]
         assert [c["text"] for c in row[1:]] == [shown(x) for x in want[1:]]
         links = [c["links"][0]["href"] for c in row[1:]]  # type: ignore[index]
         assert links == ["measures.html#e-cash-part"] * 5 + ["measures.html#e-cash-net"]
-    assert rows[0][6]["text"] == "760,000.00"
+    if seed == 42:
+        assert rows[0][6]["text"] == "760,000.00"
 
 
-def test_the_aging_equals_the_golden_file(pages: dict[str, Page]) -> None:
+def test_the_aging_equals_the_golden_file(pages: dict[str, Page], seed: int) -> None:
     for caption, name, scope in (
         ("Open receivables by customer", "aging_ar.csv", "ar"),
         ("Open payables by vendor", "aging_ap.csv", "ap"),
     ):
         rows = cells(pages["aging.html"], caption)
-        expected = golden(42)[name]
+        expected = golden(seed)[name]
         assert len(rows) == len(expected) > 1
         for row, want in zip(rows, expected, strict=True):
             who = "Total" if want[0] == "TOTAL" else want[1]
@@ -134,13 +157,14 @@ def test_the_aging_equals_the_golden_file(pages: dict[str, Page]) -> None:
             keys = [f"{scope}-{i}" for i in range(5)] + [f"{scope}-total"]
             assert hrefs == [f"measures.html#e-{k}" for k in keys]
     first = cells(pages["aging.html"], "Open receivables by customer")[0]
-    assert first[0]["text"] == "C-0001"
-    assert first[1]["text"] == "24,982.24"
+    if seed == 42:
+        assert first[0]["text"] == "C-0001"
+        assert first[1]["text"] == "24,982.24"
 
 
-def test_the_budget_equals_the_golden_file(pages: dict[str, Page]) -> None:
+def test_the_budget_equals_the_golden_file(pages: dict[str, Page], seed: int) -> None:
     rows = cells(pages["budget.html"], "Budget against actual")
-    expected = golden(42)["budget_vs_actual.csv"]
+    expected = golden(seed)["budget_vs_actual.csv"]
     assert len(rows) == len(expected) == 84
     blanks = 0
     for row, want in zip(rows, expected, strict=True):
@@ -153,19 +177,24 @@ def test_the_budget_equals_the_golden_file(pages: dict[str, Page]) -> None:
             assert row[4]["links"][0]["data-bp"] == want[6]  # type: ignore[index]
             assert row[4]["text"] == str(int(want[6]))
     assert blanks == sum(1 for r in expected if r[6] == "")
-    assert rows[0][4]["text"] == "-2308"
+    if seed == 42:
+        assert rows[0][4]["text"] == "-2308"
 
 
 def test_every_number_on_every_page_was_checked_against_the_golden_file(
-    pages: dict[str, Page],
+    pages: dict[str, Page], seed: int
 ) -> None:
     counts = {n: len(number_cells(p)) for n, p in pages.items()}
     assert counts["pl.html"] == 84
     assert counts["balance-sheet.html"] == 168
     assert counts["cash-flow.html"] == 72
-    assert counts["aging.html"] == 6 * (7 + 9)
-    assert counts["budget.html"] == 84 * 3 + sum(
-        1 for r in golden(42)["budget_vs_actual.csv"] if r[6] != ""
+    want = golden(seed)
+    assert counts["aging.html"] == 6 * (
+        len(want["aging_ar.csv"]) + len(want["aging_ap.csv"])
+    )
+    budget = want["budget_vs_actual.csv"]
+    assert counts["budget.html"] == 3 * len(budget) + sum(
+        1 for r in budget if r[6] != ""
     )
     for name in ("index.html", "measures.html", "model.html", "local.html"):
         assert counts[name] == 0
@@ -231,20 +260,20 @@ def test_the_dax_on_the_page_is_text_from_the_model_files(site: Path) -> None:
 
 
 def test_every_identity_in_the_reference_output_is_linked_somewhere(
-    site: Path,
+    site: Path, seed: int
 ) -> None:
     html = (site / "measures.html").read_text(encoding="utf-8")
-    names = [r[0] for r in golden(42)["identities.csv"]]
+    names = [r[0] for r in golden(seed)["identities.csv"]]
     assert len(names) == 8
     for name in names:
         assert name in html
 
 
 def test_the_identity_status_on_the_page_comes_from_the_reference_output(
-    site: Path,
+    site: Path, seed: int
 ) -> None:
     found = sections(site)["e-ar-2"]
-    want = {r[0]: r for r in golden(42)["identities.csv"]}
+    want = {r[0]: r for r in golden(seed)["identities.csv"]}
     for name in (
         "aging buckets equal open receivables",
         "open receivables equal the control account",
@@ -303,16 +332,16 @@ def test_the_mutation_table_equals_the_stored_results(pages: dict[str, Page]) ->
     assert (stored["mutants"], stored["baseline"], stored["pipeline"]) == (45, 10, 45)
 
 
-def test_the_banner_says_synthetic_data_on_every_page(site: Path) -> None:
+def test_the_banner_says_synthetic_data_on_every_page(site: Path, seed: int) -> None:
     for name in PAGES:
         html = (site / name).read_text(encoding="utf-8")
         assert "Synthetic data." in html
-        assert "seed 42" in html
+        assert f"seed {seed}" in html
 
 
 def test_no_file_has_a_dash_or_a_non_ascii_character(site: Path) -> None:
     files = sorted(site.iterdir())
-    assert len(files) == 12
+    assert len(files) == 13
     for path in files:
         text = path.read_text(encoding="utf-8")
         for char in text:
@@ -322,7 +351,7 @@ def test_no_file_has_a_dash_or_a_non_ascii_character(site: Path) -> None:
 
 
 def test_the_site_has_only_text_files(site: Path) -> None:
-    assert {p.suffix for p in site.iterdir()} == {".html", ".css", ".js", ".json"}
+    assert {p.suffix for p in site.iterdir()} == {".html", ".css", ".js", ".json", ""}
     for path in site.iterdir():
         assert path.is_file() and not path.is_symlink()
 
@@ -334,7 +363,7 @@ def test_the_site_is_deterministic(tmp_path: Path) -> None:
     assert main(["site", "--out", str(first)]) == 0
     names = sorted(p.name for p in first.iterdir())
     assert names == sorted(p.name for p in second.iterdir())
-    assert len(names) == 12
+    assert len(names) == 13
     for name in names:
         assert (first / name).read_bytes() == (second / name).read_bytes()
 
@@ -398,7 +427,7 @@ def test_the_default_output_folder_is_site(
     monkeypatch.chdir(tmp_path)
     assert main(["site"]) == 0
     assert (tmp_path / "site" / "index.html").is_file()
-    assert "site: wrote 12 files to site" in capsys.readouterr().out
+    assert "site: wrote 13 files to site" in capsys.readouterr().out
 
 
 def test_only_the_local_page_has_a_script_or_a_remote_host(
@@ -703,3 +732,97 @@ def test_each_kind_of_number_links_to_the_expected_measure(
         "Variance",
         "Variance Percent",
     ]
+
+
+def test_a_failed_write_leaves_the_old_site_and_no_temp_folder(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    out = tmp_path / "out"
+    assert main(["site", "--out", str(out)]) == 0
+    before = {p.name: p.read_bytes() for p in out.iterdir()}
+    real = Path.write_text
+
+    def failing(self: Path, *args: object, **kwargs: object) -> int:
+        if self.name == "pl.html":
+            raise OSError(28, "No space left on device")
+        return real(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Path, "write_text", failing)
+    assert main(["site", "--out", str(out), "--seed", "101"]) == 1
+    err = capsys.readouterr().err
+    assert err == "Error: out: could not write the site (No space left on device)\n"
+    assert {p.name: p.read_bytes() for p in out.iterdir()} == before
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out"]
+    fresh = tmp_path / "fresh"
+    assert main(["site", "--out", str(fresh)]) == 1
+    assert not fresh.exists()
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["out"]
+
+
+def test_an_output_folder_under_a_file_is_a_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    plain = tmp_path / "plain"
+    plain.write_text("x", encoding="utf-8")
+    assert main(["site", "--out", str(plain / "out")]) == 1
+    err = capsys.readouterr().err
+    assert err.startswith("Error: out: could not write the site (")
+    assert "Traceback" not in err
+
+
+def test_a_folder_that_cannot_be_written_is_a_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    locked = tmp_path / "locked"
+    locked.mkdir()
+    locked.chmod(0o500)
+    try:
+        if os.access(locked, os.W_OK):
+            pytest.skip("the folder stays writable for this user")
+        assert main(["site", "--out", str(locked / "out")]) == 1
+        err = capsys.readouterr().err
+        assert err == "Error: out: could not write the site (Permission denied)\n"
+    finally:
+        locked.chmod(0o700)
+
+
+@pytest.mark.parametrize("name", ["style.css", "index.html", "local.js"])
+def test_a_folder_with_a_site_file_name_but_no_marker_is_left_alone(
+    name: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    holder = tmp_path / "holder"
+    holder.mkdir()
+    (holder / name).write_text("mine", encoding="utf-8")
+    monkeypatch.chdir(holder)
+    assert main(["site", "--out", "."]) == 1
+    assert capsys.readouterr().err == (
+        "Error: holder: the folder has no .finkit-site file from finkit site, "
+        "so it is not replaced\n"
+    )
+    assert [p.name for p in holder.iterdir()] == [name]
+    assert (holder / name).read_text(encoding="utf-8") == "mine"
+
+
+def test_a_marker_with_other_content_does_not_count(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / ".finkit-site").write_text("mine", encoding="utf-8")
+    (out / "style.css").write_text("mine", encoding="utf-8")
+    assert main(["site", "--out", str(out)]) == 1
+    assert (out / "style.css").read_text(encoding="utf-8") == "mine"
+
+
+def test_an_empty_existing_folder_is_filled_and_then_replaced(tmp_path: Path) -> None:
+    out = tmp_path / "out"
+    out.mkdir()
+    assert main(["site", "--out", str(out)]) == 0
+    assert (out / ".finkit-site").read_text(
+        encoding="utf-8"
+    ) == "written by finkit site\n"
+    assert main(["site", "--out", str(out), "--seed", "102"]) == 0
+    assert "seed 102" in (out / "index.html").read_text(encoding="utf-8")
