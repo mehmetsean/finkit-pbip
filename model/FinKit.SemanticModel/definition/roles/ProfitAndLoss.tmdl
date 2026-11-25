@@ -1,0 +1,13 @@
+role ProfitAndLoss
+	modelPermission: read
+
+	tablePermission DimAccount = [statement] = "PL"
+
+	tablePermission DimCustomer = FALSE()
+
+	tablePermission DimVendor = FALSE()
+
+	tablePermission FactAPOpen = FALSE()
+
+	tablePermission FactAROpen = FALSE()
+

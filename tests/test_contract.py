@@ -311,12 +311,12 @@ def test_repeated_names_are_refused_not_hidden(work: tuple[Path, Path]) -> None:
 
 def test_a_missing_table_fails(work: tuple[Path, Path]) -> None:
     model, folder = work
-    (model / "tables" / "DimVendor.tmdl").unlink()
-    edit(model / "model.tmdl", "ref table DimVendor\n", "")
+    (model / "tables" / "BridgeLeaf.tmdl").unlink()
+    edit(model / "model.tmdl", "ref table BridgeLeaf\n", "")
     problems = check_contract(model, folder)
-    assert "tables: in the contract, not in the model: DimVendor" in problems
+    assert "tables: in the contract, not in the model: BridgeLeaf" in problems
     assert any(
-        p.startswith("columns: in the contract, not in the model: DimVendor.vendor_id")
+        p.startswith("columns: in the contract, not in the model: BridgeLeaf.factor")
         for p in problems
     )
 

@@ -25,5 +25,17 @@
   "Variance Percent": "43ca85423a64e9b3ef2d8494b4dda8e50688f7805d5814c9f77354e5576755a6",
   "YTD": "8287a406dfe1ad98877dd32cc5aaee04bd7d1c86c07526aab16499067c53de85"
  },
- "role_filters": {}
+ "role_filters": {
+  "Payables on DimAccount": "642f938e8abf4e45cb64c595033890ab080180e91fe069efd8885bcc18582b59",
+  "Payables on DimCustomer": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d",
+  "Payables on FactAROpen": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d",
+  "ProfitAndLoss on DimAccount": "3ad74f9e909cba711e1671d6af9a69310e7c2f150d93fe799905e51f549e87e8",
+  "ProfitAndLoss on DimCustomer": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d",
+  "ProfitAndLoss on DimVendor": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d",
+  "ProfitAndLoss on FactAPOpen": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d",
+  "ProfitAndLoss on FactAROpen": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d",
+  "Receivables on DimAccount": "cf60761467a75660ebd19ca48ea22619ce2ecf507e6ec43f58cb113429b709ce",
+  "Receivables on DimVendor": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d",
+  "Receivables on FactAPOpen": "480f4424a1bcec2f7de2b738835c00a74b04110fa1b1f8f68fbed68e19a0628d"
+ }
 }
