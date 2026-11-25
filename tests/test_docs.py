@@ -259,3 +259,31 @@ def test_ci_text_matches_the_workflow() -> None:
     assert "if: ${{ !github.event.repository.private }}" in ci.split("  tmdl:")[1]
     for command in ("ruff check .", "pytest", "finkit site"):
         assert f"- run: {command}" in ci.split("  tmdl:")[0]
+
+
+def test_adr_map_in_the_spec_matches_the_files() -> None:
+    spec = (ROOT / "docs" / "spec.md").read_text("utf-8")
+    section = spec.split("## Decision numbers and ADR files", 1)[1].split("\n## ", 1)[0]
+    named = re.findall(r"docs/adr/(\d{4}-[a-z0-9-]+\.md)", section)
+    files = sorted(p.name for p in (ROOT / "docs" / "adr").glob("*.md"))
+    assert len(named) == len(set(named)) > 0
+    assert sorted(named) == files
+    mapped = dict(re.findall(r"- Spec (\d) is docs/adr/(\S+)\.", section))
+    assert sorted(mapped) == ["1", "2", "3", "4", "5", "8", "9"]
+    for number, name in mapped.items():
+        assert (ROOT / "docs" / "adr" / name).exists(), number
+    for number in ("6", "7"):
+        assert f"- Spec {number} has no ADR file (planned)." in section
+    assert not any(n.startswith(("0007", "0008")) for n in files)
+
+
+def test_changelog_lists_what_is_not_built() -> None:
+    log = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    section = log.split("## Not built in v0.1", 1)[1]
+    for word in ("`finkit mutate`", "retained earnings", "workflow linter"):
+        assert word in section
+    spec = (ROOT / "docs" / "spec.md").read_text("utf-8")
+    status = spec.split("\n", 3)[2]
+    assert "Planned and not built:" in status
+    for word in ("`finkit mutate`", "retained earnings", "workflow linter"):
+        assert word in status

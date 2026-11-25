@@ -1,12 +1,12 @@
 # finkit-pbip spec
 
-Status: version 0.1.0. Built today: the mapping guide with a worked example (docs/mapping.md), the limits page (docs/limits.md), the file checks (`finkit check`), the eleven TMDL tables with Power Query partitions, two parameters and relationships, 24 DAX measures (20 public and 4 hidden helpers) and the 20 query files in queries/, the contract file and DAX snapshot in contract/ (`finkit check --contract`), `finkit compare`, the TMDL round trip check (`scripts/tmdl_check_docker.sh`), the data path (typed inputs, the CSV loader, the column map, the statement map and `finkit build-data`) and the Python reference (the layout graph with layout.csv and bridge.csv, statement amounts, indirect cash flow, aging, budget against actual, accounting identities and `finkit reference`), see docs/mapping.md. The DuckDB reference and its agreement and golden tests are built. The mutation benchmark, the timing table and `scripts/reproduce_readme.py` are built (docs/benchmark.md); `finkit site` is built, and the local check page is built and checked by hand (docs/design.md, "Static site and local check"); `finkit mutate` is not built (docs/adr/0011-mutation-benchmark.md). No DAX has been run on an engine: the measures are checked as text, against the contract and against Python mirrors of their rules. The other items in this spec are planned and are not built. Read every section below as a plan unless it says built.
+Status: version 0.1.0. Built today: the mapping guide with a worked example (docs/mapping.md), the limits page (docs/limits.md), the file checks (`finkit check`), the eleven TMDL tables with Power Query partitions, two parameters and relationships, 24 DAX measures (20 public and 4 hidden helpers) and the 20 query files in queries/, the contract file and DAX snapshot in contract/ (`finkit check --contract`), `finkit compare`, the TMDL round trip check (`scripts/tmdl_check_docker.sh`), the data path (typed inputs, the CSV loader, the column map, the statement map and `finkit build-data`) and the Python reference (the layout graph with layout.csv and bridge.csv, statement amounts, indirect cash flow, aging, budget against actual, accounting identities and `finkit reference`), see docs/mapping.md. The DuckDB reference and its agreement and golden tests are built. The mutation benchmark, the timing table and `scripts/reproduce_readme.py` are built (docs/benchmark.md); `finkit site` is built, and the local check page is built and checked by hand (docs/design.md, "Static site and local check"); `finkit mutate` is not built (docs/adr/0011-mutation-benchmark.md). No DAX has been run on an engine: the measures are checked as text, against the contract and against Python mirrors of their rules. Planned and not built: the command `finkit mutate`, the identity that net income equals the change in retained earnings after close, the decision records for spec decisions 6 and 7, and a workflow linter. Everything else in this spec is built unless it says planned.
 
 ## Problem
 Finance models in Power BI are rebuilt for each project: a star schema, an account to statement map, statement lines with subtotals, a cash flow, aging and budget against actual. Power BI projects can be stored as text (PBIP with TMDL), so a model can be parsed in CI. A parse check says the text is valid. It does not say that the balance sheet balances or that the cash flow ties to the change in cash.
-finkit-pbip is planned to ship a finance semantic model written as TMDL text, plus a Python reference that recomputes every contracted measure from the same CSV inputs and checks accounting identities on a Linux machine. It is planned to use the Microsoft TMDL serializer for parsing and to add the finance contract.
+finkit-pbip ships a finance semantic model written as TMDL text, plus a Python reference that recomputes the statements, cash flow, aging and budget numbers from the same CSV inputs and checks accounting identities on a Linux machine. It uses the Microsoft TMDL serializer for parsing and adds the finance contract (both built).
 
-## Planned scope (v0.1)
+## Scope (v0.1)
 Model (text only, under model/FinKit.SemanticModel/definition/):
 - Tables: FactGL (journal lines, integer cents), DimAccount (accounts joined to statement_map.csv), DimDate (generated CSV, fiscal year start as a parameter), DimStatementLine, BridgeStatementLine and BridgeLeaf (layout lines, which lines roll into which subtotal with sign, and the signed leaf lines under every line), FactBudget, FactAROpen and FactAPOpen (invoices less receipts or payments as of a date), DimCustomer, DimVendor.
 - The CSV files for FactGL, DimAccount, FactBudget, FactAROpen, FactAPOpen, DimCustomer and DimVendor are written by `finkit build-data` (built), and so are DimDate, DimStatementLine, BridgeStatementLine and BridgeLeaf when `--layout` and `--bridge` are given (built). The TMDL tables that read them are built.
@@ -15,7 +15,7 @@ Model (text only, under model/FinKit.SemanticModel/definition/):
 - Cash flow, indirect method, from a cf_class column in statement_map.csv (operating working capital, non-cash, investing, financing, cash).
 - queries/*.dax: one EVALUATE query for each public measure (built), so anyone with a DAX engine can run them and compare with `finkit compare` (built).
 
-Python (3.11 or newer, standard library plus duckdb). Built commands: `finkit build-data`, `finkit reference` (with `--engine python` or `--engine sql`) and `finkit check` (files, and the contract with `--contract`) and `finkit compare`. The planned command is `finkit mutate`.
+Python (3.11 or newer, standard library plus duckdb). Built commands: `finkit build-data`, `finkit reference` (with `--engine python` or `--engine sql`) and `finkit check` (files, and the contract with `--contract`) and `finkit compare`. The planned command is `finkit mutate` (planned, not built).
 
 Planned check layers on a Linux machine:
 1. Files (built): UTF-8 without BOM, no PBIX or PBIT binaries, expected folder layout.
@@ -39,13 +39,13 @@ n GL lines, a accounts, p periods, L layout lines, E bridge edges, m open items.
 ## Benchmark (built)
 benchmarks/mutations.py applies 45 planted defects, each a small text patch to a copy of the model or the map, in 9 classes of 5: syntax error, BOM, relationship direction or cardinality, missing relationship, account mapped to the wrong line, sign flip in the bridge, aging bucket boundary off by one day, renamed or deleted measure, changed DAX expression. The metric is the share caught per class by layers 1 and 2 (files, parse) against all layers that run locally, with the layer that caught each. A changed DAX expression is reported as "changed, not verified" on Linux. A second table gives reference run time at 10,000, 100,000 and 1,000,000 GL lines, pure Python against DuckDB against a pandas groupby, on one labeled machine. scripts/reproduce_readme.py regenerates every benchmark number and compares them with the docs. Method, tables and limits: docs/benchmark.md. The choice of 45 and the layers: docs/adr/0011-mutation-benchmark.md.
 
-## Synthetic data (planned)
-All data is planned to come from synthbiz output, labeled "synthetic data". synthbiz 0.3.0 has a budget_lines table and fixed asset, loan and equity entries behind the `--budget-and-cash-flow` option. Check: `gh release view v0.3.0 -R mehmetsean/synthbiz`. finkit-pbip is planned never to import synthbiz at runtime.
+## Synthetic data (built)
+All data comes from synthbiz output, labeled "synthetic data". synthbiz 0.3.0 has a budget_lines table and fixed asset, loan and equity entries behind the `--budget-and-cash-flow` option. Check: `gh release view v0.3.0 -R mehmetsean/synthbiz`. finkit-pbip does not import synthbiz at runtime; synthbiz is a dev dependency. Check: `grep -rnE "import synthbiz|from synthbiz" src` prints nothing.
 
 ## Non-goals
 No report pages or visuals in v0.1, semantic model only. No own linter, TMDL parser or DAX engine. No ERP connectors, CSV only. No consolidation, intercompany eliminations, multi-currency or tax. No write-back. No deployment pipeline. No claim that the model opens in Power BI Desktop until a check on Windows is done and its output is committed.
 
-## Test plan (planned)
+## Test plan (built, except the workflow linter)
 - Property tests (hypothesis) on generated ledgers: balanced entries give Balance Check 0 for every period; cash flow total equals the change in cash; aging buckets sum to the open balance and are disjoint; Python and DuckDB agree to the cent; shuffling rows or relabeling ids leaves every statement unchanged; an account with zero activity changes nothing; doubling all cents doubles every amount measure and leaves percent measures unchanged; the layout evaluator rejects every cycle.
 - Unit and regression: each statement line on a hand-built ledger; aging at exactly 30, 31, 60, 61, 90 and 91 days; credit notes and partial receipts; an unmapped account fails with its id; a fiscal year start other than January; golden files (tests/golden/seed-N.json) for three seeds.
 - Built in the Python reference: tests/test_layout.py (every error branch and a planted cycle property), tests/test_statements.py, tests/test_cashflow.py, tests/test_aging.py (boundaries at 30, 31, 60, 61, 90 and 91 days, credit notes, partial receipts), tests/test_budget.py, tests/test_identities.py, tests/test_reference_properties.py (balanced entries, shuffled rows, a zero activity account, doubled cents), tests/test_cli_reference.py and tests/test_synthbiz_reference.py (seeds 42, 101 and 102). Hand-derived values are written as sums in the tests.
@@ -70,13 +70,28 @@ Status of each: 1 is built. 2 is built on the Python side and in the DAX text (t
 8. A local-first demo with no server: user files never leave the page, and the only external request is the runtime download. Built and checked by hand.
 9. A flat table of leaf factors (BridgeLeaf) so that one measure walks the layout at any depth (docs/adr/0009-leaf-factor-bridge.md). Built.
 
+## Decision numbers and ADR files
+The numbers in the list above are spec numbers. The files in docs/adr/ have their own numbers, so the two do not match everywhere.
+
+- Spec 1 is docs/adr/0001-build-on-microsoft-serializer.md.
+- Spec 2 is docs/adr/0002-data-driven-statement-layout.md.
+- Spec 3 is docs/adr/0003-two-references-and-identities.md.
+- Spec 4 is docs/adr/0004-dax-snapshot-gate.md.
+- Spec 5 is docs/adr/0005-integer-cents.md.
+- Spec 6 has no ADR file (planned).
+- Spec 7 has no ADR file (planned).
+- Spec 8 is docs/adr/0012-static-site-from-stored-output.md.
+- Spec 9 is docs/adr/0009-leaf-factor-bridge.md.
+- ADR files with no spec number: docs/adr/0006-natural-sign-and-cumulative-balance.md, docs/adr/0010-best-practice-rules-manual.md and docs/adr/0011-mutation-benchmark.md. ADR 6 in docs/adr/ is not spec decision 6.
+- docs/adr/ has no files numbered 0007 and 0008.
+
 ## License
 All rights reserved. See LICENSE. Outside code contributions are not accepted; bug reports by issue are fine. Third-party parts keep their own licenses and are listed in THIRD_PARTY_NOTICES.md.
 
 ## Liability
-Every output is planned to carry: "Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements." The README is planned to say that the model was written as text and its DAX was not run on an engine unless a committed compare result says so. Account mapping is the user's judgment. Synthetic data only in the repo.
+Every output folder of `finkit reference` and `finkit build-data` carries a NOTICE.txt with the license line and this text, and the command line prints the disclaimer once (built): "Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements." The README says that the model was written as text and its DAX was not run on an engine (built); that changes only with a committed compare result. Account mapping is the user's judgment. Synthetic data only in the repo.
 
 ## Honest limits
 The checked list of limits is docs/limits.md.
 
-A Linux machine cannot run DAX, so DAX correctness is planned to rest on the shared layout, the snapshot gate and a manual or optional engine compare. Results on synthetic data show that the checks work on generated ledgers, not on any real company.
+A Linux machine cannot run DAX, so DAX correctness rests on the shared layout, the snapshot gate and a manual or optional engine compare (`finkit compare`, with no engine result yet). Results on synthetic data show that the checks work on generated ledgers, not on any real company.
