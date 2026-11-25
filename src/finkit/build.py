@@ -10,6 +10,7 @@ from finkit.colmap import load_column_map
 from finkit.io import load_inputs, load_statement_map
 from finkit.model import Inputs, Invoice, MapRow, Settlement
 from finkit.readfile import kind_of, plain
+from finkit.statements import check_map
 
 FILE_NAMES = (
     "DimAccount.csv",
@@ -32,23 +33,6 @@ OPEN_HEADER = (
     "settled_cents",
     "open_cents",
 )
-
-
-def _check_map(inputs: Inputs, rows: tuple[MapRow, ...]) -> dict[str, MapRow]:
-    by_account = {r.account_id: r for r in rows}
-    chart = {a.account_id for a in inputs.accounts}
-    for account_id in sorted(by_account):
-        if account_id not in chart:
-            raise ValueError(
-                f"statement map: account {ascii(account_id)} "
-                "is not in the chart of accounts"
-            )
-    for account_id in sorted(chart):
-        if account_id not in by_account:
-            raise ValueError(
-                f"statement map: no row for chart account {ascii(account_id)}"
-            )
-    return by_account
 
 
 def _open_rows(
@@ -82,7 +66,7 @@ def _open_rows(
 def build_tables(
     inputs: Inputs, map_rows: tuple[MapRow, ...], as_of: date | None = None
 ) -> dict[str, Table]:
-    by_account = _check_map(inputs, map_rows)
+    by_account = check_map(inputs, map_rows)
     if as_of is None:
         if not inputs.journal_lines:
             raise ValueError("no journal lines: give an as-of date")
@@ -185,7 +169,12 @@ def _clean(folder: Path) -> None:
         pass
 
 
-def write_tables(out: Path, tables: dict[str, Table], force: bool) -> None:
+def write_tables(
+    out: Path,
+    tables: dict[str, Table],
+    force: bool,
+    names: tuple[str, ...] = FILE_NAMES,
+) -> None:
     shown = plain(str(out))
     if kind_of(out) == "link":
         raise ValueError(f"output path is a symbolic link: {shown}")
@@ -194,7 +183,7 @@ def write_tables(out: Path, tables: dict[str, Table], force: bool) -> None:
         raise ValueError(f"output path is not a folder: {shown}")
     if kind_of(out.parent, follow=True) != "folder":
         raise ValueError(f"output parent folder not found: {shown}")
-    for name in FILE_NAMES:
+    for name in names:
         if kind_of(out / name) not in ("missing", "file"):
             raise ValueError(f"output file is not a regular file: {name}")
     try:
@@ -208,12 +197,12 @@ def write_tables(out: Path, tables: dict[str, Table], force: bool) -> None:
     except OSError as e:
         raise ValueError(f"could not write {shown}: {e.strerror}") from None
     try:
-        for name in FILE_NAMES:
+        for name in names:
             _write_csv(stage / name, tables[name])
         if kind == "missing":
             os.rename(stage, out)
         else:
-            for name in FILE_NAMES:
+            for name in names:
                 os.replace(stage / name, out / name)
     except OSError as e:
         _clean(stage)

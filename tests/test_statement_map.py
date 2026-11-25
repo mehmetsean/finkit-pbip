@@ -119,3 +119,8 @@ def test_symlink(tmp_path: Path) -> None:
     message = "link.csv: is a symbolic link, not read"
     with pytest.raises(ValueError, match=re.escape(message)):
         load_statement_map(link)
+
+
+def test_error_after_a_multi_line_id_names_the_right_line(tmp_path: Path) -> None:
+    text = 'account_id,statement,line_id,cf_class\n"1\n0",PL,REVENUE,\n2000,BS,AP,\n'
+    fail(tmp_path, text, "statement_map.csv: line 4: column cf_class: a BS row needs")

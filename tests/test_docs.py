@@ -1,12 +1,20 @@
 import json
 import re
+from datetime import date
 from pathlib import Path
 
 from finkit.colmap import parse_column_map
-from finkit.tables import MAP_SPEC, TABLES
+from finkit.layout import Layout
+from finkit.model import Inputs, MapRow
+from finkit.reference import reference
+from finkit.refout import REFERENCE_FILES, reference_tables
+from finkit.tables import BRIDGE_SPEC, LAYOUT_SPEC, MAP_SPEC, TABLES
+from helpers import LAYOUT_EDGES, LAYOUT_LINES
 
+Small = tuple[Inputs, tuple[MapRow, ...], Layout]
 ROOT = Path(__file__).resolve().parent.parent
 MAPPING = (ROOT / "docs" / "mapping.md").read_text(encoding="utf-8")
+WILL = re.compile(r"\bwill\b", re.IGNORECASE)
 DASHES = re.compile("[" + chr(0x2013) + chr(0x2014) + "]")
 LIST_LINE = re.compile(r"^- `([a-z_]+)`: ([a-z_, ]+)$", re.MULTILINE)
 
@@ -35,7 +43,69 @@ def test_mapping_guide_statement_map_example_matches_columns() -> None:
 
 def test_no_dash_characters_in_docs_or_code() -> None:
     paths = [ROOT / "README.md", *ROOT.glob("docs/**/*.md"), *ROOT.glob("src/**/*.py")]
-    paths += list(ROOT.glob("tests/*.py")) + [ROOT / "mapping" / "statement_map.csv"]
+    paths += list(ROOT.glob("tests/*.py")) + list(ROOT.glob("mapping/*.csv"))
     bad = [p.name for p in paths if DASHES.search(p.read_text("utf-8"))]
     assert bad == []
     assert len(paths) > 10
+
+
+def test_layout_and_bridge_columns_are_listed() -> None:
+    layout = ", ".join(c for c, _ in LAYOUT_SPEC)
+    bridge = ", ".join(c for c, _ in BRIDGE_SPEC)
+    assert f"Columns of layout.csv: {layout}." in MAPPING
+    assert f"Columns of bridge.csv: {bridge}." in MAPPING
+
+
+def test_every_output_file_is_listed_with_its_columns() -> None:
+    ref = reference(Inputs(), (), (), (), date(2025, 1, 31))
+    tables = reference_tables(ref)
+    assert len(REFERENCE_FILES) == 6
+    assert set(tables) == set(REFERENCE_FILES)
+    for name in REFERENCE_FILES:
+        if name.startswith("aging"):
+            continue
+        header = ", ".join(tables[name][0])
+        assert f"- `{name}`: {header}" in MAPPING
+    ar = ", ".join(tables["aging_ar.csv"][0])
+    assert f"- `aging_ar.csv` and `aging_ap.csv`: {ar}." in MAPPING
+    assert tables["aging_ar.csv"][0] == tables["aging_ap.csv"][0]
+
+
+def test_every_identity_is_described_in_the_guide(small: Small) -> None:
+    inputs, rows, _ = small
+    ref = reference(inputs, rows, LAYOUT_LINES, LAYOUT_EDGES)
+    assert len(ref.identities) == 8
+    for result in ref.identities:
+        assert f"- {result.name}: " in MAPPING
+
+
+def test_no_will_in_public_text() -> None:
+    paths = [ROOT / "README.md", ROOT / "THIRD_PARTY_NOTICES.md"]
+    paths += list(ROOT.glob("docs/**/*.md"))
+    bad = [p.name for p in paths if WILL.search(p.read_text("utf-8"))]
+    assert bad == []
+    assert len(paths) > 8
+
+
+def test_every_skip_reason_is_in_the_guide() -> None:
+    ref = reference(Inputs(), (), (), (), date(2025, 1, 31))
+    assert len(ref.identities) == 8
+    for result in ref.identities:
+        assert result.status == "SKIP"
+        assert result.detail in MAPPING
+
+
+PATH_RE = re.compile(
+    r"\b((?:tests|scripts|src/finkit|docs|mapping)/[A-Za-z0-9_./-]+\.[a-z]+)"
+)
+
+
+def test_every_file_named_in_the_docs_exists() -> None:
+    texts = [ROOT / "README.md", *ROOT.glob("docs/**/*.md")]
+    texts = [x for x in texts if x.name != "spec.md"]
+    names = set()
+    for path in texts:
+        names.update(PATH_RE.findall(path.read_text("utf-8")))
+    assert len(names) > 10
+    missing = sorted(n for n in names if not (ROOT / n).exists())
+    assert missing == []

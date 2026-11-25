@@ -1,6 +1,12 @@
 """Test fixtures."""
 
+from bisect import bisect_left
+from datetime import date
 from pathlib import Path
+
+from finkit.aging import Aging
+from finkit.layout import Edge, Layout, LayoutLine, build_layout
+from finkit.model import Invoice, MapRow, Settlement
 
 CHART = """account_id,account_name,account_type,normal_balance,role
 1000,Cash,ASSET,DEBIT,CASH
@@ -86,3 +92,64 @@ def write_source(folder: Path, **replace: str | None) -> Path:
         if value is not None:
             (folder / name).write_text(value, encoding="utf-8", newline="")
     return folder
+
+
+LAYOUT_LINES = (
+    LayoutLine("REVENUE", "PL", "Revenue", 10),
+    LayoutLine("RENT", "PL", "Rent", 20),
+    LayoutLine("NET_INCOME", "PL", "Net income", 30),
+    LayoutLine("CASH", "BS", "Cash", 10),
+    LayoutLine("AR", "BS", "Receivables", 20),
+    LayoutLine("TOTAL_ASSETS", "BS", "Total assets", 30),
+    LayoutLine("AP", "BS", "Payables", 40),
+    LayoutLine("CURRENT_EARNINGS", "BS", "Current earnings", 50),
+    LayoutLine("TOTAL_LE", "BS", "Total liabilities and equity", 60),
+)
+
+LAYOUT_EDGES = (
+    Edge("NET_INCOME", "REVENUE", 1),
+    Edge("NET_INCOME", "RENT", -1),
+    Edge("TOTAL_ASSETS", "CASH", 1),
+    Edge("TOTAL_ASSETS", "AR", 1),
+    Edge("CURRENT_EARNINGS", "NET_INCOME", 1),
+    Edge("TOTAL_LE", "AP", 1),
+    Edge("TOTAL_LE", "CURRENT_EARNINGS", 1),
+)
+
+
+def small_layout(map_rows: tuple[MapRow, ...]) -> Layout:
+    return build_layout(LAYOUT_LINES, LAYOUT_EDGES, map_rows)
+
+
+BUCKET_NAMES = ("CURRENT", "D1_30", "D31_60", "D61_90", "OVER_90")
+
+
+def bucket_name(days_past_due: int) -> str:
+    return BUCKET_NAMES[bisect_left([0, 30, 60, 90], days_past_due)]
+
+
+def expected_aging(
+    invoices: tuple[Invoice, ...], settlements: tuple[Settlement, ...], as_of: date
+) -> dict[tuple[str, str], int]:
+    result: dict[tuple[str, str], int] = {}
+    for inv in invoices:
+        if inv.invoice_date > as_of:
+            continue
+        paid = 0
+        for s in settlements:
+            if s.invoice_id == inv.invoice_id and s.settle_date <= as_of:
+                paid += s.amount_cents
+        left = inv.amount_cents - paid
+        if left != 0:
+            key = (inv.party_id, bucket_name((as_of - inv.due_date).days))
+            result[key] = result.get(key, 0) + left
+    return {k: v for k, v in result.items() if v != 0}
+
+
+def actual_aging(aging: Aging) -> dict[tuple[str, str], int]:
+    return {
+        (party, bucket): cents
+        for party, buckets in aging.by_party.items()
+        for bucket, cents in buckets.items()
+        if cents != 0
+    }

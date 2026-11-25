@@ -1,0 +1,22 @@
+line_id,statement,label,order
+REVENUE,PL,Revenue,10
+COST_OF_GOODS,PL,Cost of goods,20
+GROSS_PROFIT,PL,Gross profit,30
+OPERATING_EXPENSE,PL,Operating expense,40
+DEPRECIATION,PL,Depreciation,50
+OPERATING_INCOME,PL,Operating income,60
+NET_INCOME,PL,Net income,70
+CASH,BS,Cash,10
+ACCOUNTS_RECEIVABLE,BS,Accounts receivable,20
+EQUIPMENT,BS,Equipment,30
+ACCUMULATED_DEPRECIATION,BS,Accumulated depreciation,40
+TOTAL_ASSETS,BS,Total assets,50
+ACCOUNTS_PAYABLE,BS,Accounts payable,60
+ACCRUED_LIABILITIES,BS,Accrued liabilities,70
+BANK_LOAN,BS,Bank loan,80
+TOTAL_LIABILITIES,BS,Total liabilities,90
+OWNER_EQUITY,BS,Owner equity,100
+OWNER_CONTRIBUTIONS,BS,Owner contributions,110
+CURRENT_EARNINGS,BS,Current earnings,120
+TOTAL_EQUITY,BS,Total equity,130
+TOTAL_LIABILITIES_AND_EQUITY,BS,Total liabilities and equity,140

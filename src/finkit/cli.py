@@ -11,6 +11,7 @@ from finkit import __version__
 from finkit.build import build_data
 from finkit.files import check_folder
 from finkit.io import parse_date
+from finkit.refout import REFERENCE_FILES, run_reference
 
 
 def path_argument(text: str) -> Path:
@@ -52,6 +53,27 @@ def run_build(args: argparse.Namespace) -> int:
     return 0
 
 
+def run_reference_command(args: argparse.Namespace) -> int:
+    try:
+        results = run_reference(
+            args.source,
+            args.map_path,
+            args.layout,
+            args.bridge,
+            args.out,
+            args.column_map,
+            args.as_of,
+            args.force,
+        )
+    except ValueError as e:
+        print(printable(f"Error: {e}"), file=sys.stderr)
+        return 1
+    for result in results:
+        print(printable(f"{result.status}: {result.name}: {result.detail}"))
+    print(printable(f"reference: wrote {len(REFERENCE_FILES)} files to {args.out}"))
+    return 0 if all(r.ok for r in results) else 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="finkit")
     parser.add_argument("--version", action="version", version=__version__)
@@ -65,9 +87,20 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--out", required=True, type=path_argument)
     build.add_argument("--as-of", type=date_argument)
     build.add_argument("--force", action="store_true")
+    ref = sub.add_parser("reference", help="write statements, aging and checks")
+    ref.add_argument("source", type=path_argument)
+    ref.add_argument("--map", required=True, type=path_argument, dest="map_path")
+    ref.add_argument("--layout", required=True, type=path_argument)
+    ref.add_argument("--bridge", required=True, type=path_argument)
+    ref.add_argument("--column-map", type=path_argument)
+    ref.add_argument("--out", required=True, type=path_argument)
+    ref.add_argument("--as-of", type=date_argument)
+    ref.add_argument("--force", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "build-data":
         return run_build(args)
+    if args.command == "reference":
+        return run_reference_command(args)
     problems = check_folder(args.model)
     for problem in problems:
         line = f"{problem.path}: {problem.message}"

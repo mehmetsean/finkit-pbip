@@ -277,9 +277,8 @@ def test_enum_values(tmp_path: Path) -> None:
 )
 def test_bad_dates(tmp_path: Path, value: str) -> None:
     text = edit(JOURNAL, "2025-01-05,2025-01,1100", f'"{value}",2025-01,1100')
-    line = 2 + value.count("\n")
     message = (
-        f"journal_lines.csv: line {line}: column posting_date: "
+        "journal_lines.csv: line 2: column posting_date: "
         f"not a date in the form YYYY-MM-DD: {ascii(value)}"
     )
     fail(tmp_path, message, journal_lines=text)
@@ -635,3 +634,14 @@ def test_read_limited_counts_what_it_reads(tmp_path: Path) -> None:
     assert read_limited(path, 4) == b"abcd"
     with pytest.raises(FileTooLarge, match=re.escape("larger than 3 bytes")):
         read_limited(path, 3)
+
+
+def test_error_after_a_multi_line_account_name_names_the_right_line(
+    tmp_path: Path,
+) -> None:
+    chart = CHART.replace("Cash,", '"Ca\nsh",').replace("Rent,EXPENSE", "Rent,EXPENS")
+    fail(
+        tmp_path,
+        "chart_of_accounts.csv: line 7: column account_type: not an allowed value",
+        chart_of_accounts=chart,
+    )
