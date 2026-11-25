@@ -496,7 +496,7 @@ def parse_head(
         if flag or prop is not None:
             key = DISCOURAGE if prop is None else prop.group(1)
             if key.casefold() in keys:
-                raise _fail(file, number, f"{key} appears twice")
+                raise _fail(file, number, f"{_shown(key)} appears twice")
             keys.add(key.casefold())
         if flag:
             settings.append(f"{word} {DISCOURAGE}")
