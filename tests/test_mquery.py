@@ -9,6 +9,7 @@ from finkit.mquery import (
     MAX_STEPS,
     MAX_TEXT,
     Query,
+    _in_record,
     check_queries,
     check_query,
     tokens,
@@ -364,3 +365,10 @@ def test_a_long_run_of_one_character_is_fast() -> None:
     for text in ("let A = " + "(" * 5000, "let A = " + '"' * 5001, "let " + "A" * 5000):
         with pytest.raises(ValueError):
             check(text)
+
+
+def test_a_comma_with_no_bracket_around_it_is_not_in_a_record() -> None:
+    found = tokens("a , b = 1", "Q")
+    assert _in_record(found, 2) is False
+    assert _in_record(tokens("[a , b = 1]", "Q"), 3) is True
+    assert _in_record(tokens("[F(a , b = 1)]", "Q"), 4) is False

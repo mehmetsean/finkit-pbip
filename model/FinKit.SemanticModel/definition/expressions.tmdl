@@ -2,3 +2,51 @@ expression DataFolder = "C:\finkit\model-data" meta [IsParameterQuery = true, Is
 
 expression FiscalStartMonth = 1 meta [IsParameterQuery = true, IsParameterQueryRequired = true, Type = "Number"]
 
+expression ReportDate = #date(2025, 12, 31) meta [IsParameterQuery = true, IsParameterQueryRequired = true, Type = "Date"]
+
+expression LoadCsv =
+		(fileName as text, columnTypes as list) as table =>
+		let
+		    Source = Csv.Document(File.Contents(DataFolder & "\" & fileName), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+		    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+		    Typed = Table.TransformColumnTypes(Promoted, columnTypes, "en-US")
+		in
+		    Typed
+
+expression OpenItemsAppended =
+		let
+		    Receivable = LoadCsv("FactAROpen.csv", {{"invoice_id", type text}, {"party_id", type text}, {"invoice_date", type date}, {"due_date", type date}, {"amount_cents", Int64.Type}, {"settled_cents", Int64.Type}, {"open_cents", Int64.Type}}),
+		    Payable = LoadCsv("FactAPOpen.csv", {{"invoice_id", type text}, {"party_id", type text}, {"invoice_date", type date}, {"due_date", type date}, {"amount_cents", Int64.Type}, {"settled_cents", Int64.Type}, {"open_cents", Int64.Type}}),
+		    ReceivableTagged = Table.AddColumn(Receivable, "side", each "AR", type text),
+		    PayableTagged = Table.AddColumn(Payable, "side", each "AP", type text),
+		    Combined = Table.Combine({ReceivableTagged, PayableTagged}),
+		    Aged = Table.AddColumn(Combined, "days_open", each Duration.Days(ReportDate - [invoice_date]), Int64.Type)
+		in
+		    Aged
+
+expression ReceivablesWithCustomer =
+		let
+		    Open = LoadCsv("FactAROpen.csv", {{"invoice_id", type text}, {"party_id", type text}, {"invoice_date", type date}, {"due_date", type date}, {"amount_cents", Int64.Type}, {"settled_cents", Int64.Type}, {"open_cents", Int64.Type}}),
+		    Customers = LoadCsv("DimCustomer.csv", {{"customer_id", type text}, {"customer_name", type text}}),
+		    Joined = Table.NestedJoin(Open, {"party_id"}, Customers, {"customer_id"}, "customer", JoinKind.LeftOuter),
+		    Expanded = Table.ExpandTableColumn(Joined, "customer", {"customer_name"}, {"customer_name"})
+		in
+		    Expanded
+
+expression BudgetWide =
+		let
+		    Budget = LoadCsv("FactBudget.csv", {{"budget_id", type text}, {"period", type text}, {"account_id", type text}, {"amount_cents", Int64.Type}}),
+		    Slim = Table.RemoveColumns(Budget, {"budget_id"}),
+		    Periods = List.Sort(List.Distinct(Slim[period])),
+		    Wide = Table.Pivot(Slim, Periods, "period", "amount_cents", List.Sum)
+		in
+		    Wide
+
+expression BudgetLong =
+		let
+		    Wide = BudgetWide,
+		    Long = Table.UnpivotOtherColumns(Wide, {"account_id"}, "period", "amount_cents"),
+		    Typed = Table.TransformColumnTypes(Long, {{"amount_cents", Int64.Type}}, "en-US")
+		in
+		    Typed
+
