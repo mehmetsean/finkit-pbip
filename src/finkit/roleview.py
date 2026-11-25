@@ -1,7 +1,14 @@
 """Role rows."""
 
 from finkit.rolefilter import Filter, matches, parse_filter
-from finkit.tmdlread import Model, Role, check_calc_groups, check_roles, check_unique
+from finkit.tmdlread import (
+    Model,
+    Role,
+    check_calc_groups,
+    check_roles,
+    check_unique,
+    split_end,
+)
 
 Row = tuple[str, ...]
 Table = tuple[tuple[str, ...], list[Row]]
@@ -51,8 +58,8 @@ def _links(model: Model) -> list[Link]:
                 f"relationship {shown}: only many to one, single direction "
                 "relationships are followed"
             )
-        source, _, source_column = r.from_column.partition(".")
-        target, _, target_column = r.to_column.partition(".")
+        source, source_column = split_end(r.from_column)
+        target, target_column = split_end(r.to_column)
         if source not in tables or target not in tables:
             raise ValueError(f"relationship {shown}: table is not in the model")
         links.append((source, source_column, target, target_column))

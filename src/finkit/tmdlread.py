@@ -163,6 +163,14 @@ def unquote(name: str) -> str:
     return name
 
 
+def split_end(end: str) -> tuple[str, str]:
+    if end.endswith("'"):
+        table, _, column = end[:-1].rpartition(".'")
+    else:
+        table, _, column = end.rpartition(".")
+    return unquote(table), column
+
+
 def _fail(file: str, number: int, message: str) -> ValueError:
     return ValueError(f"{plain(file)}: line {number}: {message}")
 
@@ -633,7 +641,7 @@ def _check_group(
 def _check_group_links(model: Model, groups: set[str]) -> None:
     for r in model.relationships:
         for end in (r.from_column, r.to_column):
-            if unquote(end.partition(".")[0]).casefold() in groups:
+            if split_end(end)[0].casefold() in groups:
                 shown = _shown(f"{r.from_column} -> {r.to_column}")
                 raise ValueError(
                     f"relationship {shown}: a calculation group table cannot "
