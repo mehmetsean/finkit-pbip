@@ -1,4 +1,4 @@
-"""Role filter grammar."""
+"""Role filters."""
 
 import re
 from collections.abc import Mapping

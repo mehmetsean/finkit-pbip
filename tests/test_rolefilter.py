@@ -84,7 +84,7 @@ def test_text_outside_the_grammar_is_refused(text: str) -> None:
 
 def test_a_long_or_hostile_text_is_cut_and_escaped_in_the_message() -> None:
     text = "\x1b‮" + "x" * 200
-    with pytest.raises(ValueError) as caught:
+    with fails("filter is outside the grammar: ") as caught:
         parse_filter(text)
     message = str(caught.value)
     assert message == "filter is outside the grammar: '\\x1b\\u202e" + "x" * 78 + "'"
