@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from finkit import __version__
+from finkit.build import EXTRA_FILE_NAMES, FILE_NAMES
 from finkit.colmap import parse_column_map
 from finkit.daxspec import QUERIES
 from finkit.files import MAX_BYTES
@@ -287,3 +288,39 @@ def test_changelog_lists_what_is_not_built() -> None:
     assert "Planned and not built:" in status
     for word in ("`finkit mutate`", "retained earnings", "workflow linter"):
         assert word in status
+
+
+def _readme_bullet(start: str) -> str:
+    readme = (ROOT / "README.md").read_text("utf-8")
+    found = [x for x in readme.splitlines() if x.startswith(start)]
+    assert len(found) == 1, start
+    return found[0]
+
+
+def test_readme_lists_the_real_reference_files() -> None:
+    bullet = _readme_bullet("- `finkit reference SOURCE")
+    written = bullet.split(" It writes ", 1)[1].split(", prints", 1)[0]
+    assert re.findall(r"[a-z_]+\.csv", written) == list(REFERENCE_FILES)
+    assert len(REFERENCE_FILES) == 7
+    assert "NOTICE.txt" in bullet
+
+
+def test_readme_lists_the_real_build_data_files() -> None:
+    bullet = _readme_bullet("- `finkit build-data SOURCE")
+    first, second = bullet.split("With `--layout", 1)
+    assert re.findall(r"[A-Za-z]+\.csv", first.split("writes ", 1)[1]) == list(
+        FILE_NAMES
+    )
+    extra = second.split("it also writes ", 1)[1].split(", the eleven", 1)[0]
+    assert re.findall(r"[A-Za-z]+\.csv", extra) == list(EXTRA_FILE_NAMES)
+    assert len(FILE_NAMES) + len(EXTRA_FILE_NAMES) == 11
+    assert "NOTICE.txt" in bullet
+
+
+def test_readme_opens_with_three_short_lines() -> None:
+    readme = (ROOT / "README.md").read_text("utf-8")
+    first = readme.split("\n## ", 1)[0].split("\n\n")[1:]
+    assert len(first) == 3
+    assert all(len(x.split()) <= 25 for x in first)
+    assert "45 of 45" in first[2] and "10 of 45" in first[2]
+    assert "python scripts/reproduce_readme.py out --check" in first[2]
