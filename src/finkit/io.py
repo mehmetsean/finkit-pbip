@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from finkit.colmap import ColumnMap
+from finkit.layout import Edge, LayoutLine
 from finkit.model import (
     Account,
     BudgetLine,
@@ -21,12 +22,15 @@ from finkit.model import (
 )
 from finkit.readfile import find_file, kind_of, open_regular, plain
 from finkit.tables import (
+    BRIDGE_SPEC,
     CENTS,
     CENTS_NONNEG,
     DATE,
     ENUM,
     ENUMS,
     ID,
+    INT,
+    LAYOUT_SPEC,
     MAP_SPEC,
     PERIOD,
     REQUIRED,
@@ -130,6 +134,10 @@ def _convert(
                 name, line, column, f"not a period in the form YYYY-MM: {_show(value)}"
             )
         return value
+    if kind == INT:
+        if not INT_RE.fullmatch(value):
+            raise _fail(name, line, column, f"not an integer: {_show(value)}")
+        return int(value)
     if kind == CENTS_NONNEG and value == "":
         return 0
     if kind in (CENTS, CENTS_NONNEG):
@@ -313,3 +321,13 @@ def load_statement_map(path: Path) -> tuple[MapRow, ...]:
         if statement == "PL" and cf_class != "":
             raise _fail(name, line, "cf_class", "a PL row must have an empty cf_class")
     return tuple(MapRow(*v) for _, v in rows)
+
+
+def load_layout(path: Path) -> tuple[LayoutLine, ...]:
+    rows = _read_rows(find_file(path, True) or path, LAYOUT_SPEC, {}, _Budget())
+    return tuple(LayoutLine(*v) for _, v in rows)
+
+
+def load_bridge(path: Path) -> tuple[Edge, ...]:
+    rows = _read_rows(find_file(path, True) or path, BRIDGE_SPEC, {}, _Budget())
+    return tuple(Edge(*v) for _, v in rows)

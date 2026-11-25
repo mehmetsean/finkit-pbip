@@ -5,6 +5,7 @@ TEXT = "text"
 DATE = "date"
 CENTS = "cents"
 CENTS_NONNEG = "cents_nonneg"
+INT = "int"
 PERIOD = "period"
 ENUM = "enum"
 
@@ -95,4 +96,17 @@ MAP_SPEC: Spec = (
     ("statement", ENUM),
     ("line_id", ID),
     ("cf_class", ENUM),
+)
+
+LAYOUT_SPEC: Spec = (
+    ("line_id", ID),
+    ("statement", ENUM),
+    ("label", TEXT),
+    ("order", INT),
+)
+
+BRIDGE_SPEC: Spec = (
+    ("parent_id", ID),
+    ("child_id", ID),
+    ("sign", INT),
 )
