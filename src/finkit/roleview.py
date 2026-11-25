@@ -79,11 +79,11 @@ def _direct(roles: list[Role], name: str, tables: Tables) -> list[Row]:
     rules: list[Filter] = []
     open_role = False
     for role in roles:
-        own = [parse_filter(p.filter) for p in role.permissions if p.table == name]
-        if not own:
+        filters = {p.table: p.filter for p in role.permissions}
+        if name not in filters:
             open_role = True
         else:
-            rules.append(own[0])
+            rules.append(parse_filter(filters[name]))
     for rule in rules:
         for column, _ in rule.terms:
             _index(tables, name, column)
