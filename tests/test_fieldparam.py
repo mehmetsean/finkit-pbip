@@ -139,7 +139,11 @@ def test_the_label_cap() -> None:
 
 
 def test_the_line_cap() -> None:
-    text = line("A", 0, "m" * MAX_LINE)
+    room = MAX_LINE - len(line("A", 0, "m")) + 1
+    longest = line("A", 0, "m" * room)
+    assert len(longest) == MAX_LINE == 400
+    assert parse_rows(block(longest))[0].measure == "m" * room
+    text = line("A", 0, "m" * (room + 1))
     with fails(f"field parameter row 1 is longer than {MAX_LINE} characters"):
         parse_rows(block(text))
 

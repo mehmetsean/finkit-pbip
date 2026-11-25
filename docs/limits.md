@@ -79,6 +79,22 @@ The TMDL round trip: `bash scripts/tmdl_check_docker.sh` printed `tmdl: PASS` wi
 
 Check: `pytest --no-cov tests/test_calcgroup.py tests/test_tmdlread_calc.py tests/test_contract_calc.py tests/test_calcview.py tests/test_docs_calc.py`. In tests/test_calcview.py, `test_year_to_date_restarts_in_january_by_hand`, `test_year_to_date_adds_the_values_of_any_series`, `test_a_zero_prior_year_gives_blank` and `test_a_blank_current_with_a_prior_value_is_minus_one` pin the rules above. In tests/test_contract_calc.py, `test_a_changed_item_fails_until_the_snapshot_changes` shows the gate. The round trip needs Docker: `bash scripts/tmdl_check_docker.sh`.
 
+## Field parameters were not run on an engine
+
+The model has one field parameter table, MetricSelector, with the labels Actual, Budget, Variance percent and Prior year, written as TMDL text. No engine has loaded it, so nothing here says that Power BI treats it as a field parameter or what a visual shows when a label is picked. What exists is a strict reader (src/finkit/fieldparam.py and src/finkit/tmdlread.py) and a Python reference that names the measure behind a label and returns the series of the reference output (src/finkit/fieldview.py). Neither one executes DAX.
+
+Not checked on an engine:
+
+- That `NAMEOF` and the calculated table evaluate, and which data types the three columns get. The file states no data type.
+- That the extended property, the group by column and the sort by columns make a report use the table as a field parameter.
+- Slicers, visuals, saved selections and reports. This repo has no report pages.
+- What a picked measure shows. The series of the reference is what the Python reference states for that measure, not a result of the field parameter.
+- Column references. The grammar accepts measures only.
+
+The TMDL round trip: `bash scripts/tmdl_check_docker.sh` printed `tmdl: PASS` with the MetricSelector table present (run locally on 2026-11-25 in a copy of tools, model and scripts, not in CI, no log stored). It shows that the serializer reads the files and writes the same text, not that an engine runs them.
+
+Check: `pytest --no-cov tests/test_fieldparam.py tests/test_tmdlread_fields.py tests/test_contract_fields.py tests/test_fieldview.py tests/test_docs_fields.py`. In tests/test_fieldview.py, `test_a_measure_without_a_reference_says_so` and `test_prior_year_is_derived_by_hand` pin the rules above. In tests/test_contract_fields.py, `test_a_changed_row_fails_with_the_not_run_line` shows the gate. The round trip needs Docker: `bash scripts/tmdl_check_docker.sh`.
+
 ## No model hygiene analyzer is run in CI
 
 No model hygiene analyzer is run in CI. The manual steps, which use your own install, are in docs/best-practice-rules.md, and the reasons are in docs/adr/0010-best-practice-rules-manual.md. No result from one is claimed.

@@ -252,6 +252,13 @@ def test_a_changed_row_is_refused_with_the_file_name(
         parse_table(edited(old, new), "MetricSelector.tmdl")
 
 
+def test_a_property_line_closes_a_detail_block() -> None:
+    old = "\t\t\tgroupByColumn: 'MetricSelector Fields'\n"
+    text = edited(old, old + "\t\tisKey\n\t\t\tlineageTag: a\n")
+    with fails("MetricSelector.tmdl: line 11: unexpected text"):
+        parse_table(text, "MetricSelector.tmdl")
+
+
 def test_an_empty_source_is_refused() -> None:
     head = SHIPPED.split("\t\tsource =\n")[0]
     message = (

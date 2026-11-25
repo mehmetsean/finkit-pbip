@@ -1,3 +1,4 @@
+import re
 from dataclasses import replace
 from pathlib import Path
 
@@ -55,7 +56,11 @@ def test_a_group_table_with_a_dot_cannot_have_a_relationship(end: str) -> None:
         group=group,
     )
     model = Model((table,), (link("T.a", end),), ("model discourageImplicitMeasures",))
-    with pytest.raises(ValueError, match="cannot have a relationship$"):
+    shown = ascii(f"T.a -> {end}")
+    message = (
+        f"relationship {shown}: a calculation group table cannot have a relationship"
+    )
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
         check_calc_groups(model)
 
 

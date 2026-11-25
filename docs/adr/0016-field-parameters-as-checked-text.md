@@ -1,0 +1,22 @@
+# ADR 16: Field parameters as checked text
+
+Status: accepted. Built: model/FinKit.SemanticModel/definition/tables/MetricSelector.tmdl, src/finkit/fieldparam.py, the field parameter reader and `check_field_parameters` in src/finkit/tmdlread.py, the `fieldParameters` section of contract/model.json, the row hashes in contract/dax_snapshot.json and src/finkit/fieldview.py. The field parameter has not been run on an engine.
+
+Context: a report often lets the reader pick which measure a visual shows. A field parameter does that with a calculated table that lists a label, a `NAMEOF` reference and an order number for each choice (Microsoft Learn, https://learn.microsoft.com/en-us/power-bi/create-reports/power-bi-field-parameters, read 2026-11-25; the page says to use unique values in all three). The rows are DAX text, and no DAX engine runs here (docs/adr/0004-dax-snapshot-gate.md). A row that names the wrong measure still parses.
+
+Options:
+- Add no field parameter. Nothing to check, and the model offers no measure choice.
+- Add a measure that switches between measures with DAX. It is one more expression that only a hash would protect.
+- Allow any calculated table and only hash its text. A change is seen, but nothing here can say which measure a label stands for.
+- Keep the table in one fixed form with a small grammar for the rows, and let plain Python say which measure a label stands for (chosen).
+
+Decision: the fourth option. The table is MetricSelector with the columns MetricSelector, MetricSelector Fields and MetricSelector Order, read from `[Value1]`, `[Value2]` and `[Value3]`. The first column sorts by the order column and groups by the fields column. The fields column sorts by the order column and carries the extended property `ParameterMetadata` with version 3 and kind 2. The one partition is calculated, in import mode, and each row is `("Label", NAMEOF('Table'[Measure]), order)`. The labels are Actual, Budget, Variance percent and Prior year, each for a public measure of DimStatementLine.
+
+Consequences:
+- The strict reader refuses any other line in the table file, any other row form, a repeated label (letter case does not make two labels different), a repeated order number, a repeated measure, a label over 60 characters, more than 50 rows, more than 10 field parameter tables, a `NAMEOF` target that is not a measure of the model (table and measure names are compared without letter case), a measure, table property or calculation group in the table, another column name, source, sort by column, group by column or metadata, a relationship that touches the table, a role filter on it and any other calculated table. The refusals of the field parameter form end with a sentence that says it was not run on an engine. A line that the TMDL reader does not know, or a detail block that appears twice, is reported as for any table file. Tests: tests/test_fieldparam.py and tests/test_tmdlread_fields.py.
+- The reader accepts another visibility, key flag, format string, summarizeBy or data type on the three columns. The contract pins them, so such a change fails `finkit check --contract`. A description or display folder is outside the contract, as for every column.
+- A changed, added, removed or reordered row and a changed column setting fail `finkit check --contract` with a line that says it was not run on an engine, until contract/model.json (and, for a row, contract/dax_snapshot.json) changes in the same change. Tests: tests/test_contract_fields.py.
+- A renamed or deleted measure that a row names now stops the strict reader, before the contract is compared. None of the planted renames of the mutation benchmark touches a listed measure, so its stored counts are the same (tests/test_docs_fields.py checks this).
+- src/finkit/fieldview.py takes a label and returns the measure it stands for and the series of that measure from the reference output: stored in the output, derived from it the same way `finkit compare` does, or none, which it states in words. The four shipped labels have a series. A row that names a hidden helper measure has none. Tests: tests/test_fieldview.py.
+- Nothing here computes DAX. What an engine or a report does with the table is listed as unchecked in docs/limits.md, "Field parameters were not run on an engine".
+- A form that Power BI may write for another field parameter, such as one with a column reference in place of a measure, is outside the grammar until the reader, the reference and their tests grow in the same change.

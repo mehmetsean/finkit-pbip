@@ -144,8 +144,9 @@ def test_counts_in_the_docs_match_the_model() -> None:
     assert "24 measures: 20 public and 4 hidden helpers" in MAPPING
     assert "eleven tables" in readme and "24 measures" in readme
     assert (
-        "eleven data tables and the calculation group table TimeCalc (described "
-        "below). The data tables are FactGL," in readme
+        "eleven data tables, the calculation group table TimeCalc and the field "
+        "parameter table MetricSelector (both described below). The data tables "
+        "are FactGL," in readme
     )
     queries = sorted(p.name for p in (ROOT / "queries").glob("*.dax"))
     assert len(queries) == len(public)

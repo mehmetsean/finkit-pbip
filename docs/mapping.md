@@ -126,7 +126,7 @@ mapping/layout.csv and mapping/bridge.csv are defaults for the synthbiz 0.3.0 ch
 
 ## Model tables
 
-The TMDL model in model/FinKit.SemanticModel/definition has one table file per CSV file that `finkit build-data --layout ... --bridge ...` writes, with the same names (FactGL, DimAccount, DimDate, DimStatementLine, BridgeStatementLine, BridgeLeaf, FactBudget, FactAROpen, FactAPOpen, DimCustomer, DimVendor), and one file with no CSV, TimeCalc.tmdl, for the calculation group (see "Calculation groups"). Each partition is a Power Query step list: read the CSV from `DataFolder & "\<Table>.csv"`, promote the header row, then set a type for every CSV column (text, whole number for cents and counts, date for dates) with the en-US culture.
+The TMDL model in model/FinKit.SemanticModel/definition has one table file per CSV file that `finkit build-data --layout ... --bridge ...` writes, with the same names (FactGL, DimAccount, DimDate, DimStatementLine, BridgeStatementLine, BridgeLeaf, FactBudget, FactAROpen, FactAPOpen, DimCustomer, DimVendor), and two files with no CSV: TimeCalc.tmdl for the calculation group (see "Calculation groups") and MetricSelector.tmdl for the field parameter (see "Field parameters"). Each partition of the eleven data tables is a Power Query step list: read the CSV from `DataFolder & "\<Table>.csv"`, promote the header row, then set a type for every CSV column (text, whole number for cents and counts, date for dates) with the en-US culture.
 
 Parameters (expressions.tmdl, three, with the meta text pinned by the contract):
 
@@ -202,11 +202,11 @@ The reference side of this check is built and tested (tests/test_compare.py buil
 
 ## Contract
 
-contract/model.json lists every table, column (with type and format string), relationship (with both cardinalities, the filter direction and whether it is active, defaults written out) and measure (table, name, format string, hidden or visible) as one line of text each. contract/dax_snapshot.json holds the SHA-256 of every measure expression, with each run of white space cut to one space first (a white space change inside a text literal is not seen). `finkit check model/FinKit.SemanticModel --contract contract` and tests/test_contract.py compare both files with the shipped TMDL text and print one line per difference. A changed expression is reported as not verified on an engine until the snapshot changes in the same change. model.json also has a `roles` section with one line for each security role and one for each table it filters, and dax_snapshot.json holds the SHA-256 of every role filter under `role_filters`, so a changed, added or deleted role or filter fails the same way (tests/test_contract_roles.py). model.json has a `calcGroups` section with the precedence of the group and the position and format kind of each item, and dax_snapshot.json holds the SHA-256 of every item expression under `calc_items` and of every format string under `calc_formats` (tests/test_contract_calc.py). To update both files after a change on purpose, run `python scripts/make_contract.py` and read the diff.
+contract/model.json lists every table, column (with type and format string), relationship (with both cardinalities, the filter direction and whether it is active, defaults written out) and measure (table, name, format string, hidden or visible) as one line of text each. contract/dax_snapshot.json holds the SHA-256 of every measure expression, with each run of white space cut to one space first (a white space change inside a text literal is not seen). `finkit check model/FinKit.SemanticModel --contract contract` and tests/test_contract.py compare both files with the shipped TMDL text and print one line per difference. A changed expression is reported as not verified on an engine until the snapshot changes in the same change. model.json also has a `roles` section with one line for each security role and one for each table it filters, and dax_snapshot.json holds the SHA-256 of every role filter under `role_filters`, so a changed, added or deleted role or filter fails the same way (tests/test_contract_roles.py). model.json has a `calcGroups` section with the precedence of the group and the position and format kind of each item, and dax_snapshot.json holds the SHA-256 of every item expression under `calc_items` and of every format string under `calc_formats` (tests/test_contract_calc.py). model.json has a `fieldParameters` section with the three columns of each field parameter table and each of its rows in order, and dax_snapshot.json holds the SHA-256 of every row under `field_rows`; a difference in either is reported with the words that it was not run on an engine (tests/test_contract_fields.py). To update both files after a change on purpose, run `python scripts/make_contract.py` and read the diff.
 
 The contract lines of columns also carry summarizeBy, sourceColumn, hidden and key and, when set, the sort by column, the partitions carry the type, the mode and a hash of the Power Query text, the parameters carry the name and the meta text (not the value, which a user changes), the shared M functions and queries carry the name, the kind (function or query) and a hash of the text, and settings carry the model and database properties and the table properties such as dataCategory. Descriptions and display folders are outside the contract (see docs/adr/0004-dax-snapshot-gate.md).
 
-The check reads the TMDL text with src/finkit/tmdlread.py. It handles only the form that the serializer writes back (the round trip keeps the files in that form), not general TMDL. A line that the reader does not know, a repeated name (table, column, measure, partition, relationship, role, parameter, query, calculation item; letter case does not make two names different), a property line that appears twice in model.tmdl, database.tmdl or a table file and a model.tmdl whose `ref table` or `ref role` lines differ from the table and role files are errors. Line ends CRLF are read as LF. In the compare input a repeated row, a line that is both PL and BS and a statement other than PL or BS are errors.
+The check reads the TMDL text with src/finkit/tmdlread.py. It handles only the form that the serializer writes back (the round trip keeps the files in that form), not general TMDL. A line that the reader does not know, a repeated name (table, column, measure, partition, relationship, role, parameter, query, calculation item, field parameter label; letter case does not make two names different), a property line that appears twice in model.tmdl, database.tmdl or a table file and a model.tmdl whose `ref table` or `ref role` lines differ from the table and role files are errors. Line ends CRLF are read as LF. In the compare input a repeated row, a line that is both PL and BS and a statement other than PL or BS are errors.
 
 A value cell of the query results has at most 18 digits, with an optional minus sign.
 
@@ -220,10 +220,13 @@ The contract check reads the model files with a strict reader (src/finkit/tmdlre
 - A blank line inside a multi-line measure expression.
 - A byte order mark at the start of a file.
 - Any property, line or indentation that the reader does not know.
+- A definition folder that is a symbolic link, and more than 200 files in the tables folder or in the roles folder.
+- A relationship name that appears twice.
 - Any file or folder under definition/ other than database.tmdl, expressions.tmdl, model.tmdl, relationships.tmdl and the folders tables and roles, and in those two folders any name that does not end in `.tmdl` in lower case. A subfolder, a file such as `.DS_Store` and a linked tables or roles folder are refused (tests/test_tmdlread_files.py).
 - In expressions.tmdl, anything but a parameter line (one line, `expression Name = value meta [...]`; a one-line expression with no `meta [` is refused) or a query (`expression Name =` alone on its line, then every line of the text indented with exactly two tabs and no blank line inside). `lineageTag`, `queryGroup` and annotation lines are not read.
 - In a role file, anything but the role line, `modelPermission: read` on the second line and one-line `tablePermission` filters inside the grammar in "Security roles" below.
 - In a calculation group table, anything but `calculationGroup`, one `precedence` line before the items, one-line `calculationItem` lines with at most one `formatStringDefinition` line each, and the columns Name and Ordinal as written in the file. An `ordinal` line is refused. A calculation group also needs the line `discourageImplicitMeasures` in model.tmdl.
+- A calculated partition or a `relatedColumnDetails` or `extendedProperty` line anywhere but in a field parameter table in the form described in "Field parameters" below.
 
 A change that makes the reader refuse a file is fixed by writing the file in the serialized form, or, if the serializer starts to write a new line for the model, by teaching the reader that line in the same change.
 
@@ -319,6 +322,35 @@ What the reference (src/finkit/calcview.py) states, on a series of whole numbers
 - `DIVIDE(T - T, T)` and `DIVIDE(T, T)`: blank when the divisor is blank or zero, and blank when the numerator is blank; a difference with one blank side counts that side as zero. The result is an exact fraction.
 
 Tests: tests/test_calcgroup.py, tests/test_tmdlread_calc.py, tests/test_contract_calc.py and tests/test_calcview.py.
+
+## Field parameters
+
+Status: built as text and checked in Python. The field parameter has not been run on an engine (docs/limits.md, "Field parameters were not run on an engine").
+
+The table MetricSelector is a calculated table with three columns. The rows, in file order:
+
+| Label | Measure | Order | Python reference |
+| --- | --- | --- | --- |
+| Actual | `DimStatementLine[Actual]` | 0 | stored in the reference output |
+| Budget | `DimStatementLine[Budget]` | 1 | stored in the reference output |
+| Variance percent | `DimStatementLine[Variance Percent]` | 2 | stored in the reference output |
+| Prior year | `DimStatementLine[Prior Year]` | 3 | derived from the reference output |
+
+| Column | Source | Sort by | Settings |
+| --- | --- | --- | --- |
+| MetricSelector | `[Value1]` | MetricSelector Order | visible, groups by MetricSelector Fields |
+| MetricSelector Fields | `[Value2]` | MetricSelector Order | hidden, `ParameterMetadata` version 3 and kind 2 |
+| MetricSelector Order | `[Value3]` | none | hidden, format string 0, summarizeBy sum |
+
+The grammar (src/finkit/fieldparam.py): the partition text is a line `{`, one line for each row and a line `}`. A row is four spaces and `("Label", NAMEOF('Table'[Measure]), N)`, with a comma after every row but the last. A label is ASCII letters, digits and single spaces, starts with a letter and has at most 60 characters. N is a whole number from 0 to 999 with no leading zero. A row line has at most 400 characters, a table at most 50 rows and a model at most 10 field parameter tables. Labels, order numbers and measures must not repeat. Each target must be a measure of the model in the named table, with names compared without letter case. No relationship and no role filter may touch the table.
+
+What the reference (src/finkit/fieldview.py) states for a field parameter, a label and a reference output (a golden file or the folder of `finkit reference`):
+
+- The label, written exactly as in the row, resolves to one table and measure of the model.
+- A series keyed by (key, period), as in "Query files and compare". Statement amounts, budget values, cash flow and aging are stored in the reference output. YTD, Prior Year, Balance Check and Cash Tie Check are derived from it the way `finkit compare` derives them, with the fiscal start month you pass.
+- A measure that `finkit compare` has no expected values for, such as a hidden helper, has no series, and the answer says: the Python reference has no value for this measure.
+
+Tests: tests/test_fieldparam.py, tests/test_tmdlread_fields.py, tests/test_contract_fields.py and tests/test_fieldview.py.
 
 ## reference
 

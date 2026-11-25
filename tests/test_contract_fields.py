@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import shutil
 from dataclasses import replace
 from pathlib import Path
@@ -187,13 +188,15 @@ def test_a_new_contract_alone_does_not_pass_a_changed_row(
 ) -> None:
     model, folder = work
     edit(model / FILE, "[Budget]), 1)", "[Variance]), 1)")
-    (folder / "model.json").write_text(to_text(contract_of(read_model(model))))
+    made = to_text(contract_of(read_model(model)))
+    (folder / "model.json").write_text(made, encoding="utf-8")
     problems = check_contract(model, folder)
     assert GATE in problems
     assert [
         p for p in problems if p.startswith(("fieldParameters", "partitions"))
     ] == []
-    (folder / "dax_snapshot.json").write_text(to_text(snapshots_of(read_model(model))))
+    made = to_text(snapshots_of(read_model(model)))
+    (folder / "dax_snapshot.json").write_text(made, encoding="utf-8")
     assert check_contract(model, folder) == []
 
 
@@ -216,5 +219,10 @@ def test_contract_and_snapshot_run_the_field_checks() -> None:
         tables=tuple(broken if t is selector else t for t in shipped.tables),
     )
     for made in (contract_of, field_snapshot_of):
-        with pytest.raises(ValueError, match="^field parameter 'MetricSelector': "):
+        message = (
+            "field parameter 'MetricSelector': needs one calculated partition "
+            "named like the table, in import mode. The field parameter was not run "
+            "on an engine"
+        )
+        with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
             made(model)
