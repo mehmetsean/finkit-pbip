@@ -267,7 +267,8 @@ def write_tables(
         if kind == "folder" and any(out.iterdir()) and not force:
             raise ValueError(
                 f"output folder is not empty: {shown} (use --force to replace "
-                "the model files and NOTICE.txt, other files are left alone)"
+                "the model files and a NOTICE.txt this tool wrote, "
+                "other files are left alone)"
             )
         if kind_of(out / NOTICE_NAME) == "file" and not _own_notice(out / NOTICE_NAME):
             raise ValueError(
@@ -305,6 +306,8 @@ def build_data(
 ) -> dict[str, int]:
     if (layout_path is None) != (bridge_path is None):
         raise ValueError("give both the layout file and the bridge file, or neither")
+    if out.resolve() == source.resolve():
+        raise ValueError(f"output folder is the source folder: {plain(str(out))}")
     column_map = load_column_map(column_map_path) if column_map_path else None
     inputs = load_inputs(source, column_map)
     map_rows = load_statement_map(map_path)

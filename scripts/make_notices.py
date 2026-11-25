@@ -1,5 +1,6 @@
 """Notice files."""
 
+import sys
 from pathlib import Path
 
 from finkit.notice import NAME, SAMPLE_TEXT, TEXT
@@ -23,4 +24,6 @@ def write_all() -> None:
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1:
+        sys.exit("make_notices.py takes no arguments")
     write_all()

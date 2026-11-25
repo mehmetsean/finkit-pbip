@@ -73,7 +73,7 @@ The numbers on the pages are the stored output of the Python reference, not DAX 
 
 The local check page runs `src/finkit/localcheck.py` in Pyodide, a Python runtime for the browser. It reads your chart of accounts and journal lines (and the optional invoice, receipt, payment and budget files), lets you pick your own column for each model column, checks the account map and prints the accounting identities, the statement lines and the net change in cash. Your files stay in the tab: the script has one same-origin request for the Python bundle and none that carry file contents (tests/test_site.py scans the script). The Python runtime itself, Pyodide 0.29.5, is downloaded from cdn.jsdelivr.net after you press the button, with a pinned address and an integrity hash. The rest of the site works without it. The page runs the pure Python reference only: no DuckDB, no DAX.
 
-The workflow in .github/workflows/ci.yml builds the site and runs the tests. A look at every page in a browser and a run of the local check page with the real Pyodide download were done by hand on the author's machine, in separate runs. Neither is in CI or in this repo (docs/limits.md, "No browser test runs in this repo"), and the Pyodide run needs the network.
+The workflow in .github/workflows/ci.yml builds the site and runs the tests. The pages were looked at once by hand in a browser. The Pyodide download button was not pressed in that check, so no run of the local check page with the real Pyodide is recorded. No browser test is in CI or in this repo (docs/limits.md, "No browser test runs in this repo").
 
 ## Benchmark
 
