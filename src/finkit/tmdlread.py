@@ -5,6 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from finkit.mquery import Query, check_queries, check_query
 from finkit.readfile import FileTooLarge, find_file, kind_of, plain, read_limited
 from finkit.rolefilter import parse_filter
 
@@ -23,7 +24,8 @@ REF_RE = re.compile(r"ref (table|role) ('[^']+'|\S+)")
 ROLE_RE = re.compile(r"role ([A-Za-z][A-Za-z0-9_]*)")
 PERMISSION_RE = re.compile(r"\ttablePermission ('[^']+'|[^ =']+) = (.+)")
 READ_LINE = "\tmodelPermission: read"
-EXPRESSION_RE = re.compile(r"expression (\S+) = (.*)")
+EXPRESSION_RE = re.compile(r"expression (\S+) =(?: (.+))?")
+BODY_INDENT = "\t\t"
 FLAGS = {"isHidden", "isKey"}
 VALUED = {
     "dataType",
@@ -116,6 +118,7 @@ class Model:
     settings: tuple[str, ...] = ()
     parameters: tuple[str, ...] = ()
     roles: tuple[Role, ...] = ()
+    queries: tuple[Query, ...] = ()
 
 
 def unquote(name: str) -> str:
@@ -356,18 +359,33 @@ def parse_head(
     return tuple(settings), tuple(refs["table"]), tuple(refs["role"])
 
 
-def parse_parameters(text: str, file: str) -> tuple[str, ...]:
-    result = []
+def parse_expressions(
+    text: str, file: str
+) -> tuple[tuple[str, ...], tuple[Query, ...]]:
+    parameters: list[str] = []
+    queries: list[Query] = []
+    open_query: tuple[str, list[str]] | None = None
     for number, line in enumerate(text.split("\n"), start=1):
+        if open_query is not None and line.startswith(BODY_INDENT):
+            open_query[1].append(line[len(BODY_INDENT) :])
+            continue
+        if open_query is not None:
+            queries.append(Query(open_query[0], "\n".join(open_query[1])))
+            open_query = None
         found = EXPRESSION_RE.fullmatch(line)
         if line == "":
             continue
         if found is None:
             raise _fail(file, number, "unexpected text")
         value = found.group(2)
+        if value is None:
+            open_query = (found.group(1), [])
+            continue
         meta = value.split(" meta ", 1)[1] if " meta " in value else ""
-        result.append(f"{found.group(1)} | {meta}")
-    return tuple(result)
+        parameters.append(f"{found.group(1)} | {meta}")
+    if open_query is not None:
+        queries.append(Query(open_query[0], "\n".join(open_query[1])))
+    return tuple(parameters), tuple(queries)
 
 
 def _first_repeat(names: list[str]) -> str | None:
@@ -388,6 +406,7 @@ def check_unique(model: Model) -> None:
         ("measure", measures),
         ("relationship", relations),
         ("role", [r.name for r in model.roles]),
+        ("parameter", [p.split(" | ", 1)[0] for p in model.parameters]),
     ):
         again = _first_repeat(names)
         if again is not None:
@@ -424,6 +443,17 @@ def check_roles(model: Model) -> None:
                     raise ValueError(f"{start}: column {name} is not in the model")
                 if types[(p.table, column)] != "string":
                     raise ValueError(f"{start}: column {name} is not a text column")
+
+
+def check_expressions(model: Model) -> None:
+    names = tuple(p.split(" | ", 1)[0] for p in model.parameters)
+    check_queries(model.queries, names)
+    shared = frozenset(names) | frozenset(q.name for q in model.queries)
+    for table in model.tables:
+        for part in table.partitions:
+            if part.kind == "m":
+                label = f"{table.name}.{part.name}"
+                check_query(Query(label, part.source), shared)
 
 
 def _read_text(path: Path) -> str:
@@ -481,7 +511,7 @@ def read_model(definition: Path) -> Model:
     more, _, _ = parse_head(
         _read_text(definition / "database.tmdl"), "database.tmdl", "database"
     )
-    parameters = parse_parameters(
+    parameters, queries = parse_expressions(
         _read_text(definition / "expressions.tmdl"), "expressions.tmdl"
     )
     if sorted(refs) != sorted(t.name for t in tables):
@@ -489,8 +519,9 @@ def read_model(definition: Path) -> Model:
     if sorted(role_refs) != sorted(r.name for r in roles):
         raise ValueError("model.tmdl: the ref role lines differ from the role files")
     model = Model(
-        tuple(tables), relations, (*settings, *more), parameters, tuple(roles)
+        tuple(tables), relations, (*settings, *more), parameters, tuple(roles), queries
     )
     check_unique(model)
     check_roles(model)
+    check_expressions(model)
     return model

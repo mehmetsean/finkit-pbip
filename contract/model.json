@@ -131,7 +131,8 @@
  ],
  "parameters": [
   "DataFolder | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = \"Text\"]",
-  "FiscalStartMonth | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = \"Number\"]"
+  "FiscalStartMonth | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = \"Number\"]",
+  "ReportDate | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = \"Date\"]"
  ],
  "roles": [
   "Payables | filter on DimAccount",
@@ -148,5 +149,12 @@
   "Receivables | filter on DimVendor",
   "Receivables | filter on FactAPOpen",
   "Receivables | modelPermission read"
+ ],
+ "queries": [
+  "BudgetLong | query | 80263eaa6cf1d893c61a0bd953566a24c7d4f44372b7a0f4cc3cec1b1e7e41f2",
+  "BudgetWide | query | 1df73ed989a28165fffd2c7ea626cf6772c632fc669d37b1b2d7a67911892903",
+  "LoadCsv | function | 89cae8bb6974570763ca430972b58b4c62eb2873dda9126233f88cf167ccbe5c",
+  "OpenItemsAppended | query | 76c6f1600050b60b27daf03af640218f41b530001ccc868509c742e19795e6e9",
+  "ReceivablesWithCustomer | query | d53805dda9e421a99e3e08d161a12d2798f8f677c92acb77f86f044d2978b580"
  ]
 }

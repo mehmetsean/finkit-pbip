@@ -11,6 +11,7 @@ from finkit.tmdlread import (
     Column,
     Model,
     Relationship,
+    check_expressions,
     check_roles,
     check_unique,
     read_model,
@@ -27,6 +28,7 @@ SECTIONS = (
     "settings",
     "parameters",
     "roles",
+    "queries",
 )
 SNAPSHOT_PARTS = (("measures", "measure"), ("role_filters", "role filter"))
 MAX_BYTES = 1_000_000
@@ -68,9 +70,18 @@ def _roles(model: Model) -> list[str]:
     return found
 
 
+def _queries(model: Model) -> list[str]:
+    found = []
+    for q in model.queries:
+        kind = "function" if q.text.startswith("(") else "query"
+        found.append(f"{q.name} | {kind} | {expression_hash(q.text)}")
+    return found
+
+
 def contract_of(model: Model) -> Contract:
     check_unique(model)
     check_roles(model)
+    check_expressions(model)
     columns = [_column(t.name, c) for t in model.tables for c in t.columns]
     measures: list[str] = []
     partitions: list[str] = []
@@ -93,6 +104,7 @@ def contract_of(model: Model) -> Contract:
         "settings": sorted(settings),
         "parameters": sorted(model.parameters),
         "roles": sorted(_roles(model)),
+        "queries": sorted(_queries(model)),
     }
 
 

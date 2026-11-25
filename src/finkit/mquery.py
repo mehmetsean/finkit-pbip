@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 MAX_TEXT = 20_000
 MAX_STEPS = 200
+MAX_QUERIES = 200
 NAME = r"[A-Za-z_][A-Za-z0-9_]*"
 NAME_RE = re.compile(NAME)
 WORD_RE = re.compile(NAME + r"(?:\." + NAME + ")*")
@@ -262,6 +263,8 @@ def check_query(query: Query, shared: frozenset[str]) -> frozenset[str]:
 def check_queries(
     queries: tuple[Query, ...], parameters: tuple[str, ...]
 ) -> dict[str, frozenset[str]]:
+    if len(queries) > MAX_QUERIES:
+        raise ValueError(f"model: more than {MAX_QUERIES} queries")
     names = [q.name for q in queries]
     for q in queries:
         if NAME_RE.fullmatch(q.name) is None or q.name in KEYWORDS | {"_", "type"}:
