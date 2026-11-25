@@ -126,7 +126,7 @@ mapping/layout.csv and mapping/bridge.csv are defaults for the synthbiz 0.3.0 ch
 
 ## Model tables
 
-The TMDL model in model/FinKit.SemanticModel/definition has one table file per CSV file that `finkit build-data --layout ... --bridge ...` writes, with the same names (FactGL, DimAccount, DimDate, DimStatementLine, BridgeStatementLine, BridgeLeaf, FactBudget, FactAROpen, FactAPOpen, DimCustomer, DimVendor). Each partition is a Power Query step list: read the CSV from `DataFolder & "\<Table>.csv"`, promote the header row, then set a type for every CSV column (text, whole number for cents and counts, date for dates) with the en-US culture.
+The TMDL model in model/FinKit.SemanticModel/definition has one table file per CSV file that `finkit build-data --layout ... --bridge ...` writes, with the same names (FactGL, DimAccount, DimDate, DimStatementLine, BridgeStatementLine, BridgeLeaf, FactBudget, FactAROpen, FactAPOpen, DimCustomer, DimVendor), and one file with no CSV, TimeCalc.tmdl, for the calculation group (see "Calculation groups"). Each partition is a Power Query step list: read the CSV from `DataFolder & "\<Table>.csv"`, promote the header row, then set a type for every CSV column (text, whole number for cents and counts, date for dates) with the en-US culture.
 
 Parameters (expressions.tmdl, three, with the meta text pinned by the contract):
 
@@ -202,7 +202,7 @@ The reference side of this check is built and tested (tests/test_compare.py buil
 
 ## Contract
 
-contract/model.json lists every table, column (with type and format string), relationship (with both cardinalities, the filter direction and whether it is active, defaults written out) and measure (table, name, format string, hidden or visible) as one line of text each. contract/dax_snapshot.json holds the SHA-256 of every measure expression, with each run of white space cut to one space first (a white space change inside a text literal is not seen). `finkit check model/FinKit.SemanticModel --contract contract` and tests/test_contract.py compare both files with the shipped TMDL text and print one line per difference. A changed expression is reported as not verified on an engine until the snapshot changes in the same change. model.json also has a `roles` section with one line for each security role and one for each table it filters, and dax_snapshot.json holds the SHA-256 of every role filter under `role_filters`, so a changed, added or deleted role or filter fails the same way (tests/test_contract_roles.py). To update both files after a change on purpose, run `python scripts/make_contract.py` and read the diff.
+contract/model.json lists every table, column (with type and format string), relationship (with both cardinalities, the filter direction and whether it is active, defaults written out) and measure (table, name, format string, hidden or visible) as one line of text each. contract/dax_snapshot.json holds the SHA-256 of every measure expression, with each run of white space cut to one space first (a white space change inside a text literal is not seen). `finkit check model/FinKit.SemanticModel --contract contract` and tests/test_contract.py compare both files with the shipped TMDL text and print one line per difference. A changed expression is reported as not verified on an engine until the snapshot changes in the same change. model.json also has a `roles` section with one line for each security role and one for each table it filters, and dax_snapshot.json holds the SHA-256 of every role filter under `role_filters`, so a changed, added or deleted role or filter fails the same way (tests/test_contract_roles.py). model.json has a `calcGroups` section with the precedence of the group and the position and format kind of each item, and dax_snapshot.json holds the SHA-256 of every item expression under `calc_items` and of every format string under `calc_formats` (tests/test_contract_calc.py). To update both files after a change on purpose, run `python scripts/make_contract.py` and read the diff.
 
 The contract lines of columns also carry summarizeBy, sourceColumn, hidden and key, the partitions carry the type, the mode and a hash of the Power Query text, the parameters carry the name and the meta text (not the value, which a user changes), the shared M functions and queries carry the name, the kind (function or query) and a hash of the text, and settings carry the model and database properties and the table properties such as dataCategory. Descriptions and display folders are outside the contract (see docs/adr/0004-dax-snapshot-gate.md).
 
@@ -222,6 +222,7 @@ The contract check reads the model files with a strict reader (src/finkit/tmdlre
 - Any property, line or indentation that the reader does not know.
 - In expressions.tmdl, anything but a parameter line (one line, `expression Name = value meta [...]`; a one-line expression with no `meta [` is refused) or a query (`expression Name =` alone on its line, then every line of the text indented with exactly two tabs and no blank line inside). `lineageTag`, `queryGroup` and annotation lines are not read.
 - In a role file, anything but the role line, `modelPermission: read` on the second line and one-line `tablePermission` filters inside the grammar in "Security roles" below.
+- In a calculation group table, anything but `calculationGroup`, one `precedence` line before the items, one-line `calculationItem` lines with at most one `formatStringDefinition` line each, and the columns Name and Ordinal as written in the file. An `ordinal` line is refused. A calculation group also needs the line `discourageImplicitMeasures` in model.tmdl.
 
 A change that makes the reader refuse a file is fixed by writing the file in the serialized form, or, if the serializer starts to write a new line for the model, by teaching the reader that line in the same change.
 
@@ -293,6 +294,30 @@ What the reference (src/finkit/mref.py) states, on a table of columns and rows w
 The reference is a statement of the rules with tests, not an engine result. In particular, row order, null keys and the handling of a value outside the pivot values on an engine were not checked: the reference refuses the last two and the tests compare rows after sorting where the order is not the point.
 
 Tests: tests/test_mquery.py, tests/test_tmdlread_queries.py, tests/test_contract_queries.py, tests/test_mref.py and tests/test_mref_data.py.
+
+## Calculation groups
+
+Status: built as text and checked in Python. The calculation group has not been run on an engine (docs/limits.md, "Calculation groups were not run on an engine").
+
+The table TimeCalc holds one calculation group with precedence 10. Its columns are Name and the hidden Ordinal. The items, in file order:
+
+| Item | Expression | Format string |
+| --- | --- | --- |
+| Current | `SELECTEDMEASURE()` | none |
+| YTD | `CALCULATE(SELECTEDMEASURE(), DATESYTD(DimDate[date]))` | none |
+| PriorYear | `CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR(DimDate[date]))` | none |
+| YoYPercent | `DIVIDE(SELECTEDMEASURE() - CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR(DimDate[date])), CALCULATE(SELECTEDMEASURE(), SAMEPERIODLASTYEAR(DimDate[date])))` | `"0.0%"` |
+
+The grammar (src/finkit/calcgroup.py): a term is `SELECTEDMEASURE()` or `CALCULATE(SELECTEDMEASURE(), F)`; F is `DATESYTD(Table[column])`, `SAMEPERIODLASTYEAR(Table[column])` or `DATEADD(Table[column], N, UNIT)`, N a whole number from -999 to 999 except zero, UNIT one of MONTH, QUARTER and YEAR; an item is a term, `DIVIDE(T, T)` or `DIVIDE(T - T, T)`. Spaces are exactly as shown. A format string definition is one of `"0%"`, `"0.0%"`, `"0.00%"`, `"#,0"`, `"#,0.00"` and `SELECTEDMEASUREFORMATSTRING()`. An item expression has at most 1000 characters, a format string at most 100, and a group at most 50 items. A column in an item must exist in the model and be a date column.
+
+What the reference (src/finkit/calcview.py) states, on a series of whole numbers keyed by month (YYYY-MM), where a missing month is blank. It reads `DimDate[date]` only and refuses an item that names another column.
+
+- Current: the value of the month.
+- Year to date: the sum of the values from January of the year to the month; blank when there are none.
+- A shift (prior year or `DATEADD`): the value of the month that many months away; blank when missing.
+- `DIVIDE(T - T, T)` and `DIVIDE(T, T)`: blank when the divisor is blank or zero, and blank when the numerator is blank; a difference with one blank side counts that side as zero. The result is an exact fraction.
+
+Tests: tests/test_calcgroup.py, tests/test_tmdlread_calc.py, tests/test_contract_calc.py and tests/test_calcview.py.
 
 ## reference
 

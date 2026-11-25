@@ -55,6 +55,24 @@ Not checked:
 
 Check: `pytest --no-cov tests/test_mquery.py tests/test_tmdlread_queries.py tests/test_contract_queries.py tests/test_mref.py tests/test_mref_data.py tests/test_docs_queries.py`. In tests/test_mref.py, `test_unpivot_of_pivot_returns_the_same_rows`, `test_append_adds_the_row_counts_and_keeps_the_order` and `test_merge_left_keeps_the_left_rows_when_right_keys_are_unique` are the property tests. In tests/test_mref_data.py, `test_budget_unpivot_of_the_wide_table_equals_the_budget_rows` compares the reference with the raw budget file. `test_a_circle_of_queries_is_refused` in tests/test_mquery.py and `test_a_bad_query_or_partition_stops_the_reader` in tests/test_tmdlread_queries.py show the planted breaks.
 
+## Calculation groups were not run on an engine
+
+The model has one calculation group, TimeCalc, with the items Current, YTD, PriorYear and YoYPercent, written as TMDL text. No engine has loaded it, so nothing here says what a visual shows when an item is picked. What exists is a grammar check (src/finkit/calcgroup.py) and a Python reference that applies an item to a monthly series (src/finkit/calcview.py). Neither one executes DAX.
+
+Not checked on an engine:
+
+- What each item returns, and how it interacts with a measure that already changes the date filter, such as the YTD measure, or that is not an amount, such as Variance Percent.
+- The year. `DATESYTD` has no year end argument here, so the reference restarts the year to date in January. The YTD measure of the model restarts at the fiscal start month, so the two differ when FiscalStartMonth is not January.
+- Series that are cumulative. The reference adds the values of the series, so for a balance sheet line it does not state what an engine returns.
+- Blank values. In the reference a missing prior year gives a blank percent, a zero prior year gives a blank percent and a missing current value with a prior value gives minus one. Engine blank handling was not checked.
+- Dates. The reference works on whole months of a series. Partial months, days with no postings and the dates that an engine keeps in `SAMEPERIODLASTYEAR` and `DATEADD` were not checked.
+- The format string. The reference applies none, and how an engine shows `"0.0%"` was not checked.
+- The ordinal and precedence of the items, and whether an engine needs the `discourageImplicitMeasures` line.
+
+The TMDL round trip: `bash scripts/tmdl_check_docker.sh` printed `tmdl: PASS` with the TimeCalc table present (run locally on 2026-11-25 in a copy of tools, model and scripts, not in CI, no log stored). It shows that the serializer reads the files and writes the same text, not that an engine runs them.
+
+Check: `pytest --no-cov tests/test_calcgroup.py tests/test_tmdlread_calc.py tests/test_contract_calc.py tests/test_calcview.py tests/test_docs_calc.py`. In tests/test_calcview.py, `test_year_to_date_restarts_in_january_by_hand`, `test_year_to_date_adds_the_values_of_any_series`, `test_a_zero_prior_year_gives_blank` and `test_a_blank_current_with_a_prior_value_is_minus_one` pin the rules above. In tests/test_contract_calc.py, `test_a_changed_item_fails_until_the_snapshot_changes` shows the gate. The round trip needs Docker: `bash scripts/tmdl_check_docker.sh`.
+
 ## No model hygiene analyzer is run in CI
 
 No model hygiene analyzer is run in CI. The manual steps, which use your own install, are in docs/best-practice-rules.md, and the reasons are in docs/adr/0010-best-practice-rules-manual.md. No result from one is claimed.
