@@ -33,6 +33,8 @@ PRECEDENCE_RE = re.compile(r"\t\tprecedence: (0|[1-9][0-9]{0,3})")
 ITEM_RE = re.compile(r"\t\tcalculationItem ([A-Za-z][A-Za-z0-9_]*) = (\S.*)")
 FORMAT_LINE_RE = re.compile(r"\t\t\tformatStringDefinition = (\S.*)")
 MAX_ITEMS = 50
+MAX_ITEM_NAME = 100
+MAX_GROUPS = 10
 DISCOURAGE = "discourageImplicitMeasures"
 GROUP_COLUMNS = (
     ("Name", "string", "", "none", "Name", False, False, "Ordinal"),
@@ -195,6 +197,8 @@ def _start(line: str) -> tuple[_Item | None, bool]:
 def _set(item: _Item, line: str, file: str, number: int) -> None:
     if item.kind == "partition":
         if line == "\t\tsource =":
+            if item.in_source:
+                raise _fail(file, number, "source appears twice")
             item.in_source = True
             return
         found = re.fullmatch(r"\t\tmode: (\w+)", line)
@@ -212,6 +216,13 @@ def _set(item: _Item, line: str, file: str, number: int) -> None:
     if key in item.props:
         raise _fail(file, number, f"{key} appears twice")
     item.props[key] = value or "true"
+
+
+def _check_item_name(name: str) -> None:
+    if len(name) > MAX_ITEM_NAME:
+        raise ValueError(
+            f"calculation item name is longer than {MAX_ITEM_NAME} characters"
+        )
 
 
 class _Group:
@@ -247,9 +258,10 @@ class _Group:
     def _item(self, name: str, expression: str, file: str, number: int) -> None:
         if len(self.items) == MAX_ITEMS:
             raise _fail(file, number, f"more than {MAX_ITEMS} calculation items")
-        if any(x.name == name for x in self.items):
+        if any(x.name.casefold() == name.casefold() for x in self.items):
             raise _fail(file, number, f"calculation item {_shown(name)} appears twice")
         try:
+            _check_item_name(name)
             parse_calculation(expression)
         except ValueError as e:
             raise _fail(file, number, str(e)) from None
@@ -307,6 +319,8 @@ def parse_table(text: str, file: str) -> Table:
             if current is not None:
                 items.append(current)
             elif prop is not None:
+                if any(x.startswith(f"{prop.group(1)}: ") for x in properties):
+                    raise _fail(file, number, f"{prop.group(1)} appears twice")
                 properties.append(f"{prop.group(1)}: {prop.group(2)}")
             else:
                 raise _fail(file, number, "unexpected text")
@@ -337,11 +351,11 @@ def _build(
     partitions: list[Partition] = []
     seen: set[tuple[str, str]] = set()
     for item in items:
-        if (item.kind, item.name) in seen:
+        if (item.kind, item.name.casefold()) in seen:
             raise ValueError(
                 f"{plain(file)}: {item.kind} {ascii(item.name[:80])} appears twice"
             )
-        seen.add((item.kind, item.name))
+        seen.add((item.kind, item.name.casefold()))
         if item.kind == "measure":
             if not item.lines:
                 raise ValueError(
@@ -454,6 +468,7 @@ def parse_head(
 ) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     settings: list[str] = []
     refs: dict[str, list[str]] = {"table": [], "role": []}
+    keys: set[str] = set()
     lines = text.split("\n")
     found = HEAD_RE.fullmatch(lines[0])
     if found is None or found.group(1) != word:
@@ -463,7 +478,13 @@ def parse_head(
         ref = REF_RE.fullmatch(line)
         if line == "":
             continue
-        if line == f"\t{DISCOURAGE}" and word == "model":
+        flag = line == f"\t{DISCOURAGE}" and word == "model"
+        if flag or prop is not None:
+            key = DISCOURAGE if prop is None else prop.group(1)
+            if key.casefold() in keys:
+                raise _fail(file, number, f"{key} appears twice")
+            keys.add(key.casefold())
+        if flag:
             settings.append(f"{word} {DISCOURAGE}")
         elif prop is not None:
             settings.append(f"{word} {prop.group(1)}: {prop.group(2)}")
@@ -508,9 +529,9 @@ def parse_expressions(
 def _first_repeat(names: list[str]) -> str | None:
     seen: set[str] = set()
     for name in names:
-        if name in seen:
+        if name.casefold() in seen:
             return name
-        seen.add(name)
+        seen.add(name.casefold())
     return None
 
 
@@ -580,7 +601,12 @@ def _column_facts(c: Column) -> tuple[str, str, str, str, str, bool, bool, str]:
     )
 
 
-def _check_group(model: Model, table: Table, group: CalcGroup) -> None:
+def _check_group(
+    table: Table,
+    group: CalcGroup,
+    tables: set[str],
+    types: dict[tuple[str, str], str],
+) -> None:
     start = f"calculation group {_shown(table.name)}"
     if table.measures or table.partitions or table.properties:
         raise ValueError(f"{start}: only the Name and Ordinal columns are accepted")
@@ -589,20 +615,30 @@ def _check_group(model: Model, table: Table, group: CalcGroup) -> None:
     again = _first_repeat([x.name for x in group.items])
     if again is not None:
         raise ValueError(f"{start}: item {_shown(again)} appears twice")
-    by_name = {t.name: t for t in model.tables}
     for item in group.items:
+        _check_item_name(item.name)
         where = f"{start}: item {_shown(item.name)}"
         if item.format_string:
             check_format_string(item.format_string)
         for name, column in columns_of(parse_calculation(item.expression)):
             shown = _shown(f"{name}.{column}")
-            if name not in by_name:
+            if name not in tables:
                 raise ValueError(f"{where}: table {_shown(name)} is not in the model")
-            found = [c for c in by_name[name].columns if c.name == column]
-            if not found:
+            if (name, column) not in types:
                 raise ValueError(f"{where}: column {shown} is not in the model")
-            if found[0].data_type != "dateTime":
+            if types[(name, column)] != "dateTime":
                 raise ValueError(f"{where}: column {shown} is not a date column")
+
+
+def _check_group_links(model: Model, groups: set[str]) -> None:
+    for r in model.relationships:
+        for end in (r.from_column, r.to_column):
+            if unquote(end.partition(".")[0]).casefold() in groups:
+                shown = _shown(f"{r.from_column} -> {r.to_column}")
+                raise ValueError(
+                    f"relationship {shown}: a calculation group table cannot "
+                    "have a relationship"
+                )
 
 
 def check_calc_groups(model: Model) -> None:
@@ -617,11 +653,16 @@ def check_calc_groups(model: Model) -> None:
     groups = [(t, t.group) for t in model.tables if t.group is not None]
     if groups and f"model {DISCOURAGE}" not in model.settings:
         raise ValueError(f"model: a calculation group needs {DISCOURAGE}")
+    if len(groups) > MAX_GROUPS:
+        raise ValueError(f"model: more than {MAX_GROUPS} calculation groups")
     again = _first_repeat([str(g.precedence) for _, g in groups])
     if again is not None:
         raise ValueError(f"model: calculation group precedence {again} appears twice")
+    _check_group_links(model, {t.name.casefold() for t, _ in groups})
+    tables = {t.name for t in model.tables}
+    types = {(t.name, c.name): c.data_type for t in model.tables for c in t.columns}
     for table, group in groups:
-        _check_group(model, table, group)
+        _check_group(table, group, tables, types)
 
 
 def check_expressions(model: Model) -> None:

@@ -270,16 +270,16 @@ def check_queries(
     if len(queries) > MAX_QUERIES:
         raise ValueError(f"model: more than {MAX_QUERIES} queries")
     names = [q.name for q in queries]
-    taken = set(parameters)
+    folded = {p.casefold() for p in parameters}
     seen: set[str] = set()
     for q in queries:
         if NAME_RE.fullmatch(q.name) is None or q.name in RESERVED | {"_"}:
             raise _fail(q.name, "the name is not accepted")
-        if q.name in seen:
+        if q.name.casefold() in seen:
             raise _fail(q.name, "appears twice")
-        if q.name in taken:
+        if q.name.casefold() in folded:
             raise _fail(q.name, "has the name of a parameter")
-        seen.add(q.name)
+        seen.add(q.name.casefold())
     shared = frozenset(names) | frozenset(parameters)
     uses = {q.name: check_query(q, shared) for q in queries}
     _circles(uses)

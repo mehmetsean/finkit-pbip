@@ -1,5 +1,7 @@
 import re
 import shutil
+import time
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -8,16 +10,21 @@ from hypothesis import event, given
 from hypothesis import strategies as st
 
 from finkit.tmdlread import (
+    MAX_GROUPS,
+    MAX_ITEM_NAME,
     MAX_ITEMS,
     CalcGroup,
     CalcItem,
     Column,
+    Measure,
     Model,
     Permission,
+    Relationship,
     Role,
     Table,
     check_calc_groups,
     check_roles,
+    check_unique,
     parse_head,
     parse_table,
     read_model,
@@ -133,6 +140,27 @@ def test_a_table_without_a_group_has_none() -> None:
         ),
         (HEAD + ONE + ONE, "T.tmdl: line 6: calculation item 'A' appears twice"),
         (
+            HEAD + ONE + f"\t\tcalculationItem a = {S}\n",
+            "T.tmdl: line 6: calculation item 'a' appears twice",
+        ),
+        (
+            HEAD + ONE + f"\t\tcalculationItem B = {S}\n" + ONE,
+            "T.tmdl: line 7: calculation item 'A' appears twice",
+        ),
+        (
+            "table T\n\n\tdataCategory: Time\n\tdataCategory: Time\n",
+            "T.tmdl: line 4: dataCategory appears twice",
+        ),
+        (
+            "table T\n\n\tpartition p = m\n\t\tmode: import\n\t\tsource =\n"
+            "\t\t\t\tx\n\t\tsource =\n",
+            "T.tmdl: line 7: source appears twice",
+        ),
+        (
+            "table T\n\n\tcolumn a\n\n\tcolumn A\n",
+            "T.tmdl: column 'A' appears twice",
+        ),
+        (
             HEAD + "\t\t\tordinal: 0\n",
             "T.tmdl: line 5: ordinal lines are not accepted, the order of the items is the "
             "order",
@@ -174,6 +202,73 @@ def test_the_flag_is_read_in_the_model_file_only() -> None:
         )
     with fails("model.tmdl: line 2: unexpected text"):
         parse_head("model Model\n\tisHidden\n", "model.tmdl", "model")
+
+
+def test_the_item_name_cap_is_exact() -> None:
+    long = "a" * MAX_ITEM_NAME
+    group = parse_table(HEAD + f"\t\tcalculationItem {long} = {S}\n", "T.tmdl").group
+    assert group is not None and group.items[0].name == long
+    with fails(
+        f"T.tmdl: line 5: calculation item name is longer than {MAX_ITEM_NAME} "
+        "characters"
+    ):
+        parse_table(HEAD + f"\t\tcalculationItem {long}a = {S}\n", "T.tmdl")
+    assert MAX_ITEM_NAME == 100
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "\t\tdiscourageImplicitMeasures",
+        "discourageImplicitMeasures",
+        "\tdiscourageImplicitMeasuresX",
+        "\tXdiscourageImplicitMeasures",
+        "\tdiscourageImplicitMeasures ",
+    ],
+)
+def test_other_forms_of_the_flag_are_refused(line: str) -> None:
+    with fails("model.tmdl: line 2: unexpected text"):
+        parse_head(f"model Model\n{line}\n", "model.tmdl", "model")
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "key"),
+    [
+        ("discourageImplicitMeasures", "discourageImplicitMeasures", None),
+        ("discourageImplicitMeasures", "discourageImplicitMeasures: false", None),
+        ("discourageImplicitMeasures: false", "discourageImplicitMeasures", None),
+        ("culture: en-US", "culture: en-US", "culture"),
+        ("culture: en-US", "culture: de-DE", "culture"),
+        ("culture: en-US", "Culture: de-DE", "Culture"),
+        ("sourceQueryCulture: x", "sourceQueryCulture: y", "sourceQueryCulture"),
+    ],
+)
+def test_a_repeated_head_line_is_refused(
+    first: str, second: str, key: str | None
+) -> None:
+    text = f"model Model\n\t{first}\n\t{second}\n"
+    key = key or "discourageImplicitMeasures"
+    with fails(f"model.tmdl: line 3: {key} appears twice"):
+        parse_head(text, "model.tmdl", "model")
+
+
+def test_a_repeated_database_line_is_refused() -> None:
+    text = "database D\n\tcompatibilityLevel: 1600\n\tcompatibilityLevel: 1500\n"
+    with fails("database.tmdl: line 3: compatibilityLevel appears twice"):
+        parse_head(text, "database.tmdl", "database")
+
+
+@pytest.mark.parametrize(
+    ("line", "key"),
+    [
+        ("\tdiscourageImplicitMeasures\n", "discourageImplicitMeasures"),
+        ("\tculture: en-US\n", "culture"),
+    ],
+)
+def test_a_repeated_line_stops_the_reader(tmp_path: Path, line: str, key: str) -> None:
+    target = copy_model(tmp_path, "model.tmdl", line, line + line)
+    with pytest.raises(ValueError, match=f"^model.tmdl: line [0-9]+: {key} appears"):
+        read_model(target)
 
 
 def copy_model(tmp_path: Path, path: str, old: str, new: str) -> Path:
@@ -219,6 +314,13 @@ SHAPE = "calculation group 'TimeCalc': only the Name and Ordinal columns are acc
             "model: a calculation group needs discourageImplicitMeasures",
         ),
         (FILE, "\t\tisHidden\n", "", SHAPE),
+        (
+            "relationships.tmdl",
+            "\tfromColumn: FactGL.account_id\n",
+            "\tfromColumn: TimeCalc.Name\n",
+            "relationship 'TimeCalc.Name -> DimAccount.account_id': a calculation "
+            "group table cannot have a relationship",
+        ),
         (
             FILE,
             "\n\tcolumn Name\n",
@@ -325,7 +427,7 @@ formats = st.sampled_from(["", '"0%"', '"#,0.00"'])
         st.tuples(item_names, expressions, formats),
         min_size=1,
         max_size=6,
-        unique_by=lambda x: x[0],
+        unique_by=lambda x: x[0].casefold(),
     ),
 )
 def test_written_groups_are_read_back(
@@ -369,3 +471,162 @@ def test_any_lines_are_read_or_refused_with_a_value_error(body: list[str]) -> No
         assert str(e).startswith("T.tmdl: ")
     else:
         event("read")
+
+
+GROUP_COLUMN_CHANGES: list[tuple[int, Callable[[Column], Column]]] = [
+    (0, lambda c: replace(c, name="Other", sort_by="")),
+    (0, lambda c: replace(c, data_type="int64")),
+    (0, lambda c: replace(c, format_string="0")),
+    (0, lambda c: replace(c, summarize_by="sum")),
+    (0, lambda c: replace(c, source="x")),
+    (0, lambda c: replace(c, hidden=True)),
+    (0, lambda c: replace(c, key=True)),
+    (0, lambda c: replace(c, sort_by="")),
+    (1, lambda c: replace(c, key=True)),
+    (1, lambda c: replace(c, summarize_by="sum")),
+]
+
+
+@pytest.mark.parametrize(("at", "change"), GROUP_COLUMN_CHANGES)
+def test_every_fact_of_the_group_columns_is_checked(
+    at: int, change: Callable[[Column], Column]
+) -> None:
+    model = shipped()
+    tables = []
+    for table in model.tables:
+        if table.group is not None:
+            columns = list(table.columns)
+            columns[at] = change(columns[at])
+            table = replace(table, columns=tuple(columns))
+        tables.append(table)
+    with fails(SHAPE):
+        check_calc_groups(replace(model, tables=tuple(tables)))
+
+
+def built(*groups: Table, links: tuple[Relationship, ...] = ()) -> Model:
+    date = Table("DimDate", (Column("date", "dateTime", ""),), ())
+    return Model((date, *groups), links, ("model discourageImplicitMeasures",))
+
+
+def group_table(name: str, precedence: int, *items: CalcItem) -> Table:
+    columns = (
+        Column("Name", "string", "", "none", "Name", sort_by="Ordinal"),
+        Column("Ordinal", "int64", "0", "none", "Ordinal", hidden=True),
+    )
+    group = CalcGroup(precedence, items or (CalcItem("A", S),))
+    return Table(name, columns, (), group=group)
+
+
+@pytest.mark.parametrize("kind", ["int64", "double", "string", "boolean", ""])
+def test_a_column_of_another_type_is_not_a_date_column(kind: str) -> None:
+    table = group_table("G", 1, CalcItem("A", PY))
+    other = Table("DimDate", (Column("date", kind, ""),), ())
+    model = Model((other, table), (), ("model discourageImplicitMeasures",))
+    with fails(
+        "calculation group 'G': item 'A': column 'DimDate.date' is not a date column"
+    ):
+        check_calc_groups(model)
+
+
+def test_the_item_checks_of_a_built_model() -> None:
+    with fails("calculation group 'G': item 'a' appears twice"):
+        check_calc_groups(
+            built(group_table("G", 1, CalcItem("A", S), CalcItem("a", S)))
+        )
+    check_calc_groups(built(group_table("G", 1, CalcItem("a" * MAX_ITEM_NAME, S))))
+    with fails("calculation item name is longer than 100 characters"):
+        check_calc_groups(
+            built(group_table("G", 1, CalcItem("a" * (MAX_ITEM_NAME + 1), S)))
+        )
+
+
+def test_the_group_cap_is_exact() -> None:
+    tables = [group_table(f"G{i}", i) for i in range(MAX_GROUPS + 1)]
+    check_calc_groups(built(*tables[:MAX_GROUPS]))
+    with fails("model: more than 10 calculation groups"):
+        check_calc_groups(built(*tables))
+
+
+@pytest.mark.parametrize(
+    ("source", "target", "active"),
+    [
+        ("G.Name", "DimDate.date", True),
+        ("DimDate.date", "G.Name", True),
+        ("DimDate.date", "G.Name", False),
+        ("'G'.Name", "DimDate.date", True),
+        ("g.Name", "DimDate.date", True),
+    ],
+)
+def test_a_relationship_with_a_group_table_is_refused(
+    source: str, target: str, active: bool
+) -> None:
+    link = Relationship(source, target, "many", "one", "oneDirection", active)
+    with fails(
+        f"relationship {ascii(f'{source} -> {target}')}: a calculation group table "
+        "cannot have a relationship"
+    ):
+        check_calc_groups(built(group_table("G", 1), links=(link,)))
+
+
+def test_many_columns_and_the_most_items_are_checked_fast() -> None:
+    wide = Table(
+        "DimDate",
+        (
+            *(Column(f"c{i}", "string", "") for i in range(50_000)),
+            Column("date", "dateTime", ""),
+        ),
+        (),
+    )
+    items = tuple(CalcItem(f"A{i}", PY) for i in range(MAX_ITEMS))
+    groups = [group_table(f"G{i}", i, *items) for i in range(MAX_GROUPS)]
+    model = Model((wide, *groups), (), ("model discourageImplicitMeasures",))
+    start = time.perf_counter()
+    check_calc_groups(model)
+    assert time.perf_counter() - start < 5
+
+
+@pytest.mark.parametrize(
+    ("model", "message"),
+    [
+        (
+            Model((Table("A", (), ()), Table("a", (), ())), ()),
+            "model: table 'a' appears twice",
+        ),
+        (
+            Model(
+                (
+                    Table(
+                        "A",
+                        (Column("c", "string", ""), Column("C", "string", "")),
+                        (),
+                    ),
+                ),
+                (),
+            ),
+            "model: column 'C' appears twice in 'A'",
+        ),
+        (
+            Model(
+                (
+                    Table("A", (), (Measure("m", "1", "", False),)),
+                    Table("B", (), (Measure("M", "1", "", False),)),
+                ),
+                (),
+            ),
+            "model: measure 'M' appears twice",
+        ),
+        (
+            Model((), (), roles=(Role("R", ()), Role("r", ()))),
+            "model: role 'r' appears twice",
+        ),
+        (
+            Model((), (), parameters=("P | [a]", "p | [a]")),
+            "model: parameter 'p' appears twice",
+        ),
+    ],
+)
+def test_model_names_differ_by_more_than_letter_case(
+    model: Model, message: str
+) -> None:
+    with fails(message):
+        check_unique(model)
