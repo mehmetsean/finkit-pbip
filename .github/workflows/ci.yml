@@ -31,6 +31,7 @@ jobs:
       - run: ruff format --check .
       - run: mypy --strict src
       - run: pytest
+      - run: finkit site --out "$RUNNER_TEMP/site"
       - run: finkit check model/FinKit.SemanticModel --contract contract
 
   tmdl:

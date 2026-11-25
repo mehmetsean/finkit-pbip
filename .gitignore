@@ -20,3 +20,4 @@ bin/
 obj/
 core
 !mapping/*.csv
+site/
