@@ -1,6 +1,6 @@
 # ADR 2: Data-driven statement layout
 
-Status: accepted. The account map (mapping/statement_map.csv and its loader) is built. The bridge and the layout graph are not built yet.
+Status: accepted. The account map, the layout graph (mapping/layout.csv and mapping/bridge.csv) and the Python side that reads them are built. The DAX side is planned.
 
 Context: statements need subtotals and signs. One measure per line would repeat logic in DAX and in Python.
 
@@ -10,4 +10,4 @@ Options:
 
 Decision: the second option. Most of the finance logic is planned to live in data that both sides read.
 
-Consequences: the layout is planned to be a graph. It is planned to be checked for cycles and orphan lines.
+Consequences: the layout is a graph. It is checked for cycles, orphan lines and the other errors listed in docs/mapping.md, with a test for each.
