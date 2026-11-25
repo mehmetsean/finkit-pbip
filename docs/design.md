@@ -39,10 +39,10 @@ Chosen design: one `evaluate` function computes every statement line, for actual
 n journal lines, a accounts, p periods, L layout lines, E bridge edges, m invoices and settlements, q parties.
 
 - Layout check and sort: O(L + E) for the checks and the Kahn pass, plus O(L log L) for the heap that picks the smallest line_id among the ready lines and O(a log a) to sort the map rows, so that errors are the same for any row order. Total O(L log L + a log a + E). A cycle is found by walking one stuck line to its stuck children, O(L + E).
-- Natural amounts: O(n) with hash maps, memory O(L p).
+- Natural amounts (built): O(n) with hash maps, memory O(L p) in total (built).
 - Evaluation: O((L + E) p) for actual, the same for budget.
 - Cash flow: O(n + a).
 - Aging: O(m), plus O(q log q) when the files are written sorted.
 - Identities: O(n + m + a + p), plus O(p) for the layout totals.
 
-The reference was not timed and no speed claim is made. The rest of the planned algorithms are in docs/spec.md, "Complexity". The built file check reads each file once, so its cost grows with the number of files and bytes. With n rows over all source tables, the loader is designed to read each file once and check keys with hash maps, so its work is designed to grow linearly with n. `build-data` is designed to sort each output table by key and to compute the open amounts in one pass over the settlements and one over the invoices. Neither has been timed or compared with a baseline; no speed claim is made.
+The reference was not timed and no speed claim is made. The rest of the planned algorithms are in docs/spec.md, "Complexity". The built file check reads each file once, so its cost grows with the number of files and bytes. With n rows over all source tables, the loader reads each file once and checks keys with hash maps, so its work grows linearly with n. `build-data` sorts each output table by key and computes the open amounts in one pass over the settlements and one over the invoices. Neither has been timed or compared with a baseline; no speed claim is made.

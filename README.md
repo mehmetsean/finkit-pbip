@@ -51,7 +51,7 @@ ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit ch
 - The model has one table and one measure. No DAX has been run on a real engine.
 - The TMDL check ran on Linux aarch64 in Docker. It has not been run on Linux x64.
 - Power BI Desktop was not used.
-- The reference computes the numbers in Python only. The model has no DAX that uses them yet, and the DuckDB reference is planned. The identity net income equals the change in retained earnings after close is not built, because synthbiz writes no closing entries.
+- The reference computes the numbers in Python only. The model has no DAX that uses them yet, and the DuckDB reference is planned. The identity net income equals the change in retained earnings after close is not built. The reference assumes the journal has no closing entries, so current earnings are cumulative net income.
 - Balance sheet lines are cumulative from the first period in the journal, with no opening balances and no closing entries. A month with no postings is not listed.
 - The shipped statement map, layout and bridge fit the synthbiz 0.3.0 chart of accounts only. Another chart needs its own map.
 - The loader reads whole files into memory and caps the rows and bytes it accepts (see the constants at the top of src/finkit/io.py). Files are opened without following links, only regular files are read, and bytes are counted while reading.

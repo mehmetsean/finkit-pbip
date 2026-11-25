@@ -164,7 +164,7 @@ Check it on synthetic data:
 - open receivables equal the control account: the subledger against the AR_CONTROL accounts, with postings up to the as-of date.
 - open payables equal the control account: the same for AP_CONTROL.
 
-All of them hold on the synthbiz 0.3.0 samples for seeds 42, 101 and 102 (tests/test_synthbiz_reference.py). The identity "net income equals the change in retained earnings after close" is not built, because the synthbiz output has no closing entries and current earnings are cumulative here.
+All of them hold on the synthbiz 0.3.0 samples for seeds 42, 101 and 102 (tests/test_synthbiz_reference.py). The identity "net income equals the change in retained earnings after close" is not built. The reference assumes the journal has no closing entries, so current earnings are cumulative net income.
 
 ## Known limits of the data path
 
