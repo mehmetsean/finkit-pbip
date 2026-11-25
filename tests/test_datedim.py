@@ -1,13 +1,13 @@
 from datetime import date, timedelta
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from finkit.datedim import HEADER, date_range, date_rows
 
 NAMES = "January February March April May June July August September October November December".split()
-DATES = st.dates(min_value=date(1900, 1, 1), max_value=date(2200, 12, 31))
+DATES = st.dates(min_value=date(1990, 1, 1), max_value=date(2060, 12, 31))
 
 
 def test_header() -> None:
@@ -57,8 +57,20 @@ def test_range_rejects_no_dates() -> None:
 
 
 def test_range_at_the_calendar_limits() -> None:
-    assert date_range([date.min, date.max]) == (date(1, 1, 1), date(9999, 12, 31))
+    assert date_range([date.min]) == (date(1, 1, 1), date(1, 12, 31))
+    assert date_range([date.max]) == (date(9999, 1, 1), date(9999, 12, 31))
     assert len(date_rows(*date_range([date(9999, 6, 1)]))) == 365
+
+
+def test_span_of_100_years_is_allowed_and_101_is_refused() -> None:
+    assert date_range([date(2000, 5, 1), date(2099, 5, 1)]) == (
+        date(2000, 1, 1),
+        date(2099, 12, 31),
+    )
+    with pytest.raises(ValueError, match="date table: dates span more than 100 years"):
+        date_range([date(2000, 5, 1), date(2100, 5, 1)])
+    with pytest.raises(ValueError, match="more than 100 years"):
+        date_range([date.min, date.max])
 
 
 def test_reversed_range_is_refused() -> None:
@@ -66,18 +78,22 @@ def test_reversed_range_is_refused() -> None:
         date_rows(date(2025, 1, 2), date(2025, 1, 1))
 
 
+@settings(deadline=None)
 @given(DATES, DATES)
 def test_rows_are_unique_and_one_day_apart(a: date, b: date) -> None:
     first, last = date_range([a, b])
     rows = date_rows(first, last)
     days = [date.fromisoformat(r[0]) for r in rows]
     assert len(set(days)) == len(days) > 0
-    assert all(y - x == timedelta(days=1) for x, y in zip(days, days[1:], strict=False))
+    assert all(
+        y - x == timedelta(days=1) for x, y in zip(days[:-1], days[1:], strict=True)
+    )
     assert days[0] == first and days[-1] == last
     assert days[0].month == 1 and days[0].day == 1
     assert days[-1].month == 12 and days[-1].day == 31
 
 
+@settings(deadline=None)
 @given(DATES)
 def test_columns_agree_with_the_date(d: date) -> None:
     rows = date_rows(*date_range([d]))

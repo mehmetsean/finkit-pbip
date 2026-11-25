@@ -194,3 +194,20 @@ def test_cli_layout_alone_is_an_error(
     assert main([*args, "--layout", str(layout)]) == 1
     err = capsys.readouterr().err
     assert err == "Error: give both the layout file and the bridge file, or neither\n"
+
+
+def test_empty_journal_builds_with_layout_and_bridge(tmp_path: Path) -> None:
+    source, map_path, layout, bridge = setup(tmp_path)
+    header = (source / "journal_lines.csv").read_text(encoding="utf-8").splitlines()[0]
+    (source / "journal_lines.csv").write_text(header + "\n", encoding="utf-8")
+    out = tmp_path / "out"
+    kept = {"layout_path": layout, "bridge_path": bridge}
+    message = "no journal lines: give an as-of date"
+    with pytest.raises(ValueError, match=re.escape(message)):
+        build_data(source, map_path, out, **kept)
+    assert not out.exists()
+    counts = build_data(source, map_path, out, as_of=date(2030, 6, 1), **kept)
+    assert counts["FactGL.csv"] == 0
+    assert counts["DimStatementLine.csv"] == 9
+    rows = read(out / "DimDate.csv")
+    assert rows[1][0] == "2025-01-01" and rows[-1][0] == "2030-12-31"

@@ -154,7 +154,9 @@ def test_columns_match_csv_headers(data: Path, tables: dict[str, Table]) -> None
         assert typed is not None, name
         pairs = re.findall(r'\{"(\w+)", ([\w. ]+)\}', typed.group(1))
         assert [p[0] for p in pairs] == header, name
-        for (column, m_type), col in zip(pairs, table.columns, strict=False):
+        for (column, m_type), col in zip(
+            pairs, table.columns[: len(pairs)], strict=True
+        ):
             assert col.source == column
             assert TYPE_OF[m_type] == col.data_type, (name, column)
 
@@ -271,3 +273,48 @@ def test_statement_line_and_bridge_files_match_the_mapping_files(data: Path) -> 
     bridge = read_csv(MAPPING / "bridge.csv")
     assert sorted(edge_key(r) for r in edges) == sorted(edge_key(r) for r in bridge)
     assert len(edges) > 0
+
+
+def test_many_side_key_columns_have_no_blanks(data: Path) -> None:
+    for left, _ in RELATIONSHIPS:
+        values = column_values(data, left)
+        assert len(values) > 0, left
+        assert "" not in values, left
+
+
+def test_budget_period_start_is_the_first_day_of_the_period(
+    tables: dict[str, Table],
+) -> None:
+    made = (
+        'Table.AddColumn(Typed, "period_start", each #date('
+        "Number.FromText(Text.Start([period], 4)), "
+        "Number.FromText(Text.End([period], 2)), 1), type date)"
+    )
+    assert made in tables["FactBudget"].query
+
+
+def paths(edges: list[tuple[str, str]], start: str, end: str) -> int:
+    count = 0
+    stack = [(start, (start,))]
+    while stack:
+        here, seen = stack.pop()
+        if here == end:
+            count += 1
+            continue
+        for a, b in edges:
+            if a == here and b not in seen:
+                stack.append((b, (*seen, b)))
+    return count
+
+
+def test_at_most_one_filter_path_between_two_tables() -> None:
+    edges = [(b.split(".")[0], a.split(".")[0]) for a, b in RELATIONSHIPS]
+    assert len(edges) == len(RELATIONSHIPS)
+    for start in TABLES:
+        for end in TABLES:
+            if start != end:
+                assert paths(edges, start, end) <= 1, (start, end)
+
+
+def test_path_counter_sees_two_paths() -> None:
+    assert paths([("A", "B"), ("A", "C"), ("C", "B")], "A", "B") == 2

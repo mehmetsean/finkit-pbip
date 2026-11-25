@@ -80,7 +80,7 @@ It writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor
 
 - DimAccount.csv: the chart joined to the map.
 - FactGL.csv: the journal lines with period and amount_cents (debit minus credit).
-- DimDate.csv (with `--layout` and `--bridge`): one row per day for every whole calendar year from the first to the last date in the data (journal dates, budget periods, invoice and due dates, settlement dates and the as-of date), with columns date, year, quarter, month, month_name (English) and period (YYYY-MM). It is exact for leap years and century years (tests/test_datedim.py).
+- DimDate.csv (with `--layout` and `--bridge`): one row per day for every whole calendar year from the first to the last date in the data (journal dates, budget periods, invoice and due dates, settlement dates and the as-of date), with columns date, year, quarter, month, month_name (English) and period (YYYY-MM). It is exact for leap years and century years (tests/test_datedim.py). A span of more than 100 calendar years is an error.
 - DimStatementLine.csv: the layout lines with columns line_id, statement, label and sort_order (the order column of layout.csv). BridgeStatementLine.csv: the bridge edges, columns parent_id, child_id and sign. Both are sorted by key.
 - FactAROpen.csv and FactAPOpen.csv: one row per invoice with amount_cents, settled_cents and open_cents as of the as-of date. The default as-of date is the last posting date in the journal.
 - An existing output folder that is not empty is refused unless you give `--force`. With `--force` only the file names above are replaced and nothing else is touched or deleted.
@@ -131,11 +131,11 @@ The TMDL model in model/FinKit.SemanticModel/definition has one table file per C
 Parameters (expressions.tmdl):
 
 - DataFolder: the folder that holds the ten CSV files, as a Windows style path without a trailing backslash. The committed value C:\finkit\model-data is a placeholder. Change it before you refresh.
-- FiscalStartMonth: a whole number from 1 to 12, default 1 (the model does not check the range). DimDate adds fiscal_month = ((month - start + 12) mod 12) + 1 and fiscal_year, which is the calendar year in which the fiscal year ends (with start 1, the calendar year). With start 7, July 2025 is fiscal month 1 of fiscal year 2026.
+- FiscalStartMonth: a whole number from 1 to 12, default 1 (the M code does not check the range; tests/test_fiscal_model.py checks that the committed value is from 1 to 12). DimDate adds fiscal_month = ((month - start + 12) mod 12) + 1 and fiscal_year, which is the calendar year in which the fiscal year ends (with start 1, the calendar year). With start 7, July 2025 is fiscal month 1 of fiscal year 2026.
 
 Columns that Power Query adds and no CSV has: fiscal_year and fiscal_month in DimDate, and period_start in FactBudget (the first day of the period, so the budget can relate to DimDate).
 
-Relationships (relationships.tmdl), all many to one, single direction, active. The first column is the many side.
+Relationships (relationships.tmdl), all one to many, single direction, active. The first column is the many side.
 
 | From | To |
 | --- | --- |
@@ -150,7 +150,7 @@ Relationships (relationships.tmdl), all many to one, single direction, active. T
 | DimAccount.line_id | DimStatementLine.line_id |
 | BridgeStatementLine.parent_id | DimStatementLine.line_id |
 
-The due dates and BridgeStatementLine.child_id have no relationship yet. The model has no measures. tests/test_model_tmdl.py reads the TMDL text and checks, on a synthbiz sample, that every column and its type match the CSV header, that each one side column is unique and has no blanks, and that every many side value has a match. Not checked: that Power BI loads the files and that the Power Query code for the added columns gives the values above, because no engine runs here.
+The due dates and BridgeStatementLine.child_id have no relationship yet. The model has no measures. tests/test_model_tmdl.py reads the TMDL text and checks, on a synthbiz sample, that every column and its type match the CSV header, that each one side column is unique and has no blanks, and that every many side value has a match. It also checks that no table pair has more than one filter path (following the filter direction from the one side to the many side), that no many side key column has a blank, and that the DimDate fiscal formula and the FactBudget.period_start formula have the text given in the tests. tests/test_fiscal_model.py mirrors the fiscal formula in Python and checks the worked example above. Not checked: that Power BI loads the files and that the Power Query code for the added columns gives the values above, because no engine runs here.
 
 ## reference
 

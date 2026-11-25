@@ -5,6 +5,8 @@ from datetime import date, timedelta
 
 HEADER = ("date", "year", "quarter", "month", "month_name", "period")
 
+MAX_YEARS = 100
+
 MONTH_NAMES = (
     "January",
     "February",
@@ -25,7 +27,10 @@ def date_range(dates: Iterable[date]) -> tuple[date, date]:
     days = list(dates)
     if not days:
         raise ValueError("date table: no dates to cover")
-    return date(min(days).year, 1, 1), date(max(days).year, 12, 31)
+    first, last = min(days).year, max(days).year
+    if last - first + 1 > MAX_YEARS:
+        raise ValueError(f"date table: dates span more than {MAX_YEARS} years")
+    return date(first, 1, 1), date(last, 12, 31)
 
 
 def date_rows(first: date, last: date) -> list[tuple[str, ...]]:
