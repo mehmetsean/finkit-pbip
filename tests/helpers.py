@@ -1,9 +1,12 @@
 """Test fixtures."""
 
+from bisect import bisect_left
+from datetime import date
 from pathlib import Path
 
+from finkit.aging import Aging
 from finkit.layout import Edge, Layout, LayoutLine, build_layout
-from finkit.model import MapRow
+from finkit.model import Invoice, MapRow, Settlement
 
 CHART = """account_id,account_name,account_type,normal_balance,role
 1000,Cash,ASSET,DEBIT,CASH
@@ -116,3 +119,37 @@ LAYOUT_EDGES = (
 
 def small_layout(map_rows: tuple[MapRow, ...]) -> Layout:
     return build_layout(LAYOUT_LINES, LAYOUT_EDGES, map_rows)
+
+
+BUCKET_NAMES = ("CURRENT", "D1_30", "D31_60", "D61_90", "OVER_90")
+
+
+def bucket_name(days_past_due: int) -> str:
+    return BUCKET_NAMES[bisect_left([0, 30, 60, 90], days_past_due)]
+
+
+def expected_aging(
+    invoices: tuple[Invoice, ...], settlements: tuple[Settlement, ...], as_of: date
+) -> dict[tuple[str, str], int]:
+    result: dict[tuple[str, str], int] = {}
+    for inv in invoices:
+        if inv.invoice_date > as_of:
+            continue
+        paid = 0
+        for s in settlements:
+            if s.invoice_id == inv.invoice_id and s.settle_date <= as_of:
+                paid += s.amount_cents
+        left = inv.amount_cents - paid
+        if left != 0:
+            key = (inv.party_id, bucket_name((as_of - inv.due_date).days))
+            result[key] = result.get(key, 0) + left
+    return {k: v for k, v in result.items() if v != 0}
+
+
+def actual_aging(aging: Aging) -> dict[tuple[str, str], int]:
+    return {
+        (party, bucket): cents
+        for party, buckets in aging.by_party.items()
+        for bucket, cents in buckets.items()
+        if cents != 0
+    }

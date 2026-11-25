@@ -7,6 +7,7 @@ from hypothesis import strategies as st
 from finkit.aging import BUCKETS, age_invoices, bucket_of
 from finkit.build import _open_rows
 from finkit.model import Invoice, Settlement
+from helpers import actual_aging, bucket_name, expected_aging
 
 AS_OF = date(2025, 6, 30)
 
@@ -148,6 +149,19 @@ def test_buckets_sum_to_open_balance_and_agree_with_build(
         assert sum(buckets.values()) == expected
     for bucket in BUCKETS:
         assert result.total[bucket] == sum(b[bucket] for b in result.by_party.values())
+    assert actual_aging(result) == expected_aging(invoices, settlements, AS_OF)
+
+
+@given(st.integers(min_value=-5000, max_value=5000))
+def test_bucket_function_agrees_with_the_independent_one(days: int) -> None:
+    assert bucket_of(days) == bucket_name(days)
+
+
+@pytest.mark.parametrize("days", [-1, 0, 1, 30, 31, 60, 61, 90, 91])
+def test_independent_bucket_function_on_the_edges(days: int) -> None:
+    names = {-1: "CURRENT", 0: "CURRENT", 1: "D1_30", 30: "D1_30", 31: "D31_60"}
+    names |= {60: "D31_60", 61: "D61_90", 90: "D61_90", 91: "OVER_90"}
+    assert bucket_name(days) == names[days]
 
 
 @given(st.integers(min_value=-5000, max_value=5000))
