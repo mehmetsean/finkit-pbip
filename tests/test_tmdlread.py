@@ -224,3 +224,16 @@ def test_read_model_never_raises_other_errors_with_random_modes(
         pass
     finally:
         victim.chmod(0o700)
+
+
+def test_read_model_rejects_a_folder_named_like_a_table(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    (target / "tables" / "Extra.tmdl").mkdir()
+    with fails("Extra.tmdl: not a regular file"):
+        read_model(target)
+
+
+def test_long_names_are_cut_in_messages() -> None:
+    name = "N" * 200
+    with fails(f"measure '{'N' * 80}' is empty"):
+        parse_table(f"table T\n\n\tmeasure {name} =\n\t\tformatString: 0\n", "x.tmdl")

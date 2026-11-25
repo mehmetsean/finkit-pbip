@@ -1,4 +1,4 @@
-"""Compare the reference with DAX results."""
+"""Compare results."""
 
 import csv
 import io

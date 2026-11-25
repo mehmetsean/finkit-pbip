@@ -1,4 +1,4 @@
-"""DAX query files."""
+"""DAX queries."""
 
 from dataclasses import dataclass
 

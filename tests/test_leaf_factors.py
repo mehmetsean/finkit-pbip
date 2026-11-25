@@ -49,6 +49,20 @@ def test_shipped_layout_factors_by_hand() -> None:
     assert len(rows) == 49
 
 
+def test_shipped_layout_is_six_levels_deep() -> None:
+    lines, edges, maps = shipped()
+    build_layout(lines, edges, maps)
+    below: dict[str, list[str]] = {}
+    for e in edges:
+        below.setdefault(e.parent_id, []).append(e.child_id)
+
+    def depth(line_id: str) -> int:
+        return 1 + max((depth(c) for c in below.get(line_id, [])), default=-1)
+
+    assert depth("TOTAL_LIABILITIES_AND_EQUITY") == 6
+    assert depth("REVENUE") == 0
+
+
 def test_shared_child_adds_up_and_cancelled_child_is_dropped() -> None:
     lines = [LayoutLine(x, "PL", x, 0) for x in ("A", "B", "C", "D", "E", "F")]
     edges = [

@@ -1,4 +1,4 @@
-"""Read the shipped TMDL files."""
+"""TMDL reader."""
 
 import os
 import re
@@ -121,7 +121,9 @@ def parse_table(text: str, file: str) -> Table:
     for item in items:
         if item.kind == "measure":
             if not item.lines:
-                raise ValueError(f"{plain(file)}: measure {ascii(item.name)} is empty")
+                raise ValueError(
+                    f"{plain(file)}: measure {ascii(item.name[:80])} is empty"
+                )
             measures.append(
                 Measure(
                     item.name, "\n".join(item.lines), item.format_string, item.hidden
@@ -170,14 +172,17 @@ def _read_text(path: Path) -> str:
 def read_model(definition: Path) -> Model:
     folder = definition / "tables"
     try:
-        names = sorted(e.name for e in os.scandir(folder) if e.name.endswith(".tmdl"))
+        with os.scandir(folder) as entries:
+            names = sorted(e.name for e in entries if e.name.endswith(".tmdl"))
     except OSError as e:
         raise ValueError(f"tables: could not list the folder ({e.strerror})") from None
     tables = []
     for name in names:
         table = parse_table(_read_text(folder / name), name)
         if table.name + ".tmdl" != name:
-            raise ValueError(f"{plain(name)}: table name {ascii(table.name)} differs")
+            raise ValueError(
+                f"{plain(name)}: table name {ascii(table.name[:80])} differs"
+            )
         tables.append(table)
     relations = parse_relationships(
         _read_text(definition / "relationships.tmdl"), "relationships.tmdl"

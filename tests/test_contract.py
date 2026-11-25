@@ -406,6 +406,20 @@ def test_cli_check_does_not_read_the_contract_after_a_file_problem(
     assert "folder does not exist" in capsys.readouterr().out
 
 
+def test_a_long_problem_line_is_cut(work: tuple[Path, Path]) -> None:
+    model, folder = work
+    long_name = "Z" * 400
+    path = model / "tables" / "DimVendor.tmdl"
+    path.write_text(
+        path.read_text(encoding="utf-8").replace("vendor_id", long_name),
+        encoding="utf-8",
+    )
+    problems = check_contract(model, folder)
+    assert len(problems) > 0
+    assert all(len(p) <= 300 for p in problems)
+    assert any(len(p) == 300 for p in problems)
+
+
 def test_contract_of_is_sorted_and_snapshot_is_sorted() -> None:
     model = read_model(DEFINITION)
     found = contract_of(model)

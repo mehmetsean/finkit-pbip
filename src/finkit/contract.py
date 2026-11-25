@@ -1,4 +1,4 @@
-"""Model contract and DAX snapshot."""
+"""Model contract."""
 
 import hashlib
 import json
@@ -141,4 +141,4 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
                 f"snapshot: measure {name} expression changed. It is not verified "
                 f"on an engine until {SNAPSHOT_FILE} changes in the same change"
             )
-    return [plain(p) for p in problems]
+    return [plain(p)[:300] for p in problems]

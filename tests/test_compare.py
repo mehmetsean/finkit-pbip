@@ -262,9 +262,21 @@ def test_blank_lines_are_skipped() -> None:
 
 def test_a_long_key_is_cut_in_the_message() -> None:
     text = csv_text([["Nope" + "x" * 200, "A", "2025-01", "1"]])
-    with pytest.raises(ValueError) as caught:
+    cut = "Nope" + "x" * 76
+    with pytest.raises(
+        ValueError, match=re.escape(f"x: line 2: unknown measure {cut}") + "$"
+    ):
         parse_results(text, "x")
-    assert len(str(caught.value)) < 130
+
+
+def test_eighteen_digits_are_the_largest_whole_number() -> None:
+    top = "9" * 18
+    rows = [["Actual", "A", "2025-01", top], ["Actual", "B", "2025-01", "-" + top]]
+    found = parse_results(csv_text(rows), "x")
+    assert found[("Actual", "A", "2025-01")] == 10**18 - 1
+    assert found[("Actual", "B", "2025-01")] == -(10**18 - 1)
+    with fails("x: line 2: not a whole number of cents: " + "9" * 19):
+        parse_results(csv_text([["Actual", "A", "2025-01", "9" * 19]]), "x")
 
 
 def test_size_and_row_caps(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:

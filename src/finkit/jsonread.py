@@ -1,4 +1,4 @@
-"""Strict JSON reading."""
+"""JSON reading."""
 
 import json
 from typing import Any
