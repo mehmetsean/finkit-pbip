@@ -132,5 +132,6 @@
  "parameters": [
   "DataFolder | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = \"Text\"]",
   "FiscalStartMonth | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = \"Number\"]"
- ]
+ ],
+ "roles": []
 }

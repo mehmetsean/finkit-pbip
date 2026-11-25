@@ -121,9 +121,11 @@ def test_a_changed_expression_fails_until_the_snapshot_changes(
     snapshot = parse_snapshot(
         (folder / "dax_snapshot.json").read_text(encoding="utf-8"), "s"
     )
-    snapshot["Variance Percent"] = snapshot_of(read_model(model))["Variance Percent"]
+    new = snapshot_of(read_model(model))["Variance Percent"]
+    assert snapshot["measures"]["Variance Percent"] != new
+    snapshot["measures"]["Variance Percent"] = new
     (folder / "dax_snapshot.json").write_text(
-        contract.to_text({"measures": snapshot}), encoding="utf-8"
+        contract.to_text(snapshot), encoding="utf-8"
     )
     assert check_contract(model, folder) == []
 
@@ -356,6 +358,7 @@ def good_contract() -> dict[str, list[str]]:
         "partitions": [],
         "settings": [],
         "parameters": [],
+        "roles": [],
     }
 
 
@@ -411,25 +414,43 @@ def test_parse_contract_item_cap(monkeypatch: pytest.MonkeyPatch) -> None:
         parse_contract(json.dumps(data), "c.json")
 
 
+def snap(measures: str = "{}", filters: str = "{}") -> str:
+    return '{"measures": ' + measures + ', "role_filters": ' + filters + "}"
+
+
+NEEDS = "needs a 64 digit lowercase hex hash"
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ('{"measures": []}', "s.json: measures must be an object"),
+        ("[]", "s.json: top level must be an object"),
+        ("{}", "s.json: missing key 'measures'"),
+        ('{"measures": {}}', "s.json: missing key 'role_filters'"),
+        ('{"role_filters": {}}', "s.json: missing key 'measures'"),
+        (snap("[]"), "s.json: measures must be an object"),
+        (snap(filters="[]"), "s.json: role_filters must be an object"),
+        (snap('{"A": 1}'), f"s.json: measure 'A' {NEEDS}"),
+        (snap('{"A": "' + "A" * 64 + '"}'), f"s.json: measure 'A' {NEEDS}"),
+        (snap('{"A": "' + "a" * 63 + '"}'), f"s.json: measure 'A' {NEEDS}"),
+        (snap('{"A": "' + "a" * 65 + '"}'), f"s.json: measure 'A' {NEEDS}"),
+        (snap('{"A": "' + HASH + '\\n"}'), f"s.json: measure 'A' {NEEDS}"),
+        (snap(filters='{"R on T": null}'), f"s.json: role filter 'R on T' {NEEDS}"),
         (
-            '{"measures": {"A": 1}}',
-            "s.json: measure 'A' needs a 64 digit lowercase hex hash",
+            snap(filters='{"R on T": "' + "g" * 64 + '"}'),
+            f"s.json: role filter 'R on T' {NEEDS}",
         ),
         (
-            '{"measures": {"A": "' + "A" * 64 + '"}}',
-            "s.json: measure 'A' needs a 64 digit lowercase hex hash",
+            snap(filters='{"' + "k" * 90 + '": 1}'),
+            f"s.json: role filter '{'k' * 80}' {NEEDS}",
+        ),
+        ('{"measures": {}, "role_filters": {}, "x": 1}', "s.json: unknown key 'x'"),
+        (
+            snap('{"A": "' + HASH + '", "A": "' + HASH + '"}'),
+            "s.json: not valid JSON, duplicate key 'A'",
         ),
         (
-            '{"measures": {"A": "' + "a" * 63 + '"}}',
-            "s.json: measure 'A' needs a 64 digit lowercase hex hash",
-        ),
-        ('{"measures": {}, "x": 1}', "s.json: unknown key 'x'"),
-        (
-            '{"measures": {"A": "' + HASH + '", "A": "' + HASH + '"}}',
+            snap(filters='{"A": "' + HASH + '", "A": "' + HASH + '"}'),
             "s.json: not valid JSON, duplicate key 'A'",
         ),
     ],
@@ -440,14 +461,27 @@ def test_parse_snapshot_errors(text: str, message: str) -> None:
 
 
 def test_parse_snapshot_accepts_the_good_shape() -> None:
-    text = '{"measures": {"A": "' + HASH + '"}}'
-    assert parse_snapshot(text, "s.json") == {"A": HASH}
+    text = snap('{"A": "' + HASH + '"}', '{"R on T": "' + "b" * 64 + '"}')
+    assert parse_snapshot(text, "s.json") == {
+        "measures": {"A": HASH},
+        "role_filters": {"R on T": "b" * 64},
+    }
 
 
-def test_parse_snapshot_item_cap(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    ("text", "part"),
+    [
+        (snap('{"A": "' + HASH + '"}'), "measures"),
+        (snap(filters='{"A": "' + HASH + '"}'), "role_filters"),
+    ],
+)
+def test_parse_snapshot_item_cap(
+    monkeypatch: pytest.MonkeyPatch, text: str, part: str
+) -> None:
+    assert parse_snapshot(text, "s.json")[part] == {"A": HASH}
     monkeypatch.setattr(contract, "MAX_ITEMS", 0)
-    with fails("s.json: measures has more than 0 items"):
-        parse_snapshot('{"measures": {"A": "' + HASH + '"}}', "s.json")
+    with fails(f"s.json: {part} has more than 0 items"):
+        parse_snapshot(text, "s.json")
 
 
 @given(st.text(max_size=120))
@@ -473,6 +507,8 @@ JSON_VALUES = st.recursive(
                     "partitions",
                     "settings",
                     "parameters",
+                    "roles",
+                    "role_filters",
                     "a",
                 ]
             ),
