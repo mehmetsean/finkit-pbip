@@ -1,18 +1,18 @@
 # finkit-pbip
 
-A finance semantic model written as TMDL text, with a Python reference and checks. Status: version 0.0.1. Built: the file checks, the CSV loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, the Python reference (statements, cash flow, aging, budget against actual and accounting identities), the independent DuckDB SQL reference, the agreement and golden tests, and `finkit reference`. The model tables, the DAX measures and the other layers in docs/spec.md are planned and not built.
+A finance semantic model written as TMDL text, with a Python reference and checks. Status: version 0.0.1. Built: the file checks, the CSV loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, the Python reference (statements, cash flow, aging, budget against actual and accounting identities), the independent DuckDB SQL reference, the agreement and golden tests, `finkit reference`, and the ten TMDL tables with their Power Query partitions, the two parameters and the relationships. The DAX measures and the other layers in docs/spec.md are planned and not built.
 
 ## What is built
 
 - Typed inputs and a CSV loader (standard library only): a source folder of CSV files is read into frozen dataclasses with integer cents. Every row error names the file, line and column. See docs/mapping.md.
 - A column map: `--column-map map.json` renames source headers to the model columns.
 - `mapping/statement_map.csv`: the account to statement map for the synthbiz 0.3.0 chart of accounts.
-- `finkit build-data SOURCE --map mapping/statement_map.csv --out OUTDIR`: writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor.csv, FactAROpen.csv and FactAPOpen.csv.
+- `finkit build-data SOURCE --map mapping/statement_map.csv --out OUTDIR`: writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor.csv, FactAROpen.csv and FactAPOpen.csv. With `--layout mapping/layout.csv --bridge mapping/bridge.csv` it also writes DimDate.csv, DimStatementLine.csv and BridgeStatementLine.csv, the ten files the model reads.
 - `mapping/layout.csv` and `mapping/bridge.csv`: the statement layout (lines and signed subtotals, a graph with no cycles) for the same chart.
 - `finkit reference SOURCE --map mapping/statement_map.csv --layout mapping/layout.csv --bridge mapping/bridge.csv --out OUTDIR`: computes P&L and balance sheet lines per period, an indirect cash flow, AR and AP aging, budget against actual and up to eight accounting identities in plain Python integers (or in DuckDB SQL with `--engine sql`, see below). It writes statements.csv, cash_flow.csv, aging_ar.csv, aging_ap.csv, budget_vs_actual.csv and identities.csv, prints one PASS, FAIL or SKIP line per identity (SKIP means there was nothing to check) and exits with status 1 if one fails. Sign rules and every output column are in docs/mapping.md.
 - `finkit reference ... --engine sql`: the same six files, computed by `src/finkit/sqlref.py` and `src/finkit/sqlcheck.py` in an in-memory DuckDB database with integer cents. These two modules do not call the Python statement, cash flow, aging, budget or identity code; they share only the typed inputs, the map rows and the layout. tests/test_core_imports.py checks that with `ast`. tests/test_sqlref_agreement.py checks that both engines give the same text for every output on generated ledgers, on edge cases and on failing identities. tests/test_golden.py checks both engines against tests/golden/seed-42.json, seed-101.json and seed-102.json (synthbiz seeds, 12 months). The golden files are a record of the current output; the raw-ledger sums in tests/test_synthbiz_reference.py and in tests/test_golden.py are the hand-derived side. Regenerate them with `python scripts/make_golden.py` with the synthbiz commit pinned in pyproject.toml, and read the diff before committing.
 - `finkit check <model folder>`: file rules for a model folder (UTF-8 without BOM, no PBIX or PBIT files, required files present, no symbolic links, .tmdl files up to 5 MB, and a clear line for every file or folder it cannot read).
-- A one-table model in `model/FinKit.SemanticModel` (TMDL).
+- The model in `model/FinKit.SemanticModel` (TMDL): ten tables (FactGL, DimAccount, DimDate, DimStatementLine, BridgeStatementLine, FactBudget, FactAROpen, FactAPOpen, DimCustomer, DimVendor), each with a Power Query partition that reads one CSV from the `DataFolder` parameter, a `FiscalStartMonth` parameter for the fiscal columns of DimDate, and ten single direction, one to many relationships. It has no measures yet. Column types and relationships are checked against the CSV files by tests/test_model_tmdl.py. See docs/mapping.md, "Model tables".
 - `scripts/tmdl_check.sh`: a small .NET program reads the model with the Microsoft TMDL serializer, writes it back and compares the two folders, so a syntax error or formatting drift fails. The script also runs a broken line and a drifted file and fails if either passes.
 
 ## Check the results yourself
@@ -22,7 +22,7 @@ A finance semantic model written as TMDL text, with a Python reference and check
     ruff check . && ruff format --check . && mypy --strict src && pytest
     finkit check model/FinKit.SemanticModel
     synthbiz generate --seed 42 --months 12 --budget-and-cash-flow --out sample
-    finkit build-data sample --map mapping/statement_map.csv --out model-data
+    finkit build-data sample --map mapping/statement_map.csv --layout mapping/layout.csv --bridge mapping/bridge.csv --out model-data
     finkit reference sample --map mapping/statement_map.csv --layout mapping/layout.csv --bridge mapping/bridge.csv --out reference-out
     finkit reference sample --map mapping/statement_map.csv --layout mapping/layout.csv --bridge mapping/bridge.csv --out reference-sql --engine sql
     diff -r reference-out reference-sql
@@ -41,17 +41,17 @@ Put your CSV files in one folder, write a statement map with one row per account
 
     {"journal_lines": {"debit_cents": "Debit", "credit_cents": "Credit"}}
 
-    finkit build-data my-export --map my_map.csv --column-map cm.json --out model-data
+    finkit build-data my-export --map my_map.csv --column-map cm.json --layout layout.csv --bridge bridge.csv --out model-data
 
 For the reference, add a layout.csv and a bridge.csv for your own lines (start from mapping/layout.csv and mapping/bridge.csv) and run `finkit reference` with the same source folder. docs/mapping.md lists every table and column and every check.
 
 ## Checks run locally
 
-ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit check` and the TMDL round trip in Docker. pytest covers the `finkit build-data` and `finkit reference` runs on synthbiz samples through tests/test_synthbiz.py and tests/test_synthbiz_reference.py, and the SQL engine through tests/test_sqlref_agreement.py, tests/test_cli_engine.py and tests/test_golden.py. The workflow in .github/workflows/ci.yml runs ruff, mypy and pytest, so it runs these tests too. The TMDL round trip is separate, see the Docker command above.
+ruff, mypy --strict, pytest with the coverage gate (branch coverage), `finkit check` and the TMDL round trip in Docker. pytest covers the `finkit build-data` and `finkit reference` runs on synthbiz samples through tests/test_synthbiz.py and tests/test_synthbiz_reference.py, and the SQL engine through tests/test_sqlref_agreement.py, tests/test_cli_engine.py and tests/test_golden.py. The workflow in .github/workflows/ci.yml runs ruff, mypy and pytest, so it runs these tests too. The TMDL round trip is separate, see the Docker command above. The tmdl job in the workflow is skipped while the repo is private, so the round trip is run locally with scripts/tmdl_check_docker.sh and runs in CI once the repo is public.
 
 ## Limits
 
-- The model has one table and one measure. No DAX has been run on a real engine.
+- The model has ten tables and no measures. No Power Query or DAX has been run on a real engine: the round trip (run locally with scripts/tmdl_check_docker.sh, and in CI once the repo is public) shows that the serializer reads the files, not that Power BI loads the CSV files. The M partitions use a Windows style path (`DataFolder & "\X.csv"`), so they have not been tried with a path from another system. The fiscal columns of DimDate and the period_start column of FactBudget are Power Query code that no test runs.
 - The TMDL check ran on Linux aarch64 in Docker. It has not been run on Linux x64.
 - Power BI Desktop was not used.
 - The reference computes the numbers in Python and in DuckDB SQL. The model has no DAX that uses them yet, so neither reference has been compared with a DAX engine. The SQL engine reads whole inputs into an in-memory database and was not timed against the Python engine; no speed claim is made. The SQL engine does not check the map or the layout itself. `finkit reference --engine sql` runs the same map and layout checks as the Python engine first. The identity net income equals the change in retained earnings after close is not built. The reference assumes the journal has no closing entries, so current earnings are cumulative net income.

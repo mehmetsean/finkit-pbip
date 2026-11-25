@@ -163,13 +163,10 @@ def test_invalid_bytes_are_always_reported(data: bytes) -> None:
         assert [p.message for p in problems] == ["file is not valid UTF-8"]
 
 
-def test_committed_model_has_the_table_and_the_measure() -> None:
-    table = (MODEL / "definition" / "tables" / "FactGL.tmdl").read_text(
-        encoding="utf-8"
-    )
+def test_committed_model_passes_the_file_checks() -> None:
+    assert check_folder(MODEL) == []
     model = (MODEL / "definition" / "model.tmdl").read_text(encoding="utf-8")
     assert "ref table FactGL" in model
-    assert "measure 'Total Cents'" in table
 
 
 def test_uppercase_suffix_is_checked(tmp_path: Path) -> None:

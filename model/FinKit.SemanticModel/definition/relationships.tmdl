@@ -1,0 +1,40 @@
+relationship FactGL_account_id_DimAccount_account_id
+	fromColumn: FactGL.account_id
+	toColumn: DimAccount.account_id
+
+relationship FactGL_posting_date_DimDate_date
+	fromColumn: FactGL.posting_date
+	toColumn: DimDate.date
+
+relationship FactBudget_account_id_DimAccount_account_id
+	fromColumn: FactBudget.account_id
+	toColumn: DimAccount.account_id
+
+relationship FactBudget_period_start_DimDate_date
+	fromColumn: FactBudget.period_start
+	toColumn: DimDate.date
+
+relationship FactAROpen_party_id_DimCustomer_customer_id
+	fromColumn: FactAROpen.party_id
+	toColumn: DimCustomer.customer_id
+
+relationship FactAROpen_invoice_date_DimDate_date
+	fromColumn: FactAROpen.invoice_date
+	toColumn: DimDate.date
+
+relationship FactAPOpen_party_id_DimVendor_vendor_id
+	fromColumn: FactAPOpen.party_id
+	toColumn: DimVendor.vendor_id
+
+relationship FactAPOpen_invoice_date_DimDate_date
+	fromColumn: FactAPOpen.invoice_date
+	toColumn: DimDate.date
+
+relationship DimAccount_line_id_DimStatementLine_line_id
+	fromColumn: DimAccount.line_id
+	toColumn: DimStatementLine.line_id
+
+relationship BridgeStatementLine_parent_id_DimStatementLine_line_id
+	fromColumn: BridgeStatementLine.parent_id
+	toColumn: DimStatementLine.line_id
+

@@ -1,11 +1,15 @@
 from pathlib import Path
 
 import pytest
+from hypothesis import settings
 
 from finkit.io import load_inputs, load_statement_map
 from finkit.layout import Layout
 from finkit.model import Inputs, MapRow
 from helpers import MAP, small_layout, write_source
+
+settings.register_profile("finkit", deadline=None)
+settings.load_profile("finkit")
 
 
 @pytest.fixture

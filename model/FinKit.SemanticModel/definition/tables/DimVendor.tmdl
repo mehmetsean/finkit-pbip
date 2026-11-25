@@ -1,0 +1,22 @@
+table DimVendor
+
+	column vendor_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: vendor_id
+
+	column vendor_name
+		dataType: string
+		summarizeBy: none
+		sourceColumn: vendor_name
+
+	partition DimVendor = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "\DimVendor.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Typed = Table.TransformColumnTypes(Promoted, {{"vendor_id", type text}, {"vendor_name", type text}}, "en-US")
+				in
+				    Typed
+

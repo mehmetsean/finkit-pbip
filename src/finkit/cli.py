@@ -43,6 +43,8 @@ def run_build(args: argparse.Namespace) -> int:
             args.column_map,
             args.as_of,
             args.force,
+            args.layout,
+            args.bridge,
         )
     except ValueError as e:
         print(printable(f"Error: {e}"), file=sys.stderr)
@@ -86,6 +88,8 @@ def main(argv: list[str] | None = None) -> int:
     build.add_argument("--map", required=True, type=path_argument, dest="map_path")
     build.add_argument("--column-map", type=path_argument)
     build.add_argument("--out", required=True, type=path_argument)
+    build.add_argument("--layout", type=path_argument)
+    build.add_argument("--bridge", type=path_argument)
     build.add_argument("--as-of", type=date_argument)
     build.add_argument("--force", action="store_true")
     ref = sub.add_parser("reference", help="write statements, aging and checks")

@@ -1,0 +1,33 @@
+table DimStatementLine
+
+	column line_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_id
+
+	column statement
+		dataType: string
+		summarizeBy: none
+		sourceColumn: statement
+
+	column label
+		dataType: string
+		summarizeBy: none
+		sourceColumn: label
+
+	column sort_order
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: sort_order
+
+	partition DimStatementLine = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "\DimStatementLine.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Typed = Table.TransformColumnTypes(Promoted, {{"line_id", type text}, {"statement", type text}, {"label", type text}, {"sort_order", Int64.Type}}, "en-US")
+				in
+				    Typed
+

@@ -1,6 +1,6 @@
 # Design
 
-Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests and `finkit reference` are built. The rest is planned, see docs/spec.md.
+Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference` and the TMDL tables, partitions, parameters and relationships are built. The measures and the other layers are planned, see docs/spec.md.
 
 ## Problem
 Text-only finance models need checks that cover both syntax and finance meaning.
