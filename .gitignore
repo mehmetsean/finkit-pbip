@@ -21,3 +21,8 @@ obj/
 core
 !mapping/*.csv
 site/
+sample/
+model-data/
+reference-out/
+reference-sql/
+out/
