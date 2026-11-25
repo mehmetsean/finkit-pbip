@@ -74,6 +74,16 @@ def test_the_column_table_in_the_guide_is_the_model() -> None:
     assert shown == wanted
 
 
+def test_every_listed_measure_is_public_and_in_the_statement_table() -> None:
+    public = {
+        (t.name, m.name) for t in MODEL.tables for m in t.measures if not m.hidden
+    }
+    assert len(ROWS) == 4
+    for row in ROWS:
+        assert row.table == "DimStatementLine"
+        assert (row.table, row.measure) in public
+
+
 def test_the_labels_in_the_docs_are_the_model_ones() -> None:
     names = [r.label for r in ROWS]
     listed = f"{', '.join(names[:-1])} and {names[-1]}"
