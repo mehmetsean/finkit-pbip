@@ -9,6 +9,7 @@ from pathlib import Path
 
 from finkit import __version__
 from finkit.build import build_data
+from finkit.compare import run_compare
 from finkit.contract import check_contract
 from finkit.files import check_folder
 from finkit.io import parse_date
@@ -26,6 +27,12 @@ def date_argument(text: str) -> date:
         return parse_date(text)
     except ValueError:
         raise argparse.ArgumentTypeError("not a date in the form YYYY-MM-DD") from None
+
+
+def month_argument(text: str) -> int:
+    if not text.isascii() or not text.isdigit() or not 1 <= int(text) <= 12:
+        raise argparse.ArgumentTypeError("not a month number from 1 to 12")
+    return int(text)
 
 
 def printable(text: str) -> str:
@@ -78,6 +85,25 @@ def run_reference_command(args: argparse.Namespace) -> int:
     return 0 if all(r.ok for r in results) else 1
 
 
+def run_compare_command(args: argparse.Namespace) -> int:
+    try:
+        problems, checked, absent = run_compare(
+            args.expected, args.results, args.fiscal_start_month
+        )
+    except ValueError as e:
+        print(printable(f"Error: {e}"), file=sys.stderr)
+        return 1
+    for line in problems:
+        print(printable(line))
+    if absent:
+        print(f"compare: no rows in the results for: {', '.join(absent)}")
+    if problems:
+        print(f"compare: FAIL: {len(problems)} differences, {checked} values expected")
+        return 1
+    print(f"compare: PASS: {checked} values equal")
+    return 0
+
+
 def run_check(args: argparse.Namespace) -> int:
     problems = check_folder(args.model)
     for problem in problems:
@@ -127,11 +153,17 @@ def main(argv: list[str] | None = None) -> int:
     ref.add_argument("--as-of", type=date_argument)
     ref.add_argument("--force", action="store_true")
     ref.add_argument("--engine", choices=ENGINES, default="python")
+    cmp = sub.add_parser("compare", help="compare the reference with DAX results")
+    cmp.add_argument("expected", type=path_argument)
+    cmp.add_argument("results", type=path_argument)
+    cmp.add_argument("--fiscal-start-month", type=month_argument, default=1)
     args = parser.parse_args(argv)
     if args.command == "build-data":
         return run_build(args)
     if args.command == "reference":
         return run_reference_command(args)
+    if args.command == "compare":
+        return run_compare_command(args)
     return run_check(args)
 
 
