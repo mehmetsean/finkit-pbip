@@ -123,7 +123,6 @@ def build_site(out: Path, seed: int, root: Path | None = None) -> list[str]:
             _remove(stage)
     except OSError as e:
         raise ValueError(
-            f"{_shown(out)}: could not write the site "
-            f"({e.strerror or 'unknown error'})"
+            f"{_shown(out)}: could not write the site ({e.strerror or 'unknown error'})"
         ) from None
     return sorted(files)
