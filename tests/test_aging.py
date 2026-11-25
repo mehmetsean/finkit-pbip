@@ -164,3 +164,11 @@ def test_every_day_count_has_one_bucket(days: int) -> None:
         if low <= days <= high
     ]
     assert matches == [bucket_of(days)]
+
+
+def test_dates_at_the_ends_of_the_range() -> None:
+    old = Invoice("I1", "C-1", date.min, date.min, 500)
+    result = age_invoices((old,), (), date.max)
+    assert result.total["OVER_90"] == 500
+    future = Invoice("I2", "C-1", date.min, date.max, 300)
+    assert age_invoices((future,), (), date.min).total["CURRENT"] == 300

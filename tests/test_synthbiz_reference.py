@@ -114,3 +114,15 @@ def test_budget_rows_have_variances(sample: tuple[Path, Path, int]) -> None:
         int(r["actual_cents"]) - int(r["budget_cents"]) == int(r["variance_cents"])
         for r in rows
     )
+
+
+def test_budget_uses_the_natural_sign(sample: tuple[Path, Path, int]) -> None:
+    _, out, _ = sample
+    rows = read(out / "budget_vs_actual.csv")
+    for line_id in ("REVENUE", "COST_OF_GOODS", "OPERATING_EXPENSE"):
+        mine = [r for r in rows if r["line_id"] == line_id]
+        assert all(int(r["budget_cents"]) >= 0 for r in mine)
+        budget = sum(int(r["budget_cents"]) for r in mine)
+        actual = sum(int(r["actual_cents"]) for r in mine)
+        assert actual > 0
+        assert actual / 2 < budget < actual * 2
