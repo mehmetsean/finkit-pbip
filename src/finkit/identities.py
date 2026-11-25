@@ -5,7 +5,7 @@ from datetime import date
 
 from finkit.aging import Aging
 from finkit.cashflow import CashFlowRow
-from finkit.model import RESULT_TYPES, Inputs, Invoice, Settlement
+from finkit.model import Inputs, Invoice, Settlement
 from finkit.statements import Amounts
 
 SHOW = 5
@@ -63,7 +63,7 @@ def raw_balances(inputs: Inputs, periods: tuple[str, ...]) -> dict[str, dict[str
             row["liabilities"] -= x.amount_cents
         elif account_type == "EQUITY":
             row["equity"] -= x.amount_cents
-        elif account_type in RESULT_TYPES:
+        else:
             row["earnings"] -= x.amount_cents
     running = dict.fromkeys(("assets", "liabilities", "equity", "earnings"), 0)
     result: dict[str, dict[str, int]] = {}
