@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 from datetime import date
 
+RESULT_TYPES = ("REVENUE", "EXPENSE")
+
 
 @dataclass(frozen=True)
 class Account:

@@ -21,7 +21,7 @@ Built data path: `src/finkit/model.py` holds the typed rows (frozen dataclasses,
 Options for the loader: read with pandas or DuckDB (a runtime dependency, rejected because the spec keeps the runtime to the standard library plus duckdb for the later reference), or the standard `csv` module in strict mode with explicit caps (chosen).
 
 ## Python reference
-Module boundaries. The core modules import no io, csv, pathlib or os (tests/test_core_imports.py checks the imports of each one):
+Module boundaries. The core modules (these seven and `model.py`) import no io, csv, pathlib, os or sys, and none of finkit.readfile, files, colmap, tables, io, build, cli or refout. tests/test_core_imports.py reads the imports of each one with `ast`, including `from finkit import io`, `import os.path` and relative imports, and tests the checker on bad snippets:
 
 - `layout.py`: LayoutLine, Edge, Layout and `build_layout`, which checks the graph and sorts it, children first.
 - `statements.py`: the map check, natural sign amounts per line and period, and `evaluate`, which walks the layout.

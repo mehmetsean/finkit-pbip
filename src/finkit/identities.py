@@ -5,9 +5,8 @@ from datetime import date
 
 from finkit.aging import Aging
 from finkit.cashflow import CashFlowRow
-from finkit.model import Inputs, Invoice, Settlement
+from finkit.model import RESULT_TYPES, Inputs, Invoice, Settlement
 from finkit.statements import Amounts
-from finkit.tables import RESULT_TYPES
 
 SHOW = 5
 
