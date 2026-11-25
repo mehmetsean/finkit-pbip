@@ -1,6 +1,6 @@
 # Design
 
-Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference` and the TMDL tables, partitions, parameters and relationships are built. The measures and the other layers are planned, see docs/spec.md.
+Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot and `finkit compare` are built. The other layers are planned, see docs/spec.md.
 
 ## Problem
 Text-only finance models need checks that cover both syntax and finance meaning.
@@ -14,7 +14,7 @@ Text-only finance models need checks that cover both syntax and finance meaning.
 See docs/spec.md, "Design options and choice", and docs/adr/.
 
 ## Chosen design
-Layers, each with its own check: files (built), parse and round trip (built), hygiene and contract (planned), numbers (the Python reference, the DuckDB reference and the agreement tests are built). The Python core is pure functions over typed frozen dataclasses. File reading and the command line sit outside it.
+Layers, each with its own check: files (built), parse and round trip (built), contract (built, run by pytest and by `finkit check --contract`), hygiene (planned), numbers (the Python reference, the DuckDB reference and the agreement tests are built). The Python core is pure functions over typed frozen dataclasses. File reading and the command line sit outside it.
 
 Built data path: `src/finkit/model.py` holds the typed rows (frozen dataclasses, integer cents, no IO; a test checks that it imports no io, cli, csv or pathlib). `src/finkit/io.py` reads CSV files into those rows with caps and checks, `src/finkit/colmap.py` reads the optional column map, and `src/finkit/build.py` turns rows and the statement map into the model CSV files. `src/finkit/cli.py` only parses arguments and prints one `Error:` line on a ValueError. Options and trade-offs for money are in docs/adr/0005-integer-cents.md. The source columns and checks are listed in docs/mapping.md.
 
@@ -36,7 +36,7 @@ Outside the core: `io.py` has `load_layout` and `load_bridge` next to the other 
 Chosen design: one `evaluate` function computes every statement line, for actual and for budget, so the two cannot drift. The identities are computed from account types, roles and the journal without the layout. The layout is compared with them only on the four lines TOTAL_ASSETS, TOTAL_LIABILITIES, TOTAL_EQUITY and TOTAL_LIABILITIES_AND_EQUITY, and a layout without any of them gets a SKIP line. A check with nothing to check also reports SKIP and does not change the exit status. The aging rules are written once in `aging.py`; a property test checks that its open amounts equal the open_cents of `build-data`.
 
 ## DuckDB reference
-Two modules, `src/finkit/sqlref.py` and `src/finkit/sqlcheck.py`, compute the same six outputs in SQL on an in-memory DuckDB database, with integer cents (HUGEINT columns). They share the typed inputs, the map rows and the layout (`Layout`, `Edge`, `LayoutLine`) with the Python reference and nothing else. They import none of statements, cashflow, aging, budget, identities, reference, and no io, csv, pathlib, os or sys. tests/test_core_imports.py checks both lists with `ast`, and the core modules may not import duckdb or these two modules.
+Two modules, `src/finkit/sqlref.py` and `src/finkit/sqlcheck.py`, compute the same seven outputs in SQL on an in-memory DuckDB database, with integer cents (HUGEINT columns). They share the typed inputs, the map rows and the layout (`Layout`, `Edge`, `LayoutLine`) with the Python reference and nothing else. They import none of statements, cashflow, aging, budget, identities, reference, and no io, csv, pathlib, os or sys. tests/test_core_imports.py checks both lists with `ast`, and the core modules may not import duckdb or these two modules.
 
 Chosen design:
 
@@ -51,6 +51,26 @@ Options: a DuckDB reference that reads CSV files itself (rejected, it would add 
 Agreement is checked as exact text equality of every table, so a difference of one cent, a missing row or a different detail line fails. Complexity: with p periods and P paths from lines to leaves, the path query produces P p rows before the sum, so the work grows with P p. P can grow with the number of shared children in the bridge graph; the shipped layout is a tree. Not timed against a baseline.
 
 Golden files: `scripts/make_golden.py` writes tests/golden/seed-<seed>.json from the Python engine for synthbiz seeds 42, 101 and 102 (12 months, budget and cash flow on). tests/test_golden.py compares both engines with them, checks that the script writes the committed text, and ties the last TOTAL_ASSETS value to the raw ledger sum.
+
+## DAX measures, queries, contract and compare
+Problem: the model must give statement amounts from the layout data, in a language that no check here can run, and a reader with an engine must be able to compare the engine with the reference.
+
+Constraints: no DAX engine on Linux, no own DAX interpreter, integer cents, one place for the rules.
+
+Options for subtotals:
+- One measure per statement line. Rejected in docs/adr/0002-data-driven-statement-layout.md.
+- One measure that unrolls the bridge to a fixed number of levels. The shipped layout needs six levels (TOTAL_LIABILITIES_AND_EQUITY down to REVENUE), and a deeper layout would give wrong subtotals without an error.
+- One measure over a flat table of leaf factors, written by `finkit build-data` from the same graph (chosen, docs/adr/0009-leaf-factor-bridge.md). The table has at most one row for each pair of a line and a leaf under it.
+
+Chosen design: Statement Amount sums factor times leaf amount over the BridgeLeaf rows of the line. A leaf amount is the activity of a PL line or the balance up to the last date for a BS line, taken from the hidden helper measures. Actual, Budget, Variance and Variance Percent reuse it, YTD and Prior Year change the date filter, and the checks and the aging buckets are plain CALCULATE sums with variables. Variance Percent is written with whole number division (QUOTIENT); how an engine evaluates it was not checked. Display scaling is not applied.
+
+Options for the numbers check: a DAX interpreter (rejected, docs/spec.md), running an engine in CI (optional, planned, needs a personal account), or shipped queries plus `finkit compare` (chosen). The queries are generated from src/finkit/daxspec.py, which keeps the query text, the measure names and the compare logic in step; tests/test_dax_measures.py checks that every committed file is what the script writes.
+
+Options for the contract: ask the serializer to export JSON (the plan in docs/spec.md; it needs .NET in every run of the test), or read the shipped text in Python with a small reader (chosen, so that pytest runs it everywhere). The reader (src/finkit/tmdlread.py) handles only the form the serializer writes back, which the round trip keeps; any other form fails with a line number. The contract is a list of text lines per section so that a diff shows what changed. The snapshot stores one SHA-256 per expression after white space is cut to single spaces.
+
+Complexity: with n bytes of TMDL text, reading and checking the contract is O(n) plus a sort of the contract lines. The reader makes one pass over the lines, and the checks for repeated names keep a set of the names seen and stop at the first repeat, so they are O(items) and not O(items squared); tests/test_scale.py runs 50,000 columns, measures, tables, relationships and periods against a 5 second bound (a loose bound, not a speed claim). Each file is also capped at 5 MB. `finkit compare` with r result rows and e expected values is O(r + e log e) for the sorted output; YTD and Prior Year for a line with p periods cost O(p log p) in the derivation (one sort, a running total that restarts each fiscal year, and a binary search for the balance of a prior month). build-data writes the leaf factors in O(E times the leaves under a line) per line. Nothing here was timed and no speed claim is made.
+
+Not built: the measures were not run on an engine, so no claim is made that they give the reference numbers. The model checks and the Python mirrors listed in docs/mapping.md, "Measures", are what stands behind them.
 
 ## Complexity
 n journal lines, a accounts, p periods, L layout lines, E bridge edges, m invoices and settlements, q parties.

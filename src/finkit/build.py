@@ -10,7 +10,7 @@ from finkit.colmap import load_column_map
 from finkit.datedim import HEADER as DATE_HEADER
 from finkit.datedim import date_range, date_rows
 from finkit.io import load_bridge, load_inputs, load_layout, load_statement_map
-from finkit.layout import Edge, LayoutLine, build_layout
+from finkit.layout import Edge, LayoutLine, build_layout, leaf_factors
 from finkit.model import Inputs, Invoice, MapRow, Settlement
 from finkit.readfile import kind_of, plain
 from finkit.statements import check_map
@@ -29,6 +29,7 @@ EXTRA_FILE_NAMES = (
     "DimDate.csv",
     "DimStatementLine.csv",
     "BridgeStatementLine.csv",
+    "BridgeLeaf.csv",
 )
 
 Table = tuple[tuple[str, ...], list[tuple[str, ...]]]
@@ -187,7 +188,7 @@ def extra_tables(
     edges: tuple[Edge, ...],
     as_of: date | None = None,
 ) -> dict[str, Table]:
-    build_layout(lines, edges, map_rows)
+    layout = build_layout(lines, edges, map_rows)
     first, last = date_range(_all_dates(inputs, _as_of(inputs, as_of)))
     return {
         "DimDate.csv": (DATE_HEADER, date_rows(first, last)),
@@ -204,6 +205,10 @@ def extra_tables(
                 (e.parent_id, e.child_id, str(e.sign))
                 for e in sorted(edges, key=lambda e: (e.parent_id, e.child_id))
             ],
+        ),
+        "BridgeLeaf.csv": (
+            ("line_id", "leaf_id", "factor"),
+            [(a, b, str(c)) for a, b, c in leaf_factors(layout)],
         ),
     }
 

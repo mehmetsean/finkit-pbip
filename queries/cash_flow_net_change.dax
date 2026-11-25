@@ -1,0 +1,11 @@
+EVALUATE
+SELECTCOLUMNS(
+    ADDCOLUMNS(
+        FILTER(VALUES(DimDate[period]), CALCULATE(COUNTROWS(FactGL)) > 0),
+        "value", [Cash Flow Net Change]
+    ),
+    "measure", "Cash Flow Net Change",
+    "key", "",
+    "period", DimDate[period],
+    "value", [value]
+)

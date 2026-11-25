@@ -4,11 +4,13 @@ from datetime import date
 from pathlib import Path
 
 from finkit.colmap import parse_column_map
+from finkit.daxspec import QUERIES
 from finkit.layout import Layout
 from finkit.model import Inputs, MapRow
 from finkit.reference import reference
 from finkit.refout import REFERENCE_FILES, reference_tables
 from finkit.tables import BRIDGE_SPEC, LAYOUT_SPEC, MAP_SPEC, TABLES
+from finkit.tmdlread import read_model
 from helpers import LAYOUT_EDGES, LAYOUT_LINES
 
 Small = tuple[Inputs, tuple[MapRow, ...], Layout]
@@ -59,7 +61,7 @@ def test_layout_and_bridge_columns_are_listed() -> None:
 def test_every_output_file_is_listed_with_its_columns() -> None:
     ref = reference(Inputs(), (), (), (), date(2025, 1, 31))
     tables = reference_tables(ref)
-    assert len(REFERENCE_FILES) == 6
+    assert len(REFERENCE_FILES) == 7
     assert set(tables) == set(REFERENCE_FILES)
     for name in REFERENCE_FILES:
         if name.startswith("aging"):
@@ -96,7 +98,7 @@ def test_every_skip_reason_is_in_the_guide() -> None:
 
 
 PATH_RE = re.compile(
-    r"\b((?:tests|scripts|src/finkit|docs|mapping)/[A-Za-z0-9_./-]+\.[a-z]+)"
+    r"\b((?:tests|scripts|src/finkit|docs|mapping|queries|contract)/[A-Za-z0-9_./-]+\.[a-z]+)"
 )
 
 
@@ -109,3 +111,22 @@ def test_every_file_named_in_the_docs_exists() -> None:
     assert len(names) > 10
     missing = sorted(n for n in names if not (ROOT / n).exists())
     assert missing == []
+
+
+def test_counts_in_the_docs_match_the_model() -> None:
+    model = read_model(ROOT / "model" / "FinKit.SemanticModel" / "definition")
+    measures = [m for t in model.tables for m in t.measures]
+    public = [m for m in measures if not m.hidden]
+    assert (len(measures), len(public), len(QUERIES), len(model.tables)) == (
+        24,
+        20,
+        20,
+        11,
+    )
+    readme = (ROOT / "README.md").read_text("utf-8")
+    assert "24 DAX measures (20 public, 4 hidden helpers)" in readme
+    assert "24 measures: 20 public and 4 hidden helpers" in MAPPING
+    assert "eleven tables" in readme and "24 measures" in readme
+    queries = sorted(p.name for p in (ROOT / "queries").glob("*.dax"))
+    assert len(queries) == len(public)
+    assert "20 query files" in readme

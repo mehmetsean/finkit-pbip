@@ -23,6 +23,7 @@ REFERENCE_FILES = (
     "aging_ap.csv",
     "budget_vs_actual.csv",
     "identities.csv",
+    "as_of.csv",
 )
 
 
@@ -111,6 +112,10 @@ def reference_tables(ref: Reference) -> dict[str, Table]:
         "identities.csv": (
             ("name", "status", "detail"),
             [(r.name, r.status, r.detail) for r in ref.identities],
+        ),
+        "as_of.csv": (
+            ("as_of", "last_posting_date"),
+            [(ref.as_of.isoformat(), ref.last_posting)],
         ),
     }
 

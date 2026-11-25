@@ -1,0 +1,17 @@
+EVALUATE
+VAR Parties =
+    FILTER(
+        VALUES(DimVendor[vendor_id]),
+        CALCULATE(COUNTROWS(FactAPOpen), FactAPOpen[open_cents] <> 0) > 0
+    )
+RETURN
+UNION(
+    SELECTCOLUMNS(
+        ADDCOLUMNS(Parties, "value", [AP 1 to 30]),
+        "measure", "AP 1 to 30",
+        "key", DimVendor[vendor_id],
+        "period", "",
+        "value", [value]
+    ),
+    ROW("measure", "AP 1 to 30", "key", "", "period", "", "value", [AP 1 to 30])
+)

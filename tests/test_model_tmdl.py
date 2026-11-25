@@ -20,6 +20,7 @@ TABLES = (
     "DimDate",
     "DimStatementLine",
     "BridgeStatementLine",
+    "BridgeLeaf",
     "FactBudget",
     "FactAROpen",
     "FactAPOpen",
@@ -45,6 +46,7 @@ RELATIONSHIPS = (
     ("FactAPOpen.invoice_date", "DimDate.date"),
     ("DimAccount.line_id", "DimStatementLine.line_id"),
     ("BridgeStatementLine.parent_id", "DimStatementLine.line_id"),
+    ("BridgeLeaf.line_id", "DimStatementLine.line_id"),
 )
 
 
@@ -237,9 +239,19 @@ def test_bridge_parents_are_not_unique_so_the_bridge_is_the_many_side(
     assert len(set(parents)) < len(parents)
 
 
-def test_no_measures_yet() -> None:
-    for path in DEFINITION.rglob("*.tmdl"):
-        assert "measure " not in read_text(path), path.name
+def test_measures_live_only_in_the_expected_tables() -> None:
+    holders = sorted(
+        path.stem
+        for path in DEFINITION.rglob("*.tmdl")
+        if "\n\tmeasure " in read_text(path)
+    )
+    assert holders == [
+        "DimStatementLine",
+        "FactAPOpen",
+        "FactAROpen",
+        "FactBudget",
+        "FactGL",
+    ]
 
 
 def test_date_columns_are_the_generator_header_plus_fiscal(

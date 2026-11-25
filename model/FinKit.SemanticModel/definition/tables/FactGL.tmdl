@@ -1,5 +1,90 @@
 table FactGL
 
+	measure 'Leaf Activity' =
+			CALCULATE(
+			    SUMX(
+			        FactGL,
+			        IF(RELATED(DimAccount[normal_balance]) = "DEBIT", 1, -1) * FactGL[amount_cents]
+			    ),
+			    REMOVEFILTERS(DimStatementLine),
+			    TREATAS(VALUES(BridgeLeaf[leaf_id]), DimAccount[line_id])
+			)
+		formatString: #,0
+		isHidden
+
+	measure 'Leaf Balance' =
+			VAR LastDate = MAX(DimDate[date])
+			RETURN
+			CALCULATE(
+			    [Leaf Activity],
+			    REMOVEFILTERS(DimDate),
+			    FactGL[posting_date] <= LastDate
+			)
+		formatString: #,0
+		isHidden
+
+	measure 'As Of Date' = CALCULATE(MAX(FactGL[posting_date]), REMOVEFILTERS())
+		formatString: yyyy-mm-dd
+		isHidden
+
+	measure 'Balance Check' =
+			VAR LastDate = MAX(DimDate[date])
+			VAR Assets =
+			    CALCULATE(
+			        SUM(FactGL[amount_cents]),
+			        REMOVEFILTERS(DimDate),
+			        FactGL[posting_date] <= LastDate,
+			        DimAccount[account_type] = "ASSET"
+			    )
+			VAR Liabilities =
+			    -CALCULATE(
+			        SUM(FactGL[amount_cents]),
+			        REMOVEFILTERS(DimDate),
+			        FactGL[posting_date] <= LastDate,
+			        DimAccount[account_type] = "LIABILITY"
+			    )
+			VAR Equity =
+			    -CALCULATE(
+			        SUM(FactGL[amount_cents]),
+			        REMOVEFILTERS(DimDate),
+			        FactGL[posting_date] <= LastDate,
+			        DimAccount[account_type] = "EQUITY"
+			    )
+			VAR Earnings =
+			    -CALCULATE(
+			        SUM(FactGL[amount_cents]),
+			        REMOVEFILTERS(DimDate),
+			        FactGL[posting_date] <= LastDate,
+			        DimAccount[account_type] IN { "REVENUE", "EXPENSE" }
+			    )
+			RETURN
+			Assets - Liabilities - Equity - Earnings + 0
+		formatString: #,0
+
+	measure 'Cash Flow Net Change' =
+			VAR Income =
+			    CALCULATE(
+			        SUM(FactGL[amount_cents]),
+			        DimAccount[account_type] IN { "REVENUE", "EXPENSE" }
+			    )
+			VAR Sections =
+			    CALCULATE(
+			        SUM(FactGL[amount_cents]),
+			        DimAccount[account_type] IN { "ASSET", "LIABILITY", "EQUITY" },
+			        DimAccount[statement] = "BS",
+			        DimAccount[cf_class] IN { "NON_CASH", "OPERATING_WC", "INVESTING", "FINANCING" }
+			    )
+			RETURN
+			-(Income + Sections) + 0
+		formatString: #,0
+
+	measure 'Cash Tie Check' =
+			VAR CashChange =
+			    CALCULATE(SUM(FactGL[amount_cents]), DimAccount[role] = "CASH")
+			RETURN
+			[Cash Flow Net Change] - CashChange
+		formatString: #,0
+
 	column line_id
 		dataType: string
 		summarizeBy: none

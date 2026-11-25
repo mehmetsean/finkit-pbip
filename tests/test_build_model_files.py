@@ -49,13 +49,14 @@ def read(path: Path) -> list[list[str]]:
         return list(csv.reader(f))
 
 
-def test_ten_files_with_layout_and_bridge(tmp_path: Path) -> None:
+def test_eleven_files_with_layout_and_bridge(tmp_path: Path) -> None:
     source, map_path, layout, bridge = setup(tmp_path)
     out = tmp_path / "out"
     counts = build_data(source, map_path, out, layout_path=layout, bridge_path=bridge)
     assert counts["DimDate.csv"] == 365
     assert counts["DimStatementLine.csv"] == 9
     assert counts["BridgeStatementLine.csv"] == 7
+    assert counts["BridgeLeaf.csv"] == 14
     assert counts["FactGL.csv"] == 12
     assert sorted(p.name for p in out.iterdir()) == sorted(
         FILE_NAMES + EXTRA_FILE_NAMES
@@ -77,6 +78,11 @@ def test_statement_line_and_bridge_files(tmp_path: Path) -> None:
         ["NET_INCOME", "RENT", "-1"],
         ["NET_INCOME", "REVENUE", "1"],
     ]
+    leaves = read(out / "BridgeLeaf.csv")
+    assert leaves[0] == ["line_id", "leaf_id", "factor"]
+    assert ["CURRENT_EARNINGS", "RENT", "-1"] in leaves
+    assert ["CURRENT_EARNINGS", "REVENUE", "1"] in leaves
+    assert ["RENT", "RENT", "1"] in leaves
 
 
 def test_date_file_spans_whole_years_of_all_dates(tmp_path: Path) -> None:
@@ -173,7 +179,7 @@ def test_force_replaces_only_model_names(tmp_path: Path) -> None:
     assert (out / "DimDate.csv").read_text(encoding="utf-8").startswith("date,year")
 
 
-def test_cli_writes_ten_files(
+def test_cli_writes_eleven_files(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     source, map_path, layout, bridge = setup(tmp_path)
@@ -182,7 +188,7 @@ def test_cli_writes_ten_files(
     args += ["--layout", str(layout), "--bridge", str(bridge)]
     assert main(args) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[-1] == f"build-data: wrote 10 files to {out}"
+    assert lines[-1] == f"build-data: wrote 11 files to {out}"
     assert "DimDate.csv: 365 rows" in lines
 
 

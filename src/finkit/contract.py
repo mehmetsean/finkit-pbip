@@ -1,0 +1,178 @@
+"""Model contract."""
+
+import hashlib
+import json
+import re
+from pathlib import Path
+
+from finkit.jsonread import parse_json
+from finkit.readfile import FileTooLarge, find_file, plain, read_limited
+from finkit.tmdlread import Column, Model, Relationship, check_unique, read_model
+
+MODEL_FILE = "model.json"
+SNAPSHOT_FILE = "dax_snapshot.json"
+SECTIONS = (
+    "tables",
+    "columns",
+    "relationships",
+    "measures",
+    "partitions",
+    "settings",
+    "parameters",
+)
+MAX_BYTES = 1_000_000
+MAX_ITEMS = 10_000
+MAX_TEXT = 300
+HASH_RE = re.compile(r"[0-9a-f]{64}")
+
+Contract = dict[str, list[str]]
+
+
+def expression_hash(expression: str) -> str:
+    text = " ".join(expression.split())
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def _relationship(r: Relationship) -> str:
+    state = "active" if r.active else "inactive"
+    ends = f"{r.from_cardinality} to {r.to_cardinality}"
+    return f"{r.from_column} -> {r.to_column} | {ends} | {r.direction} | {state}"
+
+
+def _column(table: str, c: Column) -> str:
+    shown = [
+        c.data_type,
+        f"format {c.format_string or 'none'}",
+        f"summarize {c.summarize_by or 'default'}",
+        f"source {c.source or 'none'}",
+        "hidden" if c.hidden else "visible",
+        "key" if c.key else "not key",
+    ]
+    return f"{table}.{c.name} | " + " | ".join(shown)
+
+
+def contract_of(model: Model) -> Contract:
+    check_unique(model)
+    columns = [_column(t.name, c) for t in model.tables for c in t.columns]
+    measures: list[str] = []
+    partitions: list[str] = []
+    settings = list(model.settings)
+    for table in model.tables:
+        settings.extend(f"table {table.name} {x}" for x in table.properties)
+        partitions.extend(
+            f"{table.name}.{p.name} | {p.kind} | {p.mode} | {expression_hash(p.source)}"
+            for p in table.partitions
+        )
+        for m in table.measures:
+            shown = "hidden" if m.hidden else "visible"
+            measures.append(f"{table.name}.{m.name} | {m.format_string} | {shown}")
+    return {
+        "tables": sorted(t.name for t in model.tables),
+        "columns": sorted(columns),
+        "relationships": sorted(_relationship(r) for r in model.relationships),
+        "measures": sorted(measures),
+        "partitions": sorted(partitions),
+        "settings": sorted(settings),
+        "parameters": sorted(model.parameters),
+    }
+
+
+def snapshot_of(model: Model) -> dict[str, str]:
+    check_unique(model)
+    found = {
+        m.name: expression_hash(m.expression) for t in model.tables for m in t.measures
+    }
+    return dict(sorted(found.items()))
+
+
+def to_text(data: object) -> str:
+    return json.dumps(data, indent=1) + "\n"
+
+
+def _object(data: object, name: str, keys: tuple[str, ...]) -> dict[str, object]:
+    if not isinstance(data, dict):
+        raise ValueError(f"{name}: top level must be an object")
+    for key in keys:
+        if key not in data:
+            raise ValueError(f"{name}: missing key {ascii(key)}")
+    for key in data:
+        if key not in keys:
+            raise ValueError(f"{name}: unknown key {ascii(key[:80])}")
+    return data
+
+
+def parse_contract(text: str, name: str) -> Contract:
+    data = _object(parse_json(text, name), name, SECTIONS)
+    result: Contract = {}
+    for section in SECTIONS:
+        items = data[section]
+        if not isinstance(items, list):
+            raise ValueError(f"{name}: {section} must be a list")
+        if len(items) > MAX_ITEMS:
+            raise ValueError(f"{name}: {section} has more than {MAX_ITEMS} items")
+        for item in items:
+            if not isinstance(item, str) or item.strip() == "" or len(item) > MAX_TEXT:
+                raise ValueError(
+                    f"{name}: {section} must hold non-empty text of "
+                    f"at most {MAX_TEXT} characters"
+                )
+        if len(set(items)) != len(items):
+            raise ValueError(f"{name}: {section} has a repeated item")
+        result[section] = [str(x) for x in items]
+    return result
+
+
+def parse_snapshot(text: str, name: str) -> dict[str, str]:
+    data = _object(parse_json(text, name), name, ("measures",))
+    measures = data["measures"]
+    if not isinstance(measures, dict):
+        raise ValueError(f"{name}: measures must be an object")
+    if len(measures) > MAX_ITEMS:
+        raise ValueError(f"{name}: measures has more than {MAX_ITEMS} items")
+    result: dict[str, str] = {}
+    for measure, value in measures.items():
+        if not isinstance(value, str) or HASH_RE.fullmatch(value) is None:
+            raise ValueError(
+                f"{name}: measure {ascii(measure[:80])} needs a 64 digit "
+                "lowercase hex hash"
+            )
+        result[measure] = value
+    return result
+
+
+def _read(path: Path) -> str:
+    name = plain(path.name)
+    try:
+        raw = read_limited(find_file(path, True) or path, MAX_BYTES)
+        return raw.decode("utf-8")
+    except FileTooLarge:
+        raise ValueError(f"{name}: file is larger than {MAX_BYTES} bytes") from None
+    except UnicodeDecodeError:
+        raise ValueError(f"{name}: not valid UTF-8") from None
+    except OSError as e:
+        raise ValueError(f"{name}: could not read the file ({e.strerror})") from None
+
+
+def check_contract(definition: Path, folder: Path) -> list[str]:
+    model = read_model(definition)
+    contract = parse_contract(_read(folder / MODEL_FILE), MODEL_FILE)
+    snapshot = parse_snapshot(_read(folder / SNAPSHOT_FILE), SNAPSHOT_FILE)
+    problems = []
+    found = contract_of(model)
+    for section in SECTIONS:
+        for item in sorted(set(contract[section]) - set(found[section])):
+            problems.append(f"{section}: in the contract, not in the model: {item}")
+        for item in sorted(set(found[section]) - set(contract[section])):
+            problems.append(f"{section}: in the model, not in the contract: {item}")
+    now = snapshot_of(model)
+    for name in sorted(set(snapshot) | set(now)):
+        if name not in now:
+            problems.append(f"snapshot: measure {name} is not in the model")
+        elif name not in snapshot:
+            problems.append(f"snapshot: measure {name} has no hash")
+        elif snapshot[name] != now[name]:
+            problems.append(
+                f"snapshot: measure {name} expression changed. It is not verified "
+                f"on an engine until {SNAPSHOT_FILE} changes in the same change"
+            )
+    return [plain(p)[:300] for p in problems]

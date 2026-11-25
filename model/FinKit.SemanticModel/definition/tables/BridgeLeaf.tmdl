@@ -1,0 +1,28 @@
+table BridgeLeaf
+
+	column line_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: line_id
+
+	column leaf_id
+		dataType: string
+		summarizeBy: none
+		sourceColumn: leaf_id
+
+	column factor
+		dataType: int64
+		formatString: 0
+		summarizeBy: none
+		sourceColumn: factor
+
+	partition BridgeLeaf = m
+		mode: import
+		source =
+				let
+				    Source = Csv.Document(File.Contents(DataFolder & "\BridgeLeaf.csv"), [Delimiter = ",", Encoding = 65001, QuoteStyle = QuoteStyle.Csv]),
+				    Promoted = Table.PromoteHeaders(Source, [PromoteAllScalars = true]),
+				    Typed = Table.TransformColumnTypes(Promoted, {{"line_id", type text}, {"leaf_id", type text}, {"factor", Int64.Type}}, "en-US")
+				in
+				    Typed
+

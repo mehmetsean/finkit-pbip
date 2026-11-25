@@ -1,5 +1,58 @@
 table FactAROpen
 
+	measure 'AR Current' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAROpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
+			    FactAROpen[due_date] >= AsOf
+			) + 0
+		formatString: #,0
+
+	measure 'AR 1 to 30' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAROpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
+			    FactAROpen[due_date] < AsOf,
+			    FactAROpen[due_date] >= AsOf - 30
+			) + 0
+		formatString: #,0
+
+	measure 'AR 31 to 60' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAROpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
+			    FactAROpen[due_date] < AsOf - 30,
+			    FactAROpen[due_date] >= AsOf - 60
+			) + 0
+		formatString: #,0
+
+	measure 'AR 61 to 90' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAROpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
+			    FactAROpen[due_date] < AsOf - 60,
+			    FactAROpen[due_date] >= AsOf - 90
+			) + 0
+		formatString: #,0
+
+	measure 'AR Over 90' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAROpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
+			    FactAROpen[due_date] < AsOf - 90
+			) + 0
+		formatString: #,0
+
 	column invoice_id
 		dataType: string
 		summarizeBy: none

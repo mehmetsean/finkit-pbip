@@ -1,0 +1,14 @@
+EVALUATE
+SELECTCOLUMNS(
+    ADDCOLUMNS(
+        CROSSJOIN(
+            VALUES(DimStatementLine[line_id]),
+            FILTER(VALUES(DimDate[period]), CALCULATE(COUNTROWS(FactGL)) > 0)
+        ),
+        "value", [YTD]
+    ),
+    "measure", "YTD",
+    "key", DimStatementLine[line_id],
+    "period", DimDate[period],
+    "value", [value]
+)

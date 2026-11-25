@@ -397,6 +397,11 @@
     ["aging buckets equal open payables", "PASS", "aging buckets and subledger are 11235811"],
     ["open receivables equal the control account", "PASS", "subledger and control account are 42788165"],
     ["open payables equal the control account", "PASS", "subledger and control account are 11235811"]
+   ]},
+  "as_of.csv": {
+   "header": ["as_of", "last_posting_date"],
+   "rows": [
+    ["2025-12-31", "2025-12-31"]
    ]}
  }
 }

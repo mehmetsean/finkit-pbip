@@ -63,7 +63,7 @@ def test_reference_prints_one_line_per_identity(
         "PASS: aging buckets equal open payables: aging buckets and subledger are 0",
         "PASS: open receivables equal the control account: subledger and control account are 5500",
         "PASS: open payables equal the control account: subledger and control account are 0",
-        f"reference: wrote 6 files to {out}",
+        f"reference: wrote 7 files to {out}",
     ]
     assert sorted(p.name for p in out.iterdir()) == sorted(REFERENCE_FILES)
 
@@ -348,7 +348,7 @@ def test_reference_keeps_build_data_files_in_the_same_folder(
     assert main([*args, "--out", str(out), "--force"]) == 0
     for name, data in built.items():
         assert (out / name).read_bytes() == data
-    assert len(list(out.iterdir())) == 13
+    assert len(list(out.iterdir())) == 14
     assert not any(p.name.startswith(".out") for p in tmp_path.iterdir())
 
 

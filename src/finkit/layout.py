@@ -135,3 +135,26 @@ def build_layout(
                     f"{ascii(edge.child_id)} is BS"
                 )
     return Layout(tuple(lines), tuple(edges), tuple(_sort(by_id, children)))
+
+
+def leaf_factors(layout: Layout) -> tuple[tuple[str, str, int], ...]:
+    children: dict[str, list[Edge]] = {}
+    for edge in layout.edges:
+        children.setdefault(edge.parent_id, []).append(edge)
+    factors: dict[str, dict[str, int]] = {}
+    for line_id in layout.order:
+        if line_id not in children:
+            factors[line_id] = {line_id: 1}
+            continue
+        total: dict[str, int] = {}
+        for edge in children[line_id]:
+            for leaf, factor in factors[edge.child_id].items():
+                total[leaf] = total.get(leaf, 0) + edge.sign * factor
+        factors[line_id] = total
+    rows = [
+        (line_id, leaf, factor)
+        for line_id, found in factors.items()
+        for leaf, factor in found.items()
+        if factor != 0
+    ]
+    return tuple(sorted(rows))

@@ -1,6 +1,6 @@
 # Mapping guide
 
-Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, `finkit reference` (Python and DuckDB engines) and the TMDL tables are built. Decision support only. Not legal, tax, accounting or assurance advice. Account mapping is your judgment.
+Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, `finkit reference` (Python and DuckDB engines) the TMDL tables, the DAX measures (as text, not run on an engine), the contract and `finkit compare` are built. Decision support only. Not legal, tax, accounting or assurance advice. Account mapping is your judgment.
 
 ## Source tables
 
@@ -76,12 +76,12 @@ mapping/statement_map.csv is a map for the chart of accounts of synthbiz 0.3.0. 
 
     finkit build-data SOURCE --map statement_map.csv [--column-map cm.json] --out OUTDIR [--as-of YYYY-MM-DD] [--force] [--layout layout.csv --bridge bridge.csv]
 
-It writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor.csv, FactAROpen.csv and FactAPOpen.csv (UTF-8 without BOM, LF line ends). With `--layout` and `--bridge` (both or neither) it also checks the layout against the map like `finkit reference` does, and writes DimDate.csv, DimStatementLine.csv and BridgeStatementLine.csv. Without them the seven files above are written, as before. Rows are sorted by their key, so the order of the source rows does not change the output (tests/test_properties.py).
+It writes DimAccount.csv, FactGL.csv, FactBudget.csv, DimCustomer.csv, DimVendor.csv, FactAROpen.csv and FactAPOpen.csv (UTF-8 without BOM, LF line ends). With `--layout` and `--bridge` (both or neither) it also checks the layout against the map like `finkit reference` does, and writes DimDate.csv, DimStatementLine.csv, BridgeStatementLine.csv and BridgeLeaf.csv. Without them the seven files above are written, as before. Rows are sorted by their key, so the order of the source rows does not change the output (tests/test_properties.py).
 
 - DimAccount.csv: the chart joined to the map.
 - FactGL.csv: the journal lines with period and amount_cents (debit minus credit).
 - DimDate.csv (with `--layout` and `--bridge`): one row per day for every whole calendar year from the first to the last date in the data (journal dates, budget periods, invoice and due dates, settlement dates and the as-of date), with columns date, year, quarter, month, month_name (English) and period (YYYY-MM). It is exact for leap years and century years (tests/test_datedim.py). A span of more than 100 calendar years is an error.
-- DimStatementLine.csv: the layout lines with columns line_id, statement, label and sort_order (the order column of layout.csv). BridgeStatementLine.csv: the bridge edges, columns parent_id, child_id and sign. Both are sorted by key.
+- DimStatementLine.csv: the layout lines with columns line_id, statement, label and sort_order (the order column of layout.csv). BridgeStatementLine.csv: the bridge edges, columns parent_id, child_id and sign. BridgeLeaf.csv: for every line, the leaf lines under it and a signed factor, columns line_id, leaf_id and factor. A leaf line lists itself with factor 1. The factor is the sum, over all paths from the line down to the leaf, of the product of the edge signs, so a child that is reached by two paths counts twice. A leaf with factor 0 is left out. All three are sorted by key. Options and trade-offs are in docs/adr/0009-leaf-factor-bridge.md.
 - FactAROpen.csv and FactAPOpen.csv: one row per invoice with amount_cents, settled_cents and open_cents as of the as-of date. The default as-of date is the last posting date in the journal.
 - An existing output folder that is not empty is refused unless you give `--force`. With `--force` only the file names above are replaced and nothing else is touched or deleted.
 - All the files are first written to a hidden temporary folder next to the output folder. A new output folder appears in one rename. With `--force` on an existing folder the files are moved in one by one, so a failure in that last step can leave some files new and some old. A failure while writing leaves the old files unchanged (tests/test_build.py).
@@ -126,11 +126,11 @@ mapping/layout.csv and mapping/bridge.csv are defaults for the synthbiz 0.3.0 ch
 
 ## Model tables
 
-The TMDL model in model/FinKit.SemanticModel/definition has one table file per CSV file that `finkit build-data --layout ... --bridge ...` writes, with the same names (FactGL, DimAccount, DimDate, DimStatementLine, BridgeStatementLine, FactBudget, FactAROpen, FactAPOpen, DimCustomer, DimVendor). Each partition is a Power Query step list: read the CSV from `DataFolder & "\<Table>.csv"`, promote the header row, then set a type for every CSV column (text, whole number for cents and counts, date for dates) with the en-US culture.
+The TMDL model in model/FinKit.SemanticModel/definition has one table file per CSV file that `finkit build-data --layout ... --bridge ...` writes, with the same names (FactGL, DimAccount, DimDate, DimStatementLine, BridgeStatementLine, BridgeLeaf, FactBudget, FactAROpen, FactAPOpen, DimCustomer, DimVendor). Each partition is a Power Query step list: read the CSV from `DataFolder & "\<Table>.csv"`, promote the header row, then set a type for every CSV column (text, whole number for cents and counts, date for dates) with the en-US culture.
 
 Parameters (expressions.tmdl):
 
-- DataFolder: the folder that holds the ten CSV files, as a Windows style path without a trailing backslash. The committed value C:\finkit\model-data is a placeholder. Change it before you refresh.
+- DataFolder: the folder that holds the eleven CSV files, as a Windows style path without a trailing backslash. The committed value C:\finkit\model-data is a placeholder. Change it before you refresh.
 - FiscalStartMonth: a whole number from 1 to 12, default 1 (the M code does not check the range; tests/test_fiscal_model.py checks that the committed value is from 1 to 12). DimDate adds fiscal_month = ((month - start + 12) mod 12) + 1 and fiscal_year, which is the calendar year in which the fiscal year ends (with start 1, the calendar year). With start 7, July 2025 is fiscal month 1 of fiscal year 2026.
 
 Columns that Power Query adds and no CSV has: fiscal_year and fiscal_month in DimDate, and period_start in FactBudget (the first day of the period, so the budget can relate to DimDate).
@@ -149,20 +149,91 @@ Relationships (relationships.tmdl), all one to many, single direction, active. T
 | FactAPOpen.invoice_date | DimDate.date |
 | DimAccount.line_id | DimStatementLine.line_id |
 | BridgeStatementLine.parent_id | DimStatementLine.line_id |
+| BridgeLeaf.line_id | DimStatementLine.line_id |
 
-The due dates and BridgeStatementLine.child_id have no relationship yet. The model has no measures. tests/test_model_tmdl.py reads the TMDL text and checks, on a synthbiz sample, that every column and its type match the CSV header, that each one side column is unique and has no blanks, and that every many side value has a match. It also checks that no table pair has more than one filter path (following the filter direction from the one side to the many side), that no many side key column has a blank, and that the DimDate fiscal formula and the FactBudget.period_start formula have the text given in the tests. tests/test_fiscal_model.py mirrors the fiscal formula in Python and checks the worked example above. Not checked: that Power BI loads the files and that the Power Query code for the added columns gives the values above, because no engine runs here.
+The due dates, BridgeStatementLine.child_id and BridgeLeaf.leaf_id have no relationship; the leaf measures filter DimAccount[line_id] with TREATAS instead. tests/test_model_tmdl.py reads the TMDL text and checks, on a synthbiz sample, that every column and its type match the CSV header, that each one side column is unique and has no blanks, and that every many side value has a match. It also checks that no table pair has more than one filter path (following the filter direction from the one side to the many side), that no many side key column has a blank, and that the DimDate fiscal formula and the FactBudget.period_start formula have the text given in the tests. tests/test_fiscal_model.py mirrors the fiscal formula in Python and checks the worked example above. Not checked: that Power BI loads the files and that the Power Query code for the added columns gives the values above, because no engine runs here.
+
+## Measures
+
+The model has 24 measures: 20 public and 4 hidden helpers. Every amount is integer cents with the format string `#,0`. No measure divides money, rounds or converts to a decimal type (tests/test_dax_measures.py scans every expression). The DAX was written as text and has not been run on an engine. What is checked without one: the TMDL serializer reads the files (scripts/tmdl_check_docker.sh), every table, column and measure that an expression names exists (tests/test_dax_measures.py), the aging conditions are evaluated in Python for 200 values of days past due and must give the bucket of src/finkit/aging.py, the Variance Percent formula is mirrored in Python and compared with the reference on random integers, and the leaf factors are compared with the reference layout evaluation on random layouts (tests/test_leaf_factors.py). tests/test_dax_mirror.py also re-writes the Statement Amount walk, the budget walk, the cash flow net change, Balance Check, Cash Tie Check and the aging totals in Python over the model CSV files of `finkit build-data` for synthbiz seeds 42, 101 and 102 and compares them with the golden files, and re-writes YTD and Prior Year on a 24 month ledger with fiscal start months 1 and 7 against the values that `finkit compare` derives. That is a check of the rules and of the files, not of DAX. A real engine can still disagree with any of these.
+
+| Measure | Table | Rule |
+| --- | --- | --- |
+| Statement Amount | DimStatementLine | For the lines in the filter, the sum over BridgeLeaf rows of factor times the leaf amount. The leaf amount is the natural sign activity of the leaf line for a PL line, and the natural sign balance up to the last date in the filter for a BS line. The reference value of the same cell is statements.csv. |
+| Actual | DimStatementLine | Statement Amount for a PL line. Blank unless every line in the filter is a PL line. Reference: actual_cents of budget_vs_actual.csv. |
+| Budget | DimStatementLine | The same walk over the budget lines, 0 for a PL line without budget. Blank unless every line in the filter is a PL line. Reference: budget_cents. |
+| Variance | DimStatementLine | Actual minus Budget. Reference: variance_cents. |
+| Variance Percent | DimStatementLine | Basis points, rounded half away from zero, as an integer: sign of the variance times (2 times the absolute variance times 10000 plus the absolute budget) divided by (2 times the absolute budget), whole part. Blank when the budget is 0 or blank. Reference: variance_bp. |
+| YTD | DimStatementLine | Statement Amount over the days of the fiscal year (DimDate[fiscal_year]) up to the last date in the filter. For a BS line this is the same as Statement Amount. |
+| Prior Year | DimStatementLine | Statement Amount for the same month one calendar year earlier. It uses the last month in the filter only, so it is meant for a month filter. |
+| Balance Check | FactGL | Assets less liabilities less equity less earnings, by account type, from the first posting to the last date in the filter. It is 0 when the ledger balances. |
+| Cash Flow Net Change | FactGL | Minus the debit minus credit amount of the accounts of type REVENUE and EXPENSE and of the balance sheet accounts with cf_class NON_CASH, OPERATING_WC, INVESTING or FINANCING, in the filter. Reference: net_change_cents of cash_flow.csv. |
+| Cash Tie Check | FactGL | Cash Flow Net Change minus the debit minus credit movement of the accounts with role CASH. It is 0 when the cash flow ties to cash. |
+| AR Current, AR 1 to 30, AR 31 to 60, AR 61 to 90, AR Over 90 | FactAROpen | The sum of open_cents of the invoices whose due date puts them in the bucket, with the date filter removed (an invoice date filter would otherwise cut the open items), with the as-of date taken from the measure As Of Date. Current is 0 or fewer days past due, Over 90 is 91 or more. Reference: aging_ar.csv. |
+| AP Current, AP 1 to 30, AP 31 to 60, AP 61 to 90, AP Over 90 | FactAPOpen | The same for payables. Reference: aging_ap.csv. |
+
+Hidden helpers: Leaf Activity and Leaf Balance (FactGL) and Leaf Budget (FactBudget) give the amount of one leaf line, and As Of Date (FactGL) is the last posting date. As Of Date equals the default as-of date of `finkit build-data`. A build with another `--as-of` gives open amounts that the aging measures bucket against the wrong date, and `finkit compare` shows that as differences when the reference was run with the same `--as-of`.
+
+Other limits of the measures: Statement Amount over a filter with several lines adds the lines up, which has no meaning for a statement. The Balance Check and Cash Tie Check measures read the whole ledger of the filter, not a statement line. No amount near the limits of the number types of an engine was tried.
+
+## Query files and compare
+
+queries/ holds one file for each public measure, 20 in all, named after the measure in lower case with underscores (statement_amount.dax, ar_1_to_30.dax). `python scripts/make_queries.py` writes them from src/finkit/daxspec.py, and tests/test_dax_measures.py fails if a committed file differs. Each query is one EVALUATE statement that returns four columns: measure, key, period and value.
+
+- Statement Amount, YTD and Prior Year: one row per statement line and journal period. key is the line_id, period is YYYY-MM.
+- Actual, Budget, Variance and Variance Percent: one row per PL line and per period of the journal or of the PL budget lines. A Variance Percent without a result is an empty value.
+- Cash Flow Net Change, Balance Check and Cash Tie Check: one row per journal period, with an empty key.
+- AR and AP buckets: one row per customer or vendor with an open amount that is not 0 (key is the party id, period is empty) and one total row with an empty key.
+
+To compare, run each query in a tool that can run DAX against the model, export each result as CSV, and join the files into one `dax-results.csv` with a single header line `measure,key,period,value`. The value is a whole number of cents, or empty for a blank result.
+
+    finkit compare EXPECTED RESULTS [--fiscal-start-month N] [--allow-partial]
+
+EXPECTED is a JSON file in the format of tests/golden/seed-42.json (an object with `files`, which holds statements.csv, cash_flow.csv, aging_ar.csv, aging_ap.csv, budget_vs_actual.csv, identities.csv and as_of.csv, each an object with `header` and `rows`, all text), or the folder that `finkit reference --out` wrote. RESULTS is the joined CSV (UTF-8, a BOM is accepted, blank lines are skipped).
+
+- It prints one line per difference: `mismatch` (both have a value, the values differ), `missing` (the reference has a value, the results have no row) and `unexpected` (the results have a row that the reference has not), each with the measure, key and period. It then prints `compare: PASS` or `compare: FAIL` with the counts, and exits with status 1 on any difference.
+- A measure that has no row at all in the results fails the run: its name is printed on a `compare: no rows in the results for:` line and the exit status is 1. With `--allow-partial` those measures are skipped and only the others decide the exit status, for a run of a few queries.
+- The reference must have been run without `--as-of`, or with an `--as-of` equal to the last posting date. The aging measures take the last posting date as their as-of date, so compare stops with an `Error:` line when as_of.csv says otherwise (and `finkit build-data` should use the same date for the open amounts).
+- Balance Check and Cash Tie Check are expected to be 0 for every journal period when the matching identity row in identities.csv is PASS (assets equal liabilities plus equity plus current earnings, and cash flow equals the change in cash). When the row is FAIL compare stops with an `Error:` line, because no expected value exists; when it is SKIP those two measures have no expected rows. YTD and Prior Year are derived from statements.csv: YTD of a PL line adds the periods of the same fiscal year up to the period, Prior Year takes the amount of the same month one year earlier (for a BS line the balance of the last period at or before that month, 0 if none, for a PL line 0 if the month has no postings). `--fiscal-start-month` (1 to 12, default 1) is not read from the model: it must be given the same value as the FiscalStartMonth parameter that was set in the model when the queries were run, otherwise YTD differs.
+- A bad input prints one `Error:` line and exits with status 1: a header other than `measure,key,period,value`, a row with another number of columns, an unknown measure, a value that is not an integer of at most 18 digits, a repeated row, an empty file, a bad CSV, a file that is not UTF-8 or too large (100 MB), a failed identity, an as-of date other than the last posting date, and every shape problem in EXPECTED.
+
+The reference side of this check is built and tested (tests/test_compare.py builds the results from the golden files by a separate small converter). No result file from an engine is committed, so nothing here says that the DAX gives these numbers.
+
+## Contract
+
+contract/model.json lists every table, column (with type and format string), relationship (with both cardinalities, the filter direction and whether it is active, defaults written out) and measure (table, name, format string, hidden or visible) as one line of text each. contract/dax_snapshot.json holds the SHA-256 of every measure expression, with each run of white space cut to one space first (a white space change inside a text literal is not seen). `finkit check model/FinKit.SemanticModel --contract contract` and tests/test_contract.py compare both files with the shipped TMDL text and print one line per difference. A changed expression is reported as not verified on an engine until the snapshot changes in the same change. To update both files after a change on purpose, run `python scripts/make_contract.py` and read the diff.
+
+The contract lines of columns also carry summarizeBy, sourceColumn, hidden and key, the partitions carry the type, the mode and a hash of the Power Query text, the parameters carry the name and the meta text (not the value, which a user changes), and settings carry the model and database properties and the table properties such as dataCategory. Descriptions and display folders are outside the contract (see docs/adr/0004-dax-snapshot-gate.md).
+
+The check reads the TMDL text with src/finkit/tmdlread.py. It handles only the form that the serializer writes back (the round trip keeps the files in that form), not general TMDL. A line that the reader does not know, a repeated name (table, column, measure, partition, relationship) and a model.tmdl whose `ref table` lines differ from the table files are errors. Line ends CRLF are read as LF. In the compare input a repeated row, a line that is both PL and BS and a statement other than PL or BS are errors.
+
+A value cell of the query results has at most 18 digits, with an optional minus sign.
+
+## Accepted TMDL form
+
+The contract check reads the model files with a strict reader (src/finkit/tmdlread.py) that accepts only the form the serializer writes back for this model. The Docker round trip (`bash scripts/tmdl_check_docker.sh`) is the authority on that form; the reader is not a general TMDL parser. It refuses these, with the file name and line number, and this is by design:
+
+- `lineageTag` and annotation lines (the round trip writes none for this model).
+- A flag written with a value, such as `isHidden: true` (the form is the bare word `isHidden`).
+- `//` comment lines. A `///` description line before an object is read and ignored.
+- A blank line inside a multi-line measure expression.
+- A byte order mark at the start of a file.
+- Any property, line or indentation that the reader does not know.
+
+A change that makes the reader refuse a file is fixed by writing the file in the serialized form, or, if the serializer starts to write a new line for the model, by teaching the reader that line in the same change.
 
 ## reference
 
     finkit reference SOURCE --map statement_map.csv --layout layout.csv --bridge bridge.csv [--column-map cm.json] [--as-of YYYY-MM-DD] --out OUTDIR [--force] [--engine python|sql]
 
-It reads the same source folder as `build-data`, computes everything with plain Python integers (default) or with DuckDB SQL (`--engine sql`; both give the same six files, checked by `diff -r` in the README quick start and by tests/test_sqlref_agreement.py) and writes six files to OUTDIR, with the same safe write approach as `build-data` (hidden staging folder, no symbolic links, no overwrite without `--force`).
+It reads the same source folder as `build-data`, computes everything with plain Python integers (default) or with DuckDB SQL (`--engine sql`; both give the same seven files, checked by `diff -r` in the README quick start and by tests/test_sqlref_agreement.py) and writes seven files to OUTDIR, with the same safe write approach as `build-data` (hidden staging folder, no symbolic links, no overwrite without `--force`).
 
 - `statements.csv`: statement, line_id, label, period, amount_cents
 - `cash_flow.csv`: period, net_income_cents, non_cash_cents, operating_wc_cents, investing_cents, financing_cents, net_change_cents
 - `aging_ar.csv` and `aging_ap.csv`: scope, party_id, current_cents, d1_30_cents, d31_60_cents, d61_90_cents, over_90_cents, total_cents. One PARTY row per party with an open amount, then one TOTAL row with an empty party_id.
 - `budget_vs_actual.csv`: period, line_id, label, actual_cents, budget_cents, variance_cents, variance_bp. variance_bp is empty when the budget is 0.
 - `identities.csv`: name, status, detail
+- `as_of.csv`: as_of, last_posting_date. One row: the as-of date the aging used, and the last posting date of the journal (empty without journal lines). `finkit compare` needs both to be equal, because the aging measures take the last posting date as their as-of date.
 
 It prints one PASS, FAIL or SKIP line per identity and exits with status 1 if any identity fails. A SKIP line means there was nothing to check, and the reason follows on the same line (no journal lines, no periods, no account with role CASH, no invoices up to the as-of date, no invoices and no postings to the control account, or none of the four total lines is in the layout). A SKIP does not change the exit status, so an empty ledger with an as-of date exits with 0 and prints only SKIP lines. In identities.csv the column status holds PASS, FAIL or SKIP. The files are written in that case too. On a bad input it prints one `Error:` line and exits with status 1. The cells of text columns (labels, names) are written as they are, see the spreadsheet note under build-data.
 
