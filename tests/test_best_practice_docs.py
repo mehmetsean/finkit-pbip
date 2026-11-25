@@ -10,8 +10,11 @@ DOCS = [
     *sorted(ROOT.glob("docs/*.md")),
     *sorted(ROOT.glob("docs/adr/*.md")),
 ]
-TOPIC = re.compile(r"analyzer|best practice", re.IGNORECASE)
-ALLOWED = ("No model hygiene analyzer is run in CI", "not run in CI")
+ACRONYM = "bp" + "a"
+TOPIC = re.compile(
+    rf"analyzer|best practice|tabular editor|\b{ACRONYM}\b", re.IGNORECASE
+)
+ALLOWED = ("No model hygiene analyzer is run in CI", "analyzer is not run in CI")
 README_SENTENCE = "- No model hygiene analyzer is run in CI."
 CONTRACT_LINE = re.compile(
     r"^\s+- run: finkit check model/FinKit\.SemanticModel --contract contract\s*$",
@@ -21,7 +24,21 @@ PRIVATE_RUNS_ON = (
     "runs-on: ${{ github.event.repository.private && "
     "fromJSON('[\"self-hosted\",\"tuzunko-local\"]') || 'ubuntu-latest' }}"
 )
-BANNED_WORDS = ("bp" + "a", "best", "analyzer", "tabular")
+BANNED_WORDS = (ACRONYM, "best", "analyzer", "tabular")
+REQUIRED_RUNS = [
+    "ruff check .",
+    "ruff format --check .",
+    "mypy --strict src",
+    "pytest",
+    "finkit check model/FinKit.SemanticModel --contract contract",
+]
+TRIGGERS = "\non:\n  push:\n    branches: [main]\n  pull_request:\n"
+CI_JOB_LINES = [
+    "    needs: [test, tmdl]\n",
+    "    if: always()\n",
+    "      TEST_RESULT: ${{ needs.test.result }}\n",
+    "      TMDL_RESULT: ${{ needs.tmdl.result }}\n",
+]
 
 
 def job_block(ci: str, name: str) -> str:
@@ -39,7 +56,22 @@ def job_names(ci: str) -> list[str]:
 def contract_step_ok(ci: str) -> bool:
     block = job_block(ci, "test")
     ok = len(CONTRACT_LINE.findall(block)) == 1
+    ok = ok and "continue-on-error" not in ci
     return ok and "|| true" not in block and "      - run: pytest\n" in block
+
+
+def run_steps_ok(ci: str) -> bool:
+    block = job_block(ci, "test")
+    lines = block.splitlines()
+    return all(lines.count("      - run: " + x) == 1 for x in REQUIRED_RUNS)
+
+
+def triggers_ok(ci: str) -> bool:
+    return TRIGGERS in ci
+
+
+def tmdl_job_ok(ci: str) -> bool:
+    return "    runs-on: ubuntu-latest\n" in job_block(ci, "tmdl")
 
 
 def ci_job_ok(ci: str) -> bool:
@@ -48,7 +80,8 @@ def ci_job_ok(ci: str) -> bool:
         'test "$TEST_RESULT" = "success"',
         'case "$TMDL_RESULT" in success|skipped) ;; *) exit 1 ;; esac',
     ]
-    return all(x in block for x in needed) and "exit 0" not in block
+    ok = all(x in block for x in needed) and "exit 0" not in block
+    return ok and all(x in block for x in CI_JOB_LINES)
 
 
 def runs_on_ok(ci: str) -> bool:
@@ -62,13 +95,31 @@ def tool_free(ci: str) -> bool:
     return not any(word in lowered for word in BANNED_WORDS)
 
 
+def leftover(line: str) -> str:
+    for phrase in ALLOWED:
+        line = line.replace(phrase, "")
+    return line
+
+
 def unallowed_lines(text: str) -> list[str]:
     lines = [x for x in text.splitlines() if TOPIC.search(x)]
-    return [x for x in lines if not any(phrase in x for phrase in ALLOWED)]
+    return [x for x in lines if TOPIC.search(leftover(x))]
 
 
 def test_contract_step_in_the_test_job() -> None:
     assert contract_step_ok(CI)
+
+
+def test_test_job_has_every_required_run_step() -> None:
+    assert run_steps_ok(CI)
+
+
+def test_triggers_are_push_to_main_and_pull_request() -> None:
+    assert triggers_ok(CI)
+
+
+def test_tmdl_job_runs_on_ubuntu() -> None:
+    assert tmdl_job_ok(CI)
 
 
 def test_ci_job_checks_both_results() -> None:
@@ -112,6 +163,29 @@ def test_ci_mutations_are_caught() -> None:
     assert job_names(CI + "\n  extra:\n    steps: []\n") != ["test", "tmdl", "ci"]
 
 
+def test_new_ci_mutations_are_caught() -> None:
+    step = "      - run: pytest\n"
+    assert not contract_step_ok(
+        CI.replace(step, step + "        continue-on-error: true\n")
+    )
+    assert not contract_step_ok(CI + "    continue-on-error: true\n")
+    for run in REQUIRED_RUNS:
+        line = "      - run: " + run + "\n"
+        assert not run_steps_ok(CI.replace(line, "")), run
+        assert not run_steps_ok(CI.replace(line, line + line)), run
+    assert not ci_job_ok(CI.replace("    if: always()\n", ""))
+    assert not ci_job_ok(CI.replace("needs: [test, tmdl]", "needs: [test]"))
+    assert not ci_job_ok(CI.replace("${{ needs.test.result }}", "success"))
+    assert not ci_job_ok(CI.replace("${{ needs.tmdl.result }}", "skipped"))
+    assert not tmdl_job_ok(
+        CI.replace(
+            "    runs-on: ubuntu-latest\n    timeout", "    runs-on: x\n    timeout"
+        )
+    )
+    assert not triggers_ok(CI.replace("branches: [main]", "branches: [dev]"))
+    assert not triggers_ok(CI.replace("  pull_request:\n", ""))
+
+
 def test_no_doc_mentions_the_analyzer_without_an_allowed_phrase() -> None:
     assert len(DOCS) > 8
     for path in DOCS:
@@ -134,6 +208,10 @@ def test_claim_lines_are_caught() -> None:
         "No result from one is claimed, and the analyzer is run in CI.",
         "No setup needed, the analyzer runs in CI.",
         "The analyzer passes before merge.",
+        "The analyzer is not run in CI, but the best practice analyzer runs on every push.",
+        "No model hygiene analyzer is run in CI, but Tabular Editor runs it.",
+        "CI runs the " + ACRONYM.upper() + " rules.",
+        "CI runs the " + ACRONYM + " rules.",
     ]
     for claim in claims:
         assert unallowed_lines(claim) == [claim]
