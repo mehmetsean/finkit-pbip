@@ -1,5 +1,14 @@
 table FactBudget
 
+	measure 'Leaf Budget' =
+			CALCULATE(
+			    SUM(FactBudget[amount_cents]),
+			    REMOVEFILTERS(DimStatementLine),
+			    TREATAS(VALUES(BridgeLeaf[leaf_id]), DimAccount[line_id])
+			) + 0
+		formatString: #,0
+		isHidden
+
 	column budget_id
 		dataType: string
 		summarizeBy: none

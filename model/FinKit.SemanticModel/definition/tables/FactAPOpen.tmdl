@@ -1,5 +1,53 @@
 table FactAPOpen
 
+	measure 'AP Current' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAPOpen[open_cents]),
+			    FactAPOpen[due_date] >= AsOf
+			) + 0
+		formatString: #,0
+
+	measure 'AP 1 to 30' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAPOpen[open_cents]),
+			    FactAPOpen[due_date] < AsOf,
+			    FactAPOpen[due_date] >= AsOf - 30
+			) + 0
+		formatString: #,0
+
+	measure 'AP 31 to 60' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAPOpen[open_cents]),
+			    FactAPOpen[due_date] < AsOf - 30,
+			    FactAPOpen[due_date] >= AsOf - 60
+			) + 0
+		formatString: #,0
+
+	measure 'AP 61 to 90' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAPOpen[open_cents]),
+			    FactAPOpen[due_date] < AsOf - 60,
+			    FactAPOpen[due_date] >= AsOf - 90
+			) + 0
+		formatString: #,0
+
+	measure 'AP Over 90' =
+			VAR AsOf = [As Of Date]
+			RETURN
+			CALCULATE(
+			    SUM(FactAPOpen[open_cents]),
+			    FactAPOpen[due_date] < AsOf - 90
+			) + 0
+		formatString: #,0
+
 	column invoice_id
 		dataType: string
 		summarizeBy: none

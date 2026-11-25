@@ -1,0 +1,17 @@
+EVALUATE
+VAR Parties =
+    FILTER(
+        VALUES(DimCustomer[customer_id]),
+        CALCULATE(COUNTROWS(FactAROpen), FactAROpen[open_cents] <> 0) > 0
+    )
+RETURN
+UNION(
+    SELECTCOLUMNS(
+        ADDCOLUMNS(Parties, "value", [AR 1 to 30]),
+        "measure", "AR 1 to 30",
+        "key", DimCustomer[customer_id],
+        "period", "",
+        "value", [value]
+    ),
+    ROW("measure", "AR 1 to 30", "key", "", "period", "", "value", [AR 1 to 30])
+)

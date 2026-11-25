@@ -26,6 +26,8 @@ BANNED_FINKIT = (
     "refout",
     "sqlref",
     "sqlcheck",
+    "tmdlread",
+    "daxspec",
 )
 SQL = ["sqlref", "sqlcheck"]
 PYTHON_LOGIC = ("statements", "cashflow", "aging", "budget", "identities", "reference")

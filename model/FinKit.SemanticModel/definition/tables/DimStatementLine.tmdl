@@ -1,5 +1,61 @@
 table DimStatementLine
 
+	measure 'Statement Amount' =
+			SUMX(
+			    BridgeLeaf,
+			    BridgeLeaf[factor]
+			        * IF(RELATED(DimStatementLine[statement]) = "BS", [Leaf Balance], [Leaf Activity])
+			) + 0
+		formatString: #,0
+
+	measure Actual = IF(SELECTEDVALUE(DimStatementLine[statement]) = "PL", [Statement Amount])
+		formatString: #,0
+
+	measure Budget =
+			IF(
+			    SELECTEDVALUE(DimStatementLine[statement]) = "PL",
+			    SUMX(BridgeLeaf, BridgeLeaf[factor] * [Leaf Budget]) + 0
+			)
+		formatString: #,0
+
+	measure Variance = [Actual] - [Budget]
+		formatString: #,0
+
+	measure 'Variance Percent' =
+			VAR V = [Variance]
+			VAR B = [Budget]
+			RETURN
+			IF(
+			    ISBLANK(B) || B = 0,
+			    BLANK(),
+			    SIGN(V) * QUOTIENT(2 * ABS(V) * 10000 + ABS(B), 2 * ABS(B))
+			)
+		formatString: 0
+
+	measure YTD =
+			VAR LastDate = MAX(DimDate[date])
+			VAR FiscalYear = MAX(DimDate[fiscal_year])
+			RETURN
+			CALCULATE(
+			    [Statement Amount],
+			    REMOVEFILTERS(DimDate),
+			    DimDate[fiscal_year] = FiscalYear,
+			    DimDate[date] <= LastDate
+			)
+		formatString: #,0
+
+	measure 'Prior Year' =
+			VAR PriorYear = MAX(DimDate[year]) - 1
+			VAR MonthNumber = MAX(DimDate[month])
+			RETURN
+			CALCULATE(
+			    [Statement Amount],
+			    REMOVEFILTERS(DimDate),
+			    DimDate[year] = PriorYear,
+			    DimDate[month] = MonthNumber
+			)
+		formatString: #,0
+
 	column line_id
 		dataType: string
 		summarizeBy: none

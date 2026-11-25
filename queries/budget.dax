@@ -1,0 +1,23 @@
+EVALUATE
+SELECTCOLUMNS(
+    ADDCOLUMNS(
+        CROSSJOIN(
+            CALCULATETABLE(
+                VALUES(DimStatementLine[line_id]),
+                DimStatementLine[statement] = "PL"
+            ),
+            FILTER(
+                VALUES(DimDate[period]),
+                CALCULATE(COUNTROWS(FactGL))
+                    + CALCULATE(
+                        COUNTROWS(FactBudget), DimAccount[statement] = "PL"
+                    ) > 0
+            )
+        ),
+        "value", [Budget]
+    ),
+    "measure", "Budget",
+    "key", DimStatementLine[line_id],
+    "period", DimDate[period],
+    "value", [value]
+)

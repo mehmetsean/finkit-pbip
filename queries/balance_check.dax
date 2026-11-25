@@ -1,0 +1,11 @@
+EVALUATE
+SELECTCOLUMNS(
+    ADDCOLUMNS(
+        FILTER(VALUES(DimDate[period]), CALCULATE(COUNTROWS(FactGL)) > 0),
+        "value", [Balance Check]
+    ),
+    "measure", "Balance Check",
+    "key", "",
+    "period", DimDate[period],
+    "value", [value]
+)
