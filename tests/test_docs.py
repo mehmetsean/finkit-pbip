@@ -1,8 +1,12 @@
 import json
 import re
+import shutil
+import subprocess
 from datetime import date
 from importlib.metadata import version
 from pathlib import Path
+
+import pytest
 
 from finkit import __version__
 from finkit.colmap import parse_column_map
@@ -136,6 +140,15 @@ def test_counts_in_the_docs_match_the_model() -> None:
     queries = sorted(p.name for p in (ROOT / "queries").glob("*.dax"))
     assert len(queries) == len(public)
     assert "20 query files" in readme
+    log = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    assert "eleven tables, 24 DAX measures, 20 query files" in log
+
+
+def test_the_changelog_count_check_would_catch_a_wrong_count() -> None:
+    right = "eleven tables, 24 DAX measures, 20 query files"
+    log = (ROOT / "CHANGELOG.md").read_text("utf-8")
+    assert right in log
+    assert right not in log.replace("24 DAX", "25 DAX")
 
 
 LIMITS = (ROOT / "docs" / "limits.md").read_text("utf-8")
@@ -198,7 +211,16 @@ def test_every_number_in_the_readme_prose_has_a_source() -> None:
         str(MAX_BYTES // 1_000_000),
         *(str(s) for s in SEEDS),
     }
-    plain = {"0", "1", "8.0", "8000", "18"}
+    int_re = (ROOT / "src" / "finkit" / "io.py").read_text("utf-8")
+    digits = re.search(r"INT_RE = re\.compile\(.*\{1,(\d+)\}", int_re)
+    assert digits is not None
+    port = re.search(r"http\.server (\d+)", README)
+    assert port is not None
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text("utf-8")
+    image = re.search(r"dotnet/sdk:(\d+\.\d+)", notices)
+    assert image is not None
+    plain = {digits.group(1), port.group(1), image.group(1)}
+    assert "8.0" in README and "18 digits" in README and "localhost:8000" in README
     found = prose_numbers(README)
     assert len(found) > 10
     assert sorted(found - known - plain) == []
@@ -208,3 +230,19 @@ def test_every_number_in_the_readme_prose_has_a_source() -> None:
 def test_the_readme_numbers_check_would_catch_an_unknown_number() -> None:
     assert "777" in prose_numbers("The tool is 777 times faster.")
     assert "777" not in prose_numbers("Run `777` here.\n\n    777\n")
+
+
+def test_the_shell_facts_in_the_limits_page_hold() -> None:
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text("utf-8")
+    assert "dax" not in ci.lower()
+    if not (ROOT / ".git").exists() or shutil.which("git") is None:
+        pytest.skip("not a git checkout")
+    out = subprocess.run(
+        ["git", "ls-files"], cwd=ROOT, capture_output=True, text=True, check=True
+    ).stdout.splitlines()
+    assert not [x for x in out if "dax-results" in x.lower()]
+    assert sorted(x for x in out if x.endswith(".csv")) == [
+        "mapping/bridge.csv",
+        "mapping/layout.csv",
+        "mapping/statement_map.csv",
+    ]
