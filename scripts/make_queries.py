@@ -1,4 +1,4 @@
-"""Write the DAX query files."""
+"""Query files."""
 
 from pathlib import Path
 

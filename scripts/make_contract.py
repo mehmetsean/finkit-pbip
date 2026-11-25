@@ -1,4 +1,4 @@
-"""Write the contract and the DAX snapshot."""
+"""Contract files."""
 
 from pathlib import Path
 
