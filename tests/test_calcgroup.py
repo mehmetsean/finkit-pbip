@@ -78,7 +78,7 @@ def test_dateadd_forms(amount: str, unit: str, months: int) -> None:
     ],
 )
 def test_other_time_filters_are_refused(inner: str) -> None:
-    with pytest.raises(ValueError, match="outside the grammar at position"):
+    with outside(30, ascii(f"{inner})"[:40])):
         parse_calculation(f"CALCULATE({S}, {inner})")
 
 
@@ -100,30 +100,34 @@ def test_positions_and_rest_in_the_error() -> None:
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "position", "rest"),
     [
-        f"DIVIDE({S}, {S}, 0)",
-        f"DIVIDE({S})",
-        f"DIVIDE({S},{S})",
-        f"DIVIDE({S}, {S} - {S})",
-        f"DIVIDE({S} - {S} - {S}, {S})",
-        f"DIVIDE({S} + {S}, {S})",
-        f"DIVIDE({S}-{S}, {S})",
-        f"DIVIDE(DIVIDE({S}, {S}), {S})",
-        f"DIVIDE({S}, {S}))",
-        f"DIVIDE({S}, {S}",
-        f"{S}\n",
-        f"  {S}",
-        "BLANK()",
+        (f"DIVIDE({S}, {S}, 0)", 44, ", 0)"),
+        (f"DIVIDE({S})", 25, ")"),
+        (f"DIVIDE({S},{S})", 25, f",{S})"),
+        (f"DIVIDE({S}, {S} - {S})", 44, f" - {S})"),
+        (f"DIVIDE({S} - {S} - {S}, {S})", 45, f" - {S}, {S})"),
+        (f"DIVIDE({S} + {S}, {S})", 25, f" + {S}, {S})"),
+        (f"DIVIDE({S}-{S}, {S})", 25, f"-{S}, {S})"),
+        (
+            f"DIVIDE(DIVIDE({S}, {S}), {S})",
+            8,
+            "DIVIDE(SELECTEDMEASURE(), SELECTEDMEASUR",
+        ),
+        (f"DIVIDE({S}, {S}))", 45, ")"),
+        (f"DIVIDE({S}, {S}", 44, ""),
+        (f"{S}\n", 18, "\n"),
+        (f"  {S}", 1, f"  {S}"),
+        ("BLANK()", 1, "BLANK()"),
     ],
 )
-def test_other_expressions_are_refused(text: str) -> None:
-    with pytest.raises(ValueError, match="outside the grammar at position"):
+def test_other_expressions_are_refused(text: str, position: int, rest: str) -> None:
+    with outside(position, ascii(rest)):
         parse_calculation(text)
 
 
 def test_the_size_limit_is_exact() -> None:
-    with pytest.raises(ValueError, match="outside the grammar"):
+    with outside(1, ascii("x" * 40)):
         parse_calculation("x" * MAX_EXPRESSION)
     with fails(f"calculation expression is longer than {MAX_EXPRESSION} characters"):
         parse_calculation("x" * (MAX_EXPRESSION + 1))
@@ -139,7 +143,7 @@ def test_long_hostile_text_is_fast() -> None:
     start = time.perf_counter()
     for _ in range(200):
         for text in texts:
-            with pytest.raises(ValueError):
+            with pytest.raises(ValueError, match="^calculation expression is "):
                 parse_calculation(text)
     assert time.perf_counter() - start < 5
 
@@ -173,7 +177,7 @@ def test_other_format_strings_are_refused(text: str) -> None:
 def test_the_format_size_limit() -> None:
     with fails("format string is longer than 100 characters"):
         check_format_string("x" * 101)
-    with pytest.raises(ValueError, match="outside the grammar"):
+    with fails(f"format string is outside the grammar: {ascii('x' * 80)}"):
         check_format_string("x" * 100)
 
 
@@ -220,5 +224,55 @@ def test_any_cut_of_a_valid_expression_is_refused(
 ) -> None:
     text = term[0]
     cut = data.draw(st.integers(0, len(text) - 1))
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match="^calculation expression is outside "):
         parse_calculation(text[:cut])
+
+
+TIME = r"[A-Za-z_][A-Za-z0-9_]*\[[A-Za-z_][A-Za-z0-9_]*\]"
+NAIVE_FILTER = (
+    rf"(?:(?:DATESYTD|SAMEPERIODLASTYEAR)\({TIME}\)"
+    rf"|DATEADD\({TIME}, -?[1-9][0-9]?[0-9]?, (?:MONTH|QUARTER|YEAR)\))"
+)
+NAIVE_TERM = (
+    r"(?:SELECTEDMEASURE\(\)"
+    rf"|CALCULATE\(SELECTEDMEASURE\(\), {NAIVE_FILTER}\))"
+)
+NAIVE = re.compile(
+    rf"{NAIVE_TERM}|DIVIDE\({NAIVE_TERM}(?: - {NAIVE_TERM})?, {NAIVE_TERM}\)"
+)
+
+
+def accepted(text: str) -> bool:
+    try:
+        parse_calculation(text)
+    except ValueError as e:
+        assert str(e).startswith("calculation expression is ")
+        return False
+    return True
+
+
+@given(
+    terms(),
+    terms(),
+    st.sampled_from(["{0}", "DIVIDE({0}, {1})", "DIVIDE({0} - {1}, {0})"]),
+    st.data(),
+)
+def test_the_parser_agrees_with_a_naive_pattern_on_damaged_text(
+    first: tuple[str, Term],
+    second: tuple[str, Term],
+    shape: str,
+    data: st.DataObject,
+) -> None:
+    text = shape.format(first[0], second[0])
+    at = data.draw(st.integers(0, len(text)))
+    size = data.draw(st.integers(0, 2))
+    extra = data.draw(st.text(alphabet=" ()-,0129[]_aAMY", max_size=2))
+    damaged = text[:at] + extra + text[at + size :]
+    wanted = NAIVE.fullmatch(damaged) is not None
+    event(f"accepted {wanted}")
+    assert accepted(damaged) == wanted
+
+
+@given(st.text(max_size=200))
+def test_any_text_is_read_or_refused_with_a_value_error(text: str) -> None:
+    assert accepted(text) == (NAIVE.fullmatch(text) is not None)

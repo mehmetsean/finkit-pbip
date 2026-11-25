@@ -291,6 +291,8 @@ def test_the_model_page_lists_the_tables_and_relationships(
     contract = json.loads((ROOT / "contract" / "model.json").read_text("utf-8"))
     page = pages["model.html"]
     rows = cells(page, "Model tables")
+    note = "TimeCalc is a calculation group with no relationship, and it was not"
+    assert note in (site / "model.html").read_text(encoding="utf-8")
     assert [r[0]["text"] for r in rows] == sorted(contract["tables"])
     rels = cells(page, "Relationships")
     assert len(rels) == len(contract["relationships"]) == 11

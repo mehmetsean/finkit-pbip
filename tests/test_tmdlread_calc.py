@@ -4,7 +4,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from hypothesis import given
+from hypothesis import event, given
 from hypothesis import strategies as st
 
 from finkit.tmdlread import (
@@ -34,7 +34,7 @@ ONE = f"\t\tcalculationItem A = {S}\n"
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match=f"^{re.escape(message)}$")
 
 
 def test_the_shipped_group_by_hand() -> None:
@@ -62,77 +62,91 @@ def test_a_table_without_a_group_has_none() -> None:
 @pytest.mark.parametrize(
     ("text", "message"),
     [
-        ("table T\n\n\tcalculationGroup\n", "calculation group has no precedence"),
-        (HEAD, "calculation group has no items"),
+        (
+            "table T\n\n\tcalculationGroup\n",
+            "T.tmdl: calculation group has no precedence",
+        ),
+        (HEAD, "T.tmdl: calculation group has no items"),
         (
             "table T\n\n\tcalculationGroup\n" + ONE,
-            "calculation group has no precedence",
+            "T.tmdl: calculation group has no precedence",
         ),
         (
             HEAD + "\t\tprecedence: 2\n",
-            "line 5: precedence appears twice",
+            "T.tmdl: line 5: precedence appears twice",
         ),
         (
             "table T\n\n\tcalculationGroup\n" + ONE + "\t\tprecedence: 1\n",
-            "line 5: precedence must come before the items",
+            "T.tmdl: line 5: precedence must come before the items",
         ),
-        (HEAD + "\n\tcalculationGroup\n", "line 6: calculationGroup appears twice"),
+        (
+            HEAD + "\n\tcalculationGroup\n",
+            "T.tmdl: line 6: calculationGroup appears twice",
+        ),
         (
             "table T\n\n\tcalculationGroup\n\t\tprecedence: 01\n",
-            "line 4: unexpected text",
+            "T.tmdl: line 4: unexpected text",
         ),
         (
             "table T\n\n\tcalculationGroup\n\t\tprecedence: -1\n",
-            "line 4: unexpected text",
+            "T.tmdl: line 4: unexpected text",
         ),
         (
             "table T\n\n\tcalculationGroup\n\t\tprecedence: 10000\n",
-            "line 4: unexpected text",
+            "T.tmdl: line 4: unexpected text",
         ),
-        ("table T\n\n\tcalculationGroup x\n", "line 3: unexpected text"),
-        (HEAD + "\t\tdescription: x\n", "line 5: unexpected text"),
-        (HEAD + f"\t\tcalculationItem 'A B' = {S}\n", "line 5: unexpected text"),
-        (HEAD + "\t\tcalculationItem A =\n", "line 5: unexpected text"),
-        (HEAD + "\t\tcalculationItem A = \n", "line 5: unexpected text"),
-        (HEAD + f"\t\tcalculationItem A =  {S}\n", "line 5: unexpected text"),
-        (HEAD + f"\t\t\tcalculationItem A = {S}\n", "line 5: unexpected text"),
+        ("table T\n\n\tcalculationGroup x\n", "T.tmdl: line 3: unexpected text"),
+        (HEAD + "\t\tdescription: x\n", "T.tmdl: line 5: unexpected text"),
+        (
+            HEAD + f"\t\tcalculationItem 'A B' = {S}\n",
+            "T.tmdl: line 5: unexpected text",
+        ),
+        (HEAD + "\t\tcalculationItem A =\n", "T.tmdl: line 5: unexpected text"),
+        (HEAD + "\t\tcalculationItem A = \n", "T.tmdl: line 5: unexpected text"),
+        (HEAD + f"\t\tcalculationItem A =  {S}\n", "T.tmdl: line 5: unexpected text"),
+        (HEAD + f"\t\t\tcalculationItem A = {S}\n", "T.tmdl: line 5: unexpected text"),
         (
             HEAD + ONE + '\t\tformatStringDefinition = "0%"\n',
-            "line 6: unexpected text",
+            "T.tmdl: line 6: unexpected text",
         ),
         (
             HEAD + ONE + '\t\t\t\tformatStringDefinition = "0%"\n',
-            "line 6: unexpected text",
+            "T.tmdl: line 6: unexpected text",
         ),
-        (HEAD + ONE + "\t\t\tdescription: x\n", "line 6: unexpected text"),
+        (HEAD + ONE + "\t\t\tdescription: x\n", "T.tmdl: line 6: unexpected text"),
         (
             HEAD + '\t\t\tformatStringDefinition = "0%"\n',
-            "line 5: formatStringDefinition has no item",
+            "T.tmdl: line 5: formatStringDefinition has no item",
         ),
         (
             HEAD + ONE + '\t\t\tformatStringDefinition = "0%"\n' * 2,
-            "line 7: formatStringDefinition appears twice",
+            "T.tmdl: line 7: formatStringDefinition appears twice",
         ),
         (
             HEAD + ONE + "\t\t\tformatStringDefinition = 0%\n",
-            "line 6: format string is outside the grammar: '0%'",
+            "T.tmdl: line 6: format string is outside the grammar: '0%'",
         ),
         (
             HEAD + "\t\tcalculationItem A = [Actual]\n",
-            "line 5: calculation expression is outside the grammar at position 1",
+            "T.tmdl: line 5: calculation expression is outside the grammar "
+            "at position 1: '[Actual]'",
         ),
-        (HEAD + ONE + ONE, "line 6: calculation item 'A' appears twice"),
+        (HEAD + ONE + ONE, "T.tmdl: line 6: calculation item 'A' appears twice"),
         (
             HEAD + "\t\t\tordinal: 0\n",
-            "line 5: ordinal lines are not accepted, the order of the items is the "
+            "T.tmdl: line 5: ordinal lines are not accepted, the order of the items is the "
             "order",
         ),
         (
             HEAD + ONE + "\t\t\tordinal: 0\n",
-            "line 6: ordinal lines are not accepted",
+            "T.tmdl: line 6: ordinal lines are not accepted, the order of the items "
+            "is the order",
         ),
-        (HEAD + ONE + "x\n", "line 6: unexpected text"),
-        (HEAD + ONE + "\n\tcolumn Name\n\t\tcalculationItem B = x\n", "line 8: "),
+        (HEAD + ONE + "x\n", "T.tmdl: line 6: unexpected text"),
+        (
+            HEAD + ONE + "\n\tcolumn Name\n\t\tcalculationItem B = x\n",
+            "T.tmdl: line 8: unexpected text",
+        ),
     ],
 )
 def test_group_text_errors(text: str, message: str) -> None:
@@ -144,7 +158,8 @@ def test_the_item_cap_is_exact() -> None:
     items = "".join(f"\t\tcalculationItem A{i} = {S}\n" for i in range(MAX_ITEMS))
     group = parse_table(HEAD + items, "T.tmdl").group
     assert group is not None and len(group.items) == MAX_ITEMS
-    with fails(f"more than {MAX_ITEMS} calculation items"):
+    line = 5 + MAX_ITEMS
+    with fails(f"T.tmdl: line {line}: more than {MAX_ITEMS} calculation items"):
         parse_table(HEAD + items + ONE, "T.tmdl")
 
 
@@ -204,6 +219,12 @@ SHAPE = "calculation group 'TimeCalc': only the Name and Ordinal columns are acc
             "model: a calculation group needs discourageImplicitMeasures",
         ),
         (FILE, "\t\tisHidden\n", "", SHAPE),
+        (
+            FILE,
+            "\n\tcolumn Name\n",
+            "\n\tcolumn Extra\n\t\tdataType: string\n\n\tcolumn Name\n",
+            SHAPE,
+        ),
         (FILE, "\t\tsortByColumn: Ordinal\n", "", SHAPE),
         (FILE, "\tcolumn Name\n", "\tcolumn Label\n", SHAPE),
         (FILE, "sourceColumn: Name", "sourceColumn: name", SHAPE),
@@ -280,9 +301,9 @@ def test_a_built_model_is_checked_without_the_reader() -> None:
     check_calc_groups(model(CalcItem("A", S)))
     with fails("calculation group 'G': item 'A' appears twice"):
         check_calc_groups(model(CalcItem("A", S), CalcItem("A", S)))
-    with fails("outside the grammar at position 1"):
+    with fails("calculation expression is outside the grammar at position 1: '1'"):
         check_calc_groups(model(CalcItem("A", "1")))
-    with fails("format string is outside the grammar"):
+    with fails("format string is outside the grammar: '1'"):
         check_calc_groups(model(CalcItem("A", S, "1")))
     with fails("role 'R': table 'G' is a calculation group"):
         check_roles(
@@ -317,3 +338,34 @@ def test_written_groups_are_read_back(
             text += f"\t\t\tformatStringDefinition = {shown}\n\n"
     group = parse_table(text, "G.tmdl").group
     assert group == CalcGroup(precedence, tuple(CalcItem(*x) for x in items))
+
+
+lines = st.lists(
+    st.sampled_from(
+        [
+            "",
+            "\tcalculationGroup",
+            "\t\tprecedence: 1",
+            f"\t\tcalculationItem A = {S}",
+            "\t\tcalculationItem B = x",
+            '\t\t\tformatStringDefinition = "0%"',
+            "\t\t\tordinal: 1",
+            "\tcolumn Name",
+            "\t\tdataType: string",
+            "x",
+        ]
+    )
+    | st.text(alphabet="\t calculationItemGroup=:", max_size=12),
+    max_size=12,
+)
+
+
+@given(lines)
+def test_any_lines_are_read_or_refused_with_a_value_error(body: list[str]) -> None:
+    try:
+        parse_table("\n".join(["table T", *body]), "T.tmdl")
+    except ValueError as e:
+        event(str(e).rsplit(": ", 1)[-1][:30])
+        assert str(e).startswith("T.tmdl: ")
+    else:
+        event("read")

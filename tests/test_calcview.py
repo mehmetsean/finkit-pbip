@@ -21,6 +21,7 @@ from finkit.tmdlread import CalcItem, Model, read_model
 ROOT = Path(__file__).resolve().parent.parent
 MODEL = read_model(ROOT / "model" / "FinKit.SemanticModel" / "definition")
 S = "SELECTEDMEASURE()"
+PRIOR = f"CALCULATE({S}, SAMEPERIODLASTYEAR(DimDate[date]))"
 SERIES = {
     "2024-01": 100,
     "2024-02": 50,
@@ -33,7 +34,7 @@ PERIODS = ("2024-12", "2025-01", "2025-02", "2025-03", "2025-04")
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match=f"^{re.escape(message)}$")
 
 
 def run(item: str, series: Mapping[str, int] = SERIES) -> dict[str, Value]:
@@ -60,6 +61,13 @@ def test_year_to_date_restarts_in_january_by_hand() -> None:
     }
     assert apply_item(MODEL, "TimeCalc", "YTD", {"2024-05": 1}, ("2025-01",)) == {
         "2025-01": None
+    }
+
+
+def test_year_to_date_adds_the_values_of_any_series() -> None:
+    balance = {"2025-01": 100, "2025-02": 120}
+    assert apply_item(MODEL, "TimeCalc", "YTD", balance, ("2025-02",)) == {
+        "2025-02": 220
     }
 
 
@@ -124,6 +132,21 @@ def test_divide_without_a_difference() -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("expression", "series", "wanted"),
+    [
+        (f"DIVIDE({S}, {PRIOR})", {"2024-01": 40}, None),
+        (f"DIVIDE({S} - {PRIOR}, {S})", {"2025-01": 40}, Fraction(1)),
+        (f"DIVIDE({S}, {S})", {"2025-01": 0}, None),
+    ],
+)
+def test_blank_numerator_and_blank_subtrahend(
+    expression: str, series: dict[str, int], wanted: Value
+) -> None:
+    calc = parse_calculation(expression)
+    assert apply_calc(calc, series, ("2025-01",)) == {"2025-01": wanted}
+
+
 def test_a_difference_of_two_blanks_is_blank() -> None:
     calc = parse_calculation(f"DIVIDE({S} - {S}, {S})")
     assert apply_calc(calc, {}, ("2025-01",)) == {"2025-01": None}
@@ -167,7 +190,8 @@ def test_the_reference_reads_the_date_table_only() -> None:
 
 def test_a_model_the_checks_refuse_is_refused() -> None:
     model = with_item(f"CALCULATE({S}, DATESYTD(DimDate[nope]))")
-    with fails("column 'DimDate.nope' is not in the model"):
+    start = "calculation group 'TimeCalc': item 'X': "
+    with fails(start + "column 'DimDate.nope' is not in the model"):
         apply_item(model, "TimeCalc", "X", {}, ())
 
 

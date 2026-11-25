@@ -74,6 +74,13 @@ def test_the_fixture_has_the_eleven_model_tables(small: Small) -> None:
     assert [r.name for r in MODEL.roles] == list(ALL_ROLES)
 
 
+def test_the_calculation_group_is_not_a_data_table(small: Small) -> None:
+    assert "TimeCalc" in [t.name for t in MODEL.tables]
+    assert "TimeCalc" not in reach(MODEL, "Payables")
+    seen = visible(MODEL, small_tables(small), ("Payables",))
+    assert "TimeCalc" not in seen and "FactGL" in seen
+
+
 def test_receivables_rows_by_hand(small: Small) -> None:
     tables = small_tables(small)
     seen = visible(MODEL, tables, ("Receivables",))
