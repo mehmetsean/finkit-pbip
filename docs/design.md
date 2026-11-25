@@ -108,7 +108,7 @@ Chosen design:
 - `src/finkit/contract.py` adds one line for each query (name, function or query, hash of the text) to contract/model.json.
 - `src/finkit/mref.py` has `append`, `merge_left`, `unpivot_other` and `pivot` on a small table type.
 
-Complexity: with n the characters of a text and s its steps, `tokens` and `check_query` are O(n + s) for the text itself, with each word looked up in a set. The circle check visits each query once, so with q queries and u uses in all it is O(q + u). `append` is O(r) for r cells, `unpivot_other` is O(r), `pivot` and `merge_left` use a dictionary and are O(r) in the number of rows. tests/test_mquery.py runs long runs of one character as a check that the tokenizer does not stall. No timing against a baseline was made.
+Complexity: with n the characters of a text and s its steps, `tokens` and `check_query` are O(n + s): each token is read once, an open bracket stack tells record fields from other commas, and the sets of earlier steps are built step by step. The circle check visits each query once, so with q queries and u uses in all it is O(q + u), not counting the look-up in the current path, which is bounded by the cap of 200 queries. `append` is O(r) for r cells, `unpivot_other` is O(r), `pivot` and `merge_left` use a dictionary and are O(r) in the number of rows. tests/test_mquery.py runs long runs of one character as a check that the tokenizer does not stall. No timing against a baseline was made (docs/limits.md, "M queries were not run on an engine").
 
 Not built: no engine ran the queries, the checker looks at names and structure only, and there is no command for it beyond `finkit check`. docs/limits.md, "M queries were not run on an engine", lists what is unchecked.
 

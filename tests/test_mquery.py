@@ -11,7 +11,6 @@ from finkit.mquery import (
     MAX_STEPS,
     MAX_TEXT,
     Query,
-    _in_record,
     check_queries,
     check_query,
     tokens,
@@ -26,7 +25,7 @@ GOOD = (
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match=f"\\A{re.escape(message)}\\Z")
 
 
 def check(text: str, shared: frozenset[str] = SHARED) -> frozenset[str]:
@@ -133,7 +132,18 @@ BAD = [
     ),
     ("let A = text in A", "query 'Q': step 'A': 'text' is not defined"),
     ("let A = type Ghost in A", "query 'Q': step 'A': 'Ghost' is not defined"),
-    ("let A = let B = 1 in B in A", "query 'Q': a second let is not accepted"),
+    (
+        "let A = let B = 1 in B in A",
+        "query 'Q': a nested let (a let inside a step) is not accepted",
+    ),
+    (
+        "let A = (let B = 1 in B) in A",
+        "query 'Q': a nested let (a let inside a step) is not accepted",
+    ),
+    (
+        "let A = Table.Combine(1 in 2) in A",
+        "query 'Q': in inside brackets is not accepted",
+    ),
     ("let A = (1 in A", "query 'Q': brackets do not match"),
     ("let A = 1) in A", "query 'Q': brackets do not match"),
     ("let A = (1] in A", "query 'Q': brackets do not match"),
@@ -381,8 +391,29 @@ def test_the_number_of_queries_is_capped() -> None:
         check_queries((*many, Query("Extra", "let A = 1 in A")), ())
 
 
-def test_a_comma_with_no_bracket_around_it_is_not_in_a_record() -> None:
-    found = tokens("a , b = 1", "Q")
-    assert _in_record(found, 2) is False
-    assert _in_record(tokens("[a , b = 1]", "Q"), 3) is True
-    assert _in_record(tokens("[F(a , b = 1)]", "Q"), 4) is False
+def test_a_comma_in_a_record_is_a_field_and_a_comma_in_a_call_or_list_is_not() -> None:
+    assert check("let A = [x = 1, y = 2] in A") == frozenset()
+    assert check("let A = [x = Table.Combine(1), y = 2] in A") == frozenset()
+    with fails("query 'Q': step 'A': 'y' is not defined"):
+        check("let A = Table.Combine(1, y = 2) in A")
+    with fails("query 'Q': step 'A': 'y' is not defined"):
+        check("let A = [x = {1, y = 2}] in A")
+    with fails("query 'Q': step 'A': 'y' is not defined"):
+        check("let A = [x = [z = 1][z], y] in A")
+
+
+def test_expression_syntax_is_not_checked() -> None:
+    assert check("let a = 1 + + in a") == frozenset()
+    assert check("let a = each each in a") == frozenset()
+    assert check("let a = 1 2 3 in a") == frozenset()
+    assert check("let a = if then in a") == frozenset()
+    assert check("let a = Table.Pivot() in a") == frozenset()
+
+
+def test_a_maximum_size_query_is_checked_fast() -> None:
+    steps = ["S0 = 1"] + [f"S{i} = S{i - 1} + 1" for i in range(1, MAX_STEPS)]
+    text = "let " + ", ".join(steps) + f" in S{MAX_STEPS - 1}"
+    assert len(text) < MAX_TEXT
+    start = time.monotonic()
+    assert check(text) == frozenset()
+    assert time.monotonic() - start < 5

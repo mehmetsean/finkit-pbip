@@ -9,7 +9,7 @@ from finkit.mref import Cell, Grid, append, merge_left, pivot, unpivot_other
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match=f"\\A{re.escape(message)}\\Z")
 
 
 def grid(columns: tuple[str, ...], *rows: tuple[Cell, ...]) -> Grid:

@@ -27,7 +27,7 @@ META = "[IsParameterQuery = true, IsParameterQueryRequired = true"
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match=f"\\A{re.escape(message)}\\Z")
 
 
 def copy_model(target: Path) -> Path:

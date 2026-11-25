@@ -44,6 +44,8 @@ FUNCTIONS = frozenset(
     }
 )
 HASH_WORDS = frozenset({"#date"})
+HASH_RE = re.compile(r"#[a-z]+")
+RESERVED = KEYWORDS | {"let", "in", "type", "as"}
 
 
 @dataclass(frozen=True)
@@ -89,7 +91,7 @@ def tokens(text: str, name: str) -> list[Token]:
             found.append(Token("text", text[i:end]))
             i = end
         elif c == "#":
-            word = re.compile(r"#[a-z]+").match(text, i)
+            word = HASH_RE.match(text, i)
             if word is None or word.group() not in HASH_WORDS:
                 raise _fail(name, f"{_shown(text[i : i + 12])} is not accepted")
             found.append(Token("hash", word.group()))
@@ -129,14 +131,14 @@ def _head(text: str, name: str) -> tuple[str, tuple[str, ...]]:
     found = HEAD_RE.fullmatch(text)
     if found is None:
         raise _fail(name, "the function head is not (name as type, ...) => ")
-    names: list[str] = []
+    names: set[str] = set()
     for part in found.group(1).split(", "):
         item = PARAM_RE.fullmatch(part)
         if item is None or item.group(2) not in TYPES:
             raise _fail(name, f"parameter {_shown(part)} is not name as type")
         if item.group(1) in names:
             raise _fail(name, f"parameter {_shown(item.group(1))} appears twice")
-        names.append(item.group(1))
+        names.add(item.group(1))
     if found.group(2) is not None and found.group(2) not in TYPES:
         raise _fail(name, f"return type {_shown(found.group(2))} is not accepted")
     return found.group(3), tuple(names)
@@ -152,8 +154,10 @@ def _split(found: list[Token], name: str) -> tuple[list[list[Token]], list[Token
             depth += 1
         elif t.kind == "mark" and t.text in ")]}":
             depth -= 1
-        if depth == 0 and t == Token("word", "let"):
-            raise _fail(name, "a second let is not accepted")
+        if t == Token("word", "let"):
+            raise _fail(name, "a nested let (a let inside a step) is not accepted")
+        if depth > 0 and t == Token("word", "in"):
+            raise _fail(name, "in inside brackets is not accepted")
         if depth == 0 and t == Token("word", "in"):
             return steps, found[position + 1 :]
         if depth == 0 and t == Token("mark", ","):
@@ -163,33 +167,17 @@ def _split(found: list[Token], name: str) -> tuple[list[list[Token]], list[Token
     raise _fail(name, "the text has no in")
 
 
-def _field(found: list[Token], i: int) -> bool:
+def _field(found: list[Token], i: int, top: str) -> bool:
     before = found[i - 1] if i > 0 else Token("none", "")
     after = found[i + 1] if i + 1 < len(found) else Token("none", "")
     if before == Token("mark", "["):
         return after.text in ("]", "=")
-    return (
-        before == Token("mark", ",")
-        and after == Token("mark", "=")
-        and _in_record(found, i)
-    )
+    return before == Token("mark", ",") and after == Token("mark", "=") and top == "["
 
 
-def _in_record(found: list[Token], i: int) -> bool:
-    depth = 0
-    for t in reversed(found[:i]):
-        if t.kind != "mark" or t.text not in "()[]{}":
-            continue
-        if t.text in ")]}":
-            depth += 1
-        elif depth == 0:
-            return t.text == "["
-        else:
-            depth -= 1
-    return False
-
-
-def _word(word: str, before: str, known: set[str], later: set[str]) -> str:
+def _word(
+    word: str, before: str, earlier: set[str], base: set[str], later: set[str]
+) -> str:
     if word in KEYWORDS or word in ("_", "type", "as"):
         return ""
     if word in TYPES and before in ("type", "as"):
@@ -197,7 +185,7 @@ def _word(word: str, before: str, known: set[str], later: set[str]) -> str:
     if "." in word:
         if word not in FUNCTIONS:
             return f"{_shown(word)} is not an accepted function"
-    elif word in known:
+    elif word in earlier or word in base:
         return ""
     elif word in later:
         return f"{_shown(word)} is used before it is defined"
@@ -208,21 +196,23 @@ def _word(word: str, before: str, known: set[str], later: set[str]) -> str:
 
 def _labels(steps: list[list[Token]], name: str, taken: set[str]) -> list[str]:
     labels: list[str] = []
+    seen: set[str] = set()
     for number, step in enumerate(steps, start=1):
         if (
             len(step) < 3
             or step[0].kind != "word"
             or NAME_RE.fullmatch(step[0].text) is None
-            or step[0].text in KEYWORDS | {"let", "in", "type", "as"}
+            or step[0].text in RESERVED
             or step[1] != Token("mark", "=")
         ):
             raise _fail(name, f"step {number}: expected name = expression")
         label = step[0].text
-        if label in labels:
+        if label in seen:
             raise _fail(name, f"step {_shown(label)} appears twice")
         if label in taken:
             raise _fail(name, f"step {_shown(label)} has the name of a shared name")
         labels.append(label)
+        seen.add(label)
     return labels
 
 
@@ -238,8 +228,9 @@ def check_query(query: Query, shared: frozenset[str]) -> frozenset[str]:
     if len(steps) > MAX_STEPS:
         raise _fail(name, f"more than {MAX_STEPS} steps")
     labels = _labels(steps, name, set(shared))
+    own = set(labels)
     for p in params:
-        if p in labels or p in shared:
+        if p in own or p in shared:
             raise _fail(name, f"parameter {_shown(p)} has the name of a step")
     if len(after) != 1 or after[0].kind != "word":
         raise _fail(name, "after in there must be one step name")
@@ -248,17 +239,26 @@ def check_query(query: Query, shared: frozenset[str]) -> frozenset[str]:
     if after[0].text != labels[-1]:
         raise _fail(name, f"in names {_shown(after[0].text)}, not the last step")
     used: set[str] = set()
-    for number, step in enumerate(steps):
-        known = set(labels[:number]) | set(params) | set(shared)
-        later = set(labels[number:])
-        for i, t in enumerate(step[2:], start=2):
-            if t.kind != "word" or _field(step, i):
+    base = set(params) | set(shared)
+    earlier: set[str] = set()
+    later = set(labels)
+    for label, step in zip(labels, steps, strict=True):
+        stack: list[str] = []
+        for i, t in enumerate(step):
+            if t.kind == "mark" and t.text in "([{":
+                stack.append(t.text)
+            elif t.kind == "mark" and t.text in ")]}":
+                stack.pop()
+            top = stack[-1] if stack else ""
+            if i < 2 or t.kind != "word" or _field(step, i, top):
                 continue
-            problem = _word(t.text, step[i - 1].text, known, later)
+            problem = _word(t.text, step[i - 1].text, earlier, base, later)
             if problem:
-                raise _fail(name, f"step {_shown(labels[number])}: {problem}")
+                raise _fail(name, f"step {_shown(label)}: {problem}")
             if t.text in shared:
                 used.add(t.text)
+        earlier.add(label)
+        later.discard(label)
     return frozenset(used)
 
 
@@ -268,13 +268,16 @@ def check_queries(
     if len(queries) > MAX_QUERIES:
         raise ValueError(f"model: more than {MAX_QUERIES} queries")
     names = [q.name for q in queries]
+    taken = set(parameters)
+    seen: set[str] = set()
     for q in queries:
-        if NAME_RE.fullmatch(q.name) is None or q.name in KEYWORDS | {"_", "type"}:
+        if NAME_RE.fullmatch(q.name) is None or q.name in RESERVED | {"_"}:
             raise _fail(q.name, "the name is not accepted")
-        if names.count(q.name) > 1:
+        if q.name in seen:
             raise _fail(q.name, "appears twice")
-        if q.name in parameters:
+        if q.name in taken:
             raise _fail(q.name, "has the name of a parameter")
+        seen.add(q.name)
     shared = frozenset(names) | frozenset(parameters)
     uses = {q.name: check_query(q, shared) for q in queries}
     _circles(uses)
