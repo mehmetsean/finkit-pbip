@@ -616,3 +616,50 @@ def test_each_page_links_its_numbers_to_the_right_measure_section(
     for name, hrefs in expect.items():
         found = {c["links"][0]["href"] for c in number_cells(pages[name])}  # type: ignore[index]
         assert found == hrefs
+
+
+def test_the_file_size_limit_in_the_script_matches_the_page_and_the_readme(
+    site: Path,
+) -> None:
+    js = (site / "local.js").read_text(encoding="utf-8")
+    assert "const MAX_FILE_BYTES = 20 * 1000 * 1000;" in js
+    assert "Files over 20 MB are refused" in (site / "local.html").read_text("utf-8")
+    assert "refuses a file over 20 MB" in (ROOT / "README.md").read_text("utf-8")
+    assert "const LOAD_TIMEOUT_MS = 180000;" in js
+    assert "controller.abort()" in js and "did not load" in js
+
+
+def test_the_docs_name_the_pinned_runtime_version() -> None:
+    for name in ("README.md", "THIRD_PARTY_NOTICES.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert f"Pyodide {PYODIDE_VERSION}" in text
+
+
+def test_a_measure_or_check_name_the_model_lacks_is_a_build_error() -> None:
+    from finkit.sitedata import load_site_data
+    from finkit.sitepages import _identity_rows, _measure_text
+
+    data = load_site_data(ROOT, 42)
+    with pytest.raises(ValueError) as caught:
+        _measure_text(data, "Leaf Activity")
+    assert str(caught.value) == (
+        "measure 'Leaf Activity' is not a public measure of the model"
+    )
+    with pytest.raises(ValueError) as caught:
+        _measure_text(data, "No Such Measure")
+    assert str(caught.value) == (
+        "measure 'No Such Measure' is not a public measure of the model"
+    )
+    with pytest.raises(ValueError) as caught:
+        _identity_rows(data, ("no such check",), "x")
+    assert (
+        str(caught.value) == "identity 'no such check' is not in the reference output"
+    )
+
+
+def test_a_table_without_a_place_in_the_drawing_is_a_build_error() -> None:
+    from finkit.sitesvg import relationship_svg
+
+    with pytest.raises(ValueError) as caught:
+        relationship_svg((), ["FactGL", "NewTable"])
+    assert str(caught.value) == "the diagram has no place for table 'NewTable'"
