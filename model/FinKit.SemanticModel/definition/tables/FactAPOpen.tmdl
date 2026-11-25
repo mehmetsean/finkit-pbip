@@ -5,6 +5,7 @@ table FactAPOpen
 			RETURN
 			CALCULATE(
 			    SUM(FactAPOpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
 			    FactAPOpen[due_date] >= AsOf
 			) + 0
 		formatString: #,0
@@ -14,6 +15,7 @@ table FactAPOpen
 			RETURN
 			CALCULATE(
 			    SUM(FactAPOpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
 			    FactAPOpen[due_date] < AsOf,
 			    FactAPOpen[due_date] >= AsOf - 30
 			) + 0
@@ -24,6 +26,7 @@ table FactAPOpen
 			RETURN
 			CALCULATE(
 			    SUM(FactAPOpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
 			    FactAPOpen[due_date] < AsOf - 30,
 			    FactAPOpen[due_date] >= AsOf - 60
 			) + 0
@@ -34,6 +37,7 @@ table FactAPOpen
 			RETURN
 			CALCULATE(
 			    SUM(FactAPOpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
 			    FactAPOpen[due_date] < AsOf - 60,
 			    FactAPOpen[due_date] >= AsOf - 90
 			) + 0
@@ -44,6 +48,7 @@ table FactAPOpen
 			RETURN
 			CALCULATE(
 			    SUM(FactAPOpen[open_cents]),
+			    REMOVEFILTERS(DimDate),
 			    FactAPOpen[due_date] < AsOf - 90
 			) + 0
 		formatString: #,0

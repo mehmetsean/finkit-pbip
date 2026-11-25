@@ -324,6 +324,7 @@ def sql_reference_tables(
         if not inputs.journal_lines:
             raise ValueError("no journal lines: give an as-of date")
         as_of = max(x.posting_date for x in inputs.journal_lines)
+    last = max((x.posting_date for x in inputs.journal_lines), default=None)
     con = duckdb.connect(":memory:")
     try:
         _load(con, inputs, map_rows, layout, as_of)
@@ -361,6 +362,10 @@ def sql_reference_tables(
             "aging_ap.csv": _aging(con, "AP"),
             "budget_vs_actual.csv": _budget(con),
             "identities.csv": (("name", "status", "detail"), list(identities)),
+            "as_of.csv": (
+                ("as_of", "last_posting_date"),
+                [(as_of.isoformat(), last.isoformat() if last else "")],
+            ),
         }
     finally:
         con.close()

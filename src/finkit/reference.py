@@ -23,6 +23,7 @@ class Reference:
     aging_ap: Aging
     budget: tuple[BudgetRow, ...]
     identities: tuple[Result, ...]
+    last_posting: str
 
 
 def reference(
@@ -44,6 +45,16 @@ def reference(
     aging_ap = age_invoices(inputs.ap_invoices, inputs.ap_payments, as_of)
     budget = budget_vs_actual(inputs, map_rows, layout)
     found = check_identities(inputs, periods, amounts, flow, aging_ar, aging_ap, as_of)
+    last = max((x.posting_date for x in inputs.journal_lines), default=None)
     return Reference(
-        as_of, layout, periods, amounts, flow, aging_ar, aging_ap, budget, found
+        as_of,
+        layout,
+        periods,
+        amounts,
+        flow,
+        aging_ar,
+        aging_ap,
+        budget,
+        found,
+        "" if last is None else last.isoformat(),
     )

@@ -10,6 +10,7 @@ from synthbiz.generate import Params, generate
 from synthbiz.io import write_dataset
 
 from finkit.cli import main
+from finkit.compare import expected_values, load_expected
 
 ROOT = Path(__file__).resolve().parent.parent
 MAPPING = ROOT / "mapping"
@@ -156,3 +157,106 @@ def test_aging_conditions_on_the_model_files_equal_the_reference(
         total_row = next(r for r in golden[name] if r[0] == "TOTAL")
         assert [str(x) for x in totals] == total_row[2:7]
         assert any(totals)
+
+
+def test_balance_check_and_cash_tie_check_on_the_model_files(
+    model: tuple[Path, dict[str, list[list[str]]]],
+) -> None:
+    folder, golden = model
+    accounts = {r["account_id"]: r for r in read(folder / "DimAccount.csv")}
+    ledger = read(folder / "FactGL.csv")
+    sections = {"NON_CASH", "OPERATING_WC", "INVESTING", "FINANCING"}
+    seen_assets = 0
+    for row in golden["cash_flow.csv"]:
+        period = row[0]
+        end = month_end(period)
+        by_type: dict[str, int] = defaultdict(int)
+        for r in ledger:
+            if date.fromisoformat(r["posting_date"]) <= end:
+                by_type[accounts[r["account_id"]]["account_type"]] += int(
+                    r["amount_cents"]
+                )
+        check = by_type["ASSET"] + by_type["LIABILITY"] + by_type["EQUITY"]
+        check += by_type["REVENUE"] + by_type["EXPENSE"]
+        assert check == 0, period
+        seen_assets += abs(by_type["ASSET"])
+        net = 0
+        cash = 0
+        for r in ledger:
+            if r["period"] != period:
+                continue
+            a = accounts[r["account_id"]]
+            amount = int(r["amount_cents"])
+            if a["account_type"] in ("REVENUE", "EXPENSE") or a["cf_class"] in sections:
+                net -= amount
+            if a["role"] == "CASH":
+                cash += amount
+        assert net - cash == 0, period
+    assert seen_assets > 0
+
+
+@pytest.mark.parametrize("start", [1, 7])
+def test_ytd_and_prior_year_on_a_two_year_ledger(tmp_path: Path, start: int) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    write_dataset(
+        generate(Params(seed=42, months=24, budget_and_cash_flow=True)), source
+    )
+    out = tmp_path / "out"
+    ref = tmp_path / "ref"
+    args = [str(source), "--map", str(MAPPING / "statement_map.csv")]
+    args += [
+        "--layout",
+        str(MAPPING / "layout.csv"),
+        "--bridge",
+        str(MAPPING / "bridge.csv"),
+    ]
+    assert main(["build-data", *args, "--out", str(out)]) == 0
+    assert main(["reference", *args, "--out", str(ref)]) == 0
+    accounts = {r["account_id"]: r for r in read(out / "DimAccount.csv")}
+    statement = {
+        r["line_id"]: r["statement"] for r in read(out / "DimStatementLine.csv")
+    }
+    leaves = defaultdict(list)
+    for r in read(out / "BridgeLeaf.csv"):
+        leaves[r["line_id"]].append((r["leaf_id"], int(r["factor"])))
+    posted = []
+    for r in read(out / "FactGL.csv"):
+        a = accounts[r["account_id"]]
+        sign = 1 if a["normal_balance"] == "DEBIT" else -1
+        posted.append(
+            (
+                a["line_id"],
+                date.fromisoformat(r["posting_date"]),
+                sign * int(r["amount_cents"]),
+            )
+        )
+
+    def walk(line: str, first: date, last: date) -> int:
+        total = 0
+        for leaf, factor in leaves[line]:
+            total += factor * sum(
+                v for ln, d, v in posted if ln == leaf and first <= d <= last
+            )
+        return total
+
+    expected = expected_values(load_expected(ref), start)
+    checked = 0
+    for r in read(ref / "statements.csv"):
+        line, period = r["line_id"], r["period"]
+        end = month_end(period)
+        bs = statement[line] == "BS"
+        year = end.year if end.month >= start else end.year - 1
+        before = month_end(f"{end.year - 1}-{end.month:02d}")
+        ytd_first = date.min if bs else date(year, start, 1)
+        prior_first = date.min if bs else before.replace(day=1)
+        ytd = walk(line, ytd_first, end)
+        prior = walk(line, prior_first, before)
+        assert expected["YTD"][("YTD", line, period)] == ytd, (line, period)
+        assert expected["Prior Year"][("Prior Year", line, period)] == prior, (
+            line,
+            period,
+        )
+        checked += 1
+    assert checked == 21 * 24
+    assert any(v != 0 for v in expected["Prior Year"].values())

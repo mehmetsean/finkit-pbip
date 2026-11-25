@@ -72,17 +72,17 @@
   "FactGL.posting_date dateTime yyyy-mm-dd"
  ],
  "relationships": [
-  "BridgeLeaf.line_id -> DimStatementLine.line_id",
-  "BridgeStatementLine.parent_id -> DimStatementLine.line_id",
-  "DimAccount.line_id -> DimStatementLine.line_id",
-  "FactAPOpen.invoice_date -> DimDate.date",
-  "FactAPOpen.party_id -> DimVendor.vendor_id",
-  "FactAROpen.invoice_date -> DimDate.date",
-  "FactAROpen.party_id -> DimCustomer.customer_id",
-  "FactBudget.account_id -> DimAccount.account_id",
-  "FactBudget.period_start -> DimDate.date",
-  "FactGL.account_id -> DimAccount.account_id",
-  "FactGL.posting_date -> DimDate.date"
+  "BridgeLeaf.line_id -> DimStatementLine.line_id | many to one | oneDirection | active",
+  "BridgeStatementLine.parent_id -> DimStatementLine.line_id | many to one | oneDirection | active",
+  "DimAccount.line_id -> DimStatementLine.line_id | many to one | oneDirection | active",
+  "FactAPOpen.invoice_date -> DimDate.date | many to one | oneDirection | active",
+  "FactAPOpen.party_id -> DimVendor.vendor_id | many to one | oneDirection | active",
+  "FactAROpen.invoice_date -> DimDate.date | many to one | oneDirection | active",
+  "FactAROpen.party_id -> DimCustomer.customer_id | many to one | oneDirection | active",
+  "FactBudget.account_id -> DimAccount.account_id | many to one | oneDirection | active",
+  "FactBudget.period_start -> DimDate.date | many to one | oneDirection | active",
+  "FactGL.account_id -> DimAccount.account_id | many to one | oneDirection | active",
+  "FactGL.posting_date -> DimDate.date | many to one | oneDirection | active"
  ],
  "measures": [
   "DimStatementLine.Actual | #,0 | visible",

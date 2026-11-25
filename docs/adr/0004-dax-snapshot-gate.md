@@ -6,7 +6,7 @@ Context: a changed DAX expression cannot be verified on Linux.
 
 Options:
 - Ignore expression changes.
-- Hash every expression. A change fails CI until the snapshot and the expected values change in the same PR, and the result is labeled "changed, not verified" until an engine run confirms it.
+- Hash every expression. A change fails CI until the snapshot and the expected values change in the same change, and the result is labeled "changed, not verified" until an engine run confirms it.
 
 Decision: the second option.
 

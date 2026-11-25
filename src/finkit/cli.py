@@ -97,6 +97,9 @@ def run_compare_command(args: argparse.Namespace) -> int:
         print(printable(line))
     if absent:
         print(f"compare: no rows in the results for: {', '.join(absent)}")
+    if absent and not args.allow_partial:
+        print("compare: FAIL: measures without rows (use --allow-partial to skip them)")
+        return 1
     if problems:
         print(f"compare: FAIL: {len(problems)} differences, {checked} values expected")
         return 1
@@ -157,6 +160,7 @@ def main(argv: list[str] | None = None) -> int:
     cmp.add_argument("expected", type=path_argument)
     cmp.add_argument("results", type=path_argument)
     cmp.add_argument("--fiscal-start-month", type=month_argument, default=1)
+    cmp.add_argument("--allow-partial", action="store_true")
     args = parser.parse_args(argv)
     if args.command == "build-data":
         return run_build(args)

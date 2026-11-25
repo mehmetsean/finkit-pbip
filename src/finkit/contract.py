@@ -7,7 +7,7 @@ from pathlib import Path
 
 from finkit.jsonread import parse_json
 from finkit.readfile import FileTooLarge, find_file, plain, read_limited
-from finkit.tmdlread import Model, read_model
+from finkit.tmdlread import Model, Relationship, read_model
 
 MODEL_FILE = "model.json"
 SNAPSHOT_FILE = "dax_snapshot.json"
@@ -25,6 +25,12 @@ def expression_hash(expression: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+def _relationship(r: Relationship) -> str:
+    state = "active" if r.active else "inactive"
+    ends = f"{r.from_cardinality} to {r.to_cardinality}"
+    return f"{r.from_column} -> {r.to_column} | {ends} | {r.direction} | {state}"
+
+
 def contract_of(model: Model) -> Contract:
     columns = []
     for table in model.tables:
@@ -39,7 +45,7 @@ def contract_of(model: Model) -> Contract:
     return {
         "tables": sorted(t.name for t in model.tables),
         "columns": sorted(columns),
-        "relationships": sorted(f"{a} -> {b}" for a, b in model.relationships),
+        "relationships": sorted(_relationship(r) for r in model.relationships),
         "measures": sorted(measures),
     }
 

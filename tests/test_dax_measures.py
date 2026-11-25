@@ -1,3 +1,4 @@
+# Text only.
 import importlib.util
 import operator
 import re
@@ -188,3 +189,10 @@ def test_statement_amount_uses_balance_for_bs_and_activity_for_pl() -> None:
     assert 'IF(RELATED(DimStatementLine[statement]) = "BS", [Leaf Balance]' in text
     assert "[Leaf Activity])" in text
     assert "SUMX( BridgeLeaf, BridgeLeaf[factor]" in text
+
+
+def test_aging_measures_ignore_the_date_filter() -> None:
+    for prefix in ("AR", "AP"):
+        for label in DAX_BUCKETS:
+            text = MEASURES[f"{prefix} {label}"].expression
+            assert "REMOVEFILTERS(DimDate)" in text, (prefix, label)

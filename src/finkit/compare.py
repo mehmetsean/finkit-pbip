@@ -15,7 +15,11 @@ FILES = (
     "aging_ar.csv",
     "aging_ap.csv",
     "budget_vs_actual.csv",
+    "identities.csv",
+    "as_of.csv",
 )
+BALANCE_IDENTITY = "assets equal liabilities plus equity plus current earnings"
+CASH_IDENTITY = "cash flow equals the change in cash"
 BUCKET_COLUMNS = dict(
     zip(
         BUCKETS,
@@ -251,19 +255,55 @@ def budget_values(files: Files) -> dict[str, Values]:
     return result
 
 
+def identity_status(files: Files, name: str) -> str:
+    found = [
+        r for r in columns(files, "identities.csv", ("name", "status")) if r[0] == name
+    ]
+    if len(found) != 1:
+        raise ValueError(f"identities.csv: needs exactly one row for {name}")
+    status = found[0][1]
+    if status == "FAIL":
+        raise ValueError(
+            f"identities.csv: the identity {name} failed in the reference, "
+            "so no expected value can be derived"
+        )
+    if status not in ("PASS", "SKIP"):
+        raise ValueError(f"identities.csv: unknown status {shown(status)}")
+    return status
+
+
+def check_as_of(files: Files) -> None:
+    rows = columns(files, "as_of.csv", ("as_of", "last_posting_date"))
+    if len(rows) != 1:
+        raise ValueError("as_of.csv: needs exactly one row")
+    as_of, last = rows[0]
+    if last == "":
+        raise ValueError("as_of.csv: the reference had no journal lines")
+    if as_of != last:
+        raise ValueError(
+            f"as_of.csv: the reference used the as-of date {shown(as_of)} but "
+            f"the DAX measures use the last posting date {shown(last)}, "
+            "run the reference without --as-of"
+        )
+
+
 def cash_values(files: Files) -> dict[str, Values]:
     result: dict[str, Values] = {
         "Cash Flow Net Change": {},
         "Balance Check": {},
         "Cash Tie Check": {},
     }
+    balance = identity_status(files, BALANCE_IDENTITY)
+    tie = identity_status(files, CASH_IDENTITY)
     for period, net in columns(files, "cash_flow.csv", ("period", "net_change_cents")):
         parse_period(period, "cash_flow.csv")
         result["Cash Flow Net Change"][("Cash Flow Net Change", "", period)] = to_cents(
             net, "cash_flow.csv"
         )
-        result["Balance Check"][("Balance Check", "", period)] = 0
-        result["Cash Tie Check"][("Cash Tie Check", "", period)] = 0
+        if balance == "PASS":
+            result["Balance Check"][("Balance Check", "", period)] = 0
+        if tie == "PASS":
+            result["Cash Tie Check"][("Cash Tie Check", "", period)] = 0
     return result
 
 
@@ -281,6 +321,7 @@ def aging_values(files: Files, table: str, prefix: str) -> dict[str, Values]:
 
 
 def expected_values(files: Files, start_month: int) -> dict[str, Values]:
+    check_as_of(files)
     result = statement_values(files, start_month)
     result.update(budget_values(files))
     result.update(cash_values(files))

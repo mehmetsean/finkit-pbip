@@ -118,12 +118,18 @@ def test_good_results_pass(
     assert out == [f"compare: PASS: {wanted} values equal"]
 
 
-def test_a_missing_measure_is_named_not_failed(
+def test_a_measure_without_rows_fails_unless_partial_is_allowed(
     paths: tuple[Path, Path], capsys: pytest.CaptureFixture[str]
 ) -> None:
     rows = without(results_from(golden()), "YTD", "Prior Year")
     paths[1].write_text(csv_text(rows), encoding="utf-8")
-    code, out, _ = run(capsys, str(paths[0]), str(paths[1]))
+    code, out, err = run(capsys, str(paths[0]), str(paths[1]))
+    assert (code, err) == (1, "")
+    assert out == [
+        "compare: no rows in the results for: Prior Year, YTD",
+        "compare: FAIL: measures without rows (use --allow-partial to skip them)",
+    ]
+    code, out, _ = run(capsys, str(paths[0]), str(paths[1]), "--allow-partial")
     assert code == 0
     assert out[0] == "compare: no rows in the results for: Prior Year, YTD"
     assert out[1].startswith("compare: PASS")
@@ -413,6 +419,101 @@ def test_expected_content_errors() -> None:
 
     with fails("cash_flow.csv: not a period in the form YYYY-MM: x"):
         expected_values(edit_golden(cash_period), 1)
+
+
+def with_rows(name: str, table: str, rows: list[list[str]]) -> compare.Files:
+    files = golden()
+    files[name] = {"header": files[name]["header"], "rows": rows}
+    assert table == name
+    return parse_files(files)
+
+
+def test_a_failed_identity_cannot_give_expected_values() -> None:
+    files = golden()
+    rows = files["identities.csv"]["rows"]
+    for name in (compare.BALANCE_IDENTITY, compare.CASH_IDENTITY):
+        changed = [[r[0], "FAIL" if r[0] == name else r[1], r[2]] for r in rows]
+        with fails(f"identities.csv: the identity {name} failed in the reference"):
+            expected_values(with_rows("identities.csv", "identities.csv", changed), 1)
+
+
+def test_a_skipped_identity_gives_no_expected_check_values() -> None:
+    rows = golden()["identities.csv"]["rows"]
+    changed = [[r[0], "SKIP", r[2]] for r in rows]
+    found = expected_values(with_rows("identities.csv", "identities.csv", changed), 1)
+    assert found["Balance Check"] == {} and found["Cash Tie Check"] == {}
+    assert len(found["Cash Flow Net Change"]) > 0
+
+
+def test_a_passed_identity_expects_zero_for_every_period() -> None:
+    found = expected_values(parse_files(golden()), 1)
+    periods = {r[0] for r in golden()["cash_flow.csv"]["rows"]}
+    assert len(periods) == 12
+    assert {k[2] for k in found["Balance Check"]} == periods
+    assert set(found["Balance Check"].values()) == {0}
+    assert set(found["Cash Tie Check"].values()) == {0}
+
+
+def test_identity_rows_must_be_there_once_with_a_known_status() -> None:
+    rows = golden()["identities.csv"]["rows"]
+    name = compare.CASH_IDENTITY
+    with fails(f"identities.csv: needs exactly one row for {name}"):
+        expected_values(
+            with_rows(
+                "identities.csv", "identities.csv", [r for r in rows if r[0] != name]
+            ),
+            1,
+        )
+    with fails(f"identities.csv: needs exactly one row for {name}"):
+        expected_values(
+            with_rows("identities.csv", "identities.csv", [*rows, rows[3]]), 1
+        )
+    odd = [[r[0], "MAYBE" if r[0] == name else r[1], r[2]] for r in rows]
+    with fails("identities.csv: unknown status MAYBE"):
+        expected_values(with_rows("identities.csv", "identities.csv", odd), 1)
+
+
+def test_the_as_of_date_must_be_the_last_posting_date() -> None:
+    assert golden()["as_of.csv"]["rows"][0][0] == golden()["as_of.csv"]["rows"][0][1]
+    expected_values(parse_files(golden()), 1)
+    with fails(
+        "as_of.csv: the reference used the as-of date 2025-06-30 but the DAX measures use the last posting date 2025-12-31, run the reference without --as-of"
+    ):
+        expected_values(
+            with_rows("as_of.csv", "as_of.csv", [["2025-06-30", "2025-12-31"]]), 1
+        )
+    with fails("as_of.csv: the reference had no journal lines"):
+        expected_values(with_rows("as_of.csv", "as_of.csv", [["2025-06-30", ""]]), 1)
+    with fails("as_of.csv: needs exactly one row"):
+        expected_values(with_rows("as_of.csv", "as_of.csv", []), 1)
+
+
+def test_a_real_run_with_an_earlier_as_of_is_refused(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    write_dataset(
+        generate(Params(seed=42, months=12, budget_and_cash_flow=True)), source
+    )
+    mapping = ROOT / "mapping"
+    args = ["reference", str(source), "--map", str(mapping / "statement_map.csv")]
+    args += [
+        "--layout",
+        str(mapping / "layout.csv"),
+        "--bridge",
+        str(mapping / "bridge.csv"),
+    ]
+    for engine in ("python", "sql"):
+        out = tmp_path / f"out-{engine}"
+        assert (
+            main(
+                [*args, "--out", str(out), "--as-of", "2025-06-30", "--engine", engine]
+            )
+            == 0
+        )
+        files = load_expected(out)
+        assert files["as_of.csv"][1] == [["2025-06-30", "2025-12-31"]]
+        with fails("as_of.csv: the reference used the as-of date 2025-06-30"):
+            expected_values(files, 1)
 
 
 def write_folder(folder: Path) -> None:

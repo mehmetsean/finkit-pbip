@@ -61,7 +61,7 @@ def test_layout_and_bridge_columns_are_listed() -> None:
 def test_every_output_file_is_listed_with_its_columns() -> None:
     ref = reference(Inputs(), (), (), (), date(2025, 1, 31))
     tables = reference_tables(ref)
-    assert len(REFERENCE_FILES) == 6
+    assert len(REFERENCE_FILES) == 7
     assert set(tables) == set(REFERENCE_FILES)
     for name in REFERENCE_FILES:
         if name.startswith("aging"):

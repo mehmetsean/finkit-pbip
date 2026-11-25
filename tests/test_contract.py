@@ -72,7 +72,8 @@ def test_contract_facts_by_hand() -> None:
     assert "FactGL.amount_cents int64 0" in data["columns"]
     assert "DimDate.date dateTime yyyy-mm-dd" in data["columns"]
     assert "DimAccount.role string" in data["columns"]
-    assert "BridgeLeaf.line_id -> DimStatementLine.line_id" in data["relationships"]
+    one = "BridgeLeaf.line_id -> DimStatementLine.line_id"
+    assert f"{one} | many to one | oneDirection | active" in data["relationships"]
     assert len(data["relationships"]) == 11
     assert "DimStatementLine.Variance Percent | 0 | visible" in data["measures"]
     assert "FactGL.Leaf Activity | #,0 | hidden" in data["measures"]
@@ -163,6 +164,29 @@ def test_a_changed_column_and_relationship_fail(work: tuple[Path, Path]) -> None
     problems = check_contract(model, folder)
     sections = sorted(p.split(":")[0] for p in problems)
     assert sections == ["columns"] * 2 + ["relationships"] * 2
+
+
+def test_a_changed_relationship_property_fails(work: tuple[Path, Path]) -> None:
+    model, folder = work
+    path = model / "relationships.tmdl"
+    changes = {
+        "crossFilteringBehavior: bothDirections": "bothDirections",
+        "isActive: false": "inactive",
+        "fromCardinality: one\n\ttoCardinality: one": "one to one",
+    }
+    for line, shown in changes.items():
+        text = path.read_text(encoding="utf-8")
+        first = "\tfromColumn: FactGL.account_id\n"
+        extra = "\t" + line + "\n"
+        path.write_text(text.replace(first, first + extra, 1), encoding="utf-8")
+        problems = check_contract(model, folder)
+        assert len(problems) == 2, line
+        assert shown in problems[1], line
+        assert problems[0].startswith(
+            "relationships: in the contract, not in the model: FactGL.account_id -> DimAccount.account_id | many to one | oneDirection | active"
+        )
+        path.write_text(text, encoding="utf-8")
+    assert check_contract(model, folder) == []
 
 
 def test_a_missing_table_fails(work: tuple[Path, Path]) -> None:

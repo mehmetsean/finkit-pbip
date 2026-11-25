@@ -29,7 +29,7 @@ Planned check layers on a Linux machine:
 - (b) Write an own TMDL parser or linter: rejected, because the Microsoft serializer already parses TMDL.
 - (c) Write a DAX interpreter for a subset: rejected, because its results would prove the interpreter, not the engine.
 - (d) Run DAX in CI against a Fabric or Power BI workspace through XMLA: end to end, but it needs a tenant and secrets. Kept as an optional workflow, off by default, with no secrets in the repo.
-- (e) Chosen: a data-driven layout (statement_map.csv and the bridge) read by both DAX and the Python reference, so most finance logic is planned to live in tested data and the DAX surface is planned to stay at about 15 generic measures. The serializer checks syntax; the contract and identities are planned to check finance meaning; shipped DAX query files plus `finkit compare` are planned to check the engine result on any machine that has one.
+- (e) Chosen: a data-driven layout (statement_map.csv and the bridge) read by both DAX and the Python reference, so most finance logic lives in tested data. The DAX surface is 24 measures (20 public, 4 hidden helpers). The serializer checks syntax; the contract and identities check finance meaning (built); shipped DAX query files plus `finkit compare` are built to check the engine result on any machine that has one, and no engine result exists yet.
 - The Python core is pure functions over typed frozen dataclasses, with no file IO inside (built, see docs/design.md). The layout is a directed acyclic graph where cycles and orphan lines are errors (built).
 
 ## Complexity

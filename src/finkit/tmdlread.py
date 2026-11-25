@@ -14,7 +14,21 @@ MEASURE_RE = re.compile(r"\tmeasure ('[^']+'|[^ =']+) =(?: (.*))?")
 COLUMN_RE = re.compile(r"\tcolumn ('[^']+'|\S+)")
 PROPERTY_RE = re.compile(r"\t\t(\w+)(?:: (.*))?")
 RELATION_RE = re.compile(r"relationship (\S+)")
-END_RE = re.compile(r"\t(from|to)Column: (\S+)")
+PROP_RE = re.compile(r"\t(\w+): (\S+)")
+DEFAULTS = {
+    "fromCardinality": "many",
+    "toCardinality": "one",
+    "crossFilteringBehavior": "oneDirection",
+    "isActive": "true",
+}
+ALLOWED: dict[str, tuple[str, ...]] = {
+    "fromColumn": (),
+    "toColumn": (),
+    "fromCardinality": ("one", "many"),
+    "toCardinality": ("one", "many"),
+    "crossFilteringBehavior": ("oneDirection", "bothDirections", "automatic"),
+    "isActive": ("true", "false"),
+}
 
 
 @dataclass(frozen=True)
@@ -40,9 +54,19 @@ class Table:
 
 
 @dataclass(frozen=True)
+class Relationship:
+    from_column: str
+    to_column: str
+    from_cardinality: str
+    to_cardinality: str
+    direction: str
+    active: bool
+
+
+@dataclass(frozen=True)
 class Model:
     tables: tuple[Table, ...]
-    relationships: tuple[tuple[str, str], ...]
+    relationships: tuple[Relationship, ...]
 
 
 def unquote(name: str) -> str:
@@ -132,27 +156,42 @@ def parse_table(text: str, file: str) -> Table:
     return Table(unquote(found.group(1)), columns, tuple(measures))
 
 
-def parse_relationships(text: str, file: str) -> tuple[tuple[str, str], ...]:
-    result: list[tuple[str, str]] = []
-    ends: dict[str, str] = {}
-    open_block = False
-    for number, line in enumerate(text.split("\n"), start=1):
+def _close(props: dict[str, str], file: str, number: int) -> Relationship:
+    if "fromColumn" not in props or "toColumn" not in props:
+        raise _fail(file, number, "relationship without both columns")
+    return Relationship(
+        props["fromColumn"],
+        props["toColumn"],
+        props.get("fromCardinality", DEFAULTS["fromCardinality"]),
+        props.get("toCardinality", DEFAULTS["toCardinality"]),
+        props.get("crossFilteringBehavior", DEFAULTS["crossFilteringBehavior"]),
+        props.get("isActive", DEFAULTS["isActive"]) == "true",
+    )
+
+
+def parse_relationships(text: str, file: str) -> tuple[Relationship, ...]:
+    result: list[Relationship] = []
+    props: dict[str, str] | None = None
+    lines = text.split("\n")
+    for number, line in enumerate(lines, start=1):
         if line == "":
             continue
         if RELATION_RE.fullmatch(line):
-            if open_block:
-                raise _fail(file, number, "relationship without both columns")
-            open_block, ends = True, {}
+            if props is not None:
+                result.append(_close(props, file, number))
+            props = {}
             continue
-        end = END_RE.fullmatch(line)
-        if end is None or not open_block:
+        found = PROP_RE.fullmatch(line)
+        if found is None or props is None or found.group(1) not in ALLOWED:
             raise _fail(file, number, "unexpected text")
-        ends[end.group(1)] = end.group(2)
-        if len(ends) == 2:
-            result.append((ends["from"], ends["to"]))
-            open_block = False
-    if open_block:
-        raise _fail(file, len(text.split("\n")), "relationship without both columns")
+        key, value = found.group(1), found.group(2)
+        if key in props:
+            raise _fail(file, number, f"{key} appears twice")
+        if ALLOWED[key] and value not in ALLOWED[key]:
+            raise _fail(file, number, f"bad value for {key}")
+        props[key] = value
+    if props is not None:
+        result.append(_close(props, file, len(lines)))
     return tuple(result)
 
 

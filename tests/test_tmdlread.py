@@ -11,6 +11,7 @@ from finkit import tmdlread
 from finkit.tmdlread import (
     Column,
     Measure,
+    Relationship,
     parse_relationships,
     parse_table,
     read_model,
@@ -109,8 +110,38 @@ relationship R2
 
 
 def test_parse_relationships() -> None:
-    assert parse_relationships(RELATIONS, "r.tmdl") == (("A.x", "B.y"), ("C.x", "B.y"))
+    assert parse_relationships(RELATIONS, "r.tmdl") == (
+        Relationship("A.x", "B.y", "many", "one", "oneDirection", True),
+        Relationship("C.x", "B.y", "many", "one", "oneDirection", True),
+    )
     assert parse_relationships("", "r.tmdl") == ()
+
+
+def test_parse_relationships_reads_every_property() -> None:
+    text = (
+        "relationship R\n\tfromColumn: A.x\n\ttoColumn: B.y\n"
+        "\tfromCardinality: one\n\ttoCardinality: many\n"
+        "\tcrossFilteringBehavior: bothDirections\n\tisActive: false\n"
+    )
+    assert parse_relationships(text, "r.tmdl") == (
+        Relationship("A.x", "B.y", "one", "many", "bothDirections", False),
+    )
+
+
+def test_parse_relationships_property_errors() -> None:
+    head = "relationship R\n\tfromColumn: A.x\n\ttoColumn: B.y\n"
+    with fails("r.tmdl: line 5: isActive appears twice"):
+        parse_relationships(head + "\tisActive: true\n\tisActive: true\n", "r.tmdl")
+    with fails("r.tmdl: line 4: bad value for isActive"):
+        parse_relationships(head + "\tisActive: maybe\n", "r.tmdl")
+    with fails("r.tmdl: line 4: bad value for crossFilteringBehavior"):
+        parse_relationships(head + "\tcrossFilteringBehavior: x\n", "r.tmdl")
+    with fails("r.tmdl: line 4: unexpected text"):
+        parse_relationships(head + "\tname: x\n", "r.tmdl")
+    with fails("r.tmdl: line 3: fromColumn appears twice"):
+        parse_relationships(
+            "relationship R\n\tfromColumn: A.x\n\tfromColumn: A.y\n", "r.tmdl"
+        )
 
 
 def test_parse_relationships_errors() -> None:
