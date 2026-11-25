@@ -1,0 +1,306 @@
+{
+ "mutants": 45,
+ "baseline": 10,
+ "pipeline": 45,
+ "classes": {
+  "syntax error": {
+   "total": 5,
+   "baseline": 5,
+   "pipeline": 5,
+   "layers": {
+    "parse": 5
+   }
+  },
+  "BOM": {
+   "total": 5,
+   "baseline": 5,
+   "pipeline": 5,
+   "layers": {
+    "files": 5
+   }
+  },
+  "relationship direction or cardinality": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  },
+  "missing relationship": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  },
+  "account mapped to the wrong line": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "numbers": 5
+   }
+  },
+  "sign flip in the bridge": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "numbers": 5
+   }
+  },
+  "aging bucket boundary": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  },
+  "renamed or deleted measure": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  },
+  "changed DAX expression": {
+   "total": 5,
+   "baseline": 0,
+   "pipeline": 5,
+   "layers": {
+    "contract": 5
+   }
+  }
+ },
+ "each": [
+  [
+   "syntax error-1",
+   "parse",
+   "relationships.tmdl: line 2: unexpected text"
+  ],
+  [
+   "syntax error-2",
+   "parse",
+   "FactGL.tmdl: line 1: expected a table line"
+  ],
+  [
+   "syntax error-3",
+   "parse",
+   "FactAROpen.tmdl: line 56: unexpected text"
+  ],
+  [
+   "syntax error-4",
+   "parse",
+   "expressions.tmdl: line 1: unexpected text"
+  ],
+  [
+   "syntax error-5",
+   "parse",
+   "model.tmdl: line 1: expected a model line"
+  ],
+  [
+   "BOM-1",
+   "files",
+   "file starts with a BOM"
+  ],
+  [
+   "BOM-2",
+   "files",
+   "file starts with a BOM"
+  ],
+  [
+   "BOM-3",
+   "files",
+   "file starts with a BOM"
+  ],
+  [
+   "BOM-4",
+   "files",
+   "file starts with a BOM"
+  ],
+  [
+   "BOM-5",
+   "files",
+   "file starts with a BOM"
+  ],
+  [
+   "relationship direction or cardinality-1",
+   "contract",
+   "relationships: in the contract, not in the model: FactGL.account_id -> DimAccount.account_id | many to one | oneDirection | active; relationships: in the model, not in the contract: FactGL.account_id -> DimAccount.account_id | many to one | bothDirections | active"
+  ],
+  [
+   "relationship direction or cardinality-2",
+   "contract",
+   "relationships: in the contract, not in the model: FactBudget.account_id -> DimAccount.account_id | many to one | oneDirection | active; relationships: in the model, not in the contract: FactBudget.account_id -> DimAccount.account_id | many to one | bothDirections | active"
+  ],
+  [
+   "relationship direction or cardinality-3",
+   "contract",
+   "relationships: in the contract, not in the model: FactAROpen.party_id -> DimCustomer.customer_id | many to one | oneDirection | active; relationships: in the model, not in the contract: FactAROpen.party_id -> DimCustomer.customer_id | many to one | bothDirections | active"
+  ],
+  [
+   "relationship direction or cardinality-4",
+   "contract",
+   "relationships: in the contract, not in the model: FactGL.posting_date -> DimDate.date | many to one | oneDirection | active; relationships: in the model, not in the contract: FactGL.posting_date -> DimDate.date | many to many | oneDirection | active"
+  ],
+  [
+   "relationship direction or cardinality-5",
+   "contract",
+   "relationships: in the contract, not in the model: FactAPOpen.party_id -> DimVendor.vendor_id | many to one | oneDirection | active; relationships: in the model, not in the contract: FactAPOpen.party_id -> DimVendor.vendor_id | many to many | oneDirection | active"
+  ],
+  [
+   "missing relationship-1",
+   "contract",
+   "relationships: in the contract, not in the model: FactGL.account_id -> DimAccount.account_id | many to one | oneDirection | active"
+  ],
+  [
+   "missing relationship-2",
+   "contract",
+   "relationships: in the contract, not in the model: FactGL.posting_date -> DimDate.date | many to one | oneDirection | active"
+  ],
+  [
+   "missing relationship-3",
+   "contract",
+   "relationships: in the contract, not in the model: FactBudget.account_id -> DimAccount.account_id | many to one | oneDirection | active"
+  ],
+  [
+   "missing relationship-4",
+   "contract",
+   "relationships: in the contract, not in the model: FactAROpen.party_id -> DimCustomer.customer_id | many to one | oneDirection | active"
+  ],
+  [
+   "missing relationship-5",
+   "contract",
+   "relationships: in the contract, not in the model: FactAPOpen.party_id -> DimVendor.vendor_id | many to one | oneDirection | active"
+  ],
+  [
+   "account mapped to the wrong line-1",
+   "numbers",
+   "statements.csv differs from the golden file"
+  ],
+  [
+   "account mapped to the wrong line-2",
+   "numbers",
+   "statements.csv differs from the golden file"
+  ],
+  [
+   "account mapped to the wrong line-3",
+   "numbers",
+   "statements.csv differs from the golden file"
+  ],
+  [
+   "account mapped to the wrong line-4",
+   "numbers",
+   "statements.csv differs from the golden file"
+  ],
+  [
+   "account mapped to the wrong line-5",
+   "numbers",
+   "statements.csv differs from the golden file"
+  ],
+  [
+   "sign flip in the bridge-1",
+   "numbers",
+   "identity failed: layout totals equal the account type totals"
+  ],
+  [
+   "sign flip in the bridge-2",
+   "numbers",
+   "identity failed: layout totals equal the account type totals"
+  ],
+  [
+   "sign flip in the bridge-3",
+   "numbers",
+   "identity failed: layout totals equal the account type totals"
+  ],
+  [
+   "sign flip in the bridge-4",
+   "numbers",
+   "identity failed: layout totals equal the account type totals"
+  ],
+  [
+   "sign flip in the bridge-5",
+   "numbers",
+   "identity failed: layout totals equal the account type totals"
+  ],
+  [
+   "aging bucket boundary-1",
+   "contract",
+   "snapshot: measure AR 1 to 30 expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ],
+  [
+   "aging bucket boundary-2",
+   "contract",
+   "snapshot: measure AR 31 to 60 expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ],
+  [
+   "aging bucket boundary-3",
+   "contract",
+   "snapshot: measure AP 1 to 30 expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ],
+  [
+   "aging bucket boundary-4",
+   "contract",
+   "snapshot: measure AP 61 to 90 expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ],
+  [
+   "aging bucket boundary-5",
+   "contract",
+   "snapshot: measure AR 61 to 90 expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ],
+  [
+   "renamed or deleted measure-1",
+   "contract",
+   "measures: in the contract, not in the model: FactAROpen.AR Current | #,0 | visible; measures: in the model, not in the contract: FactAROpen.AR Now | #,0 | visible; snapshot: measure AR Current is not in the model; snapshot: measure AR Now has no hash"
+  ],
+  [
+   "renamed or deleted measure-2",
+   "contract",
+   "measures: in the contract, not in the model: DimStatementLine.Variance | #,0 | visible; measures: in the model, not in the contract: DimStatementLine.Variance Amount | #,0 | visible; snapshot: measure Variance is not in the model; snapshot: measure Variance Amount has no hash"
+  ],
+  [
+   "renamed or deleted measure-3",
+   "contract",
+   "measures: in the contract, not in the model: DimStatementLine.YTD | #,0 | visible; measures: in the model, not in the contract: DimStatementLine.Year To Date | #,0 | visible; snapshot: measure YTD is not in the model; snapshot: measure Year To Date has no hash"
+  ],
+  [
+   "renamed or deleted measure-4",
+   "contract",
+   "measures: in the contract, not in the model: FactAROpen.AR Over 90 | #,0 | visible; snapshot: measure AR Over 90 is not in the model"
+  ],
+  [
+   "renamed or deleted measure-5",
+   "contract",
+   "measures: in the contract, not in the model: FactAPOpen.AP Over 90 | #,0 | visible; snapshot: measure AP Over 90 is not in the model"
+  ],
+  [
+   "changed DAX expression-1",
+   "contract",
+   "snapshot: measure AR Current expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ],
+  [
+   "changed DAX expression-2",
+   "contract",
+   "snapshot: measure Variance expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ],
+  [
+   "changed DAX expression-3",
+   "contract",
+   "snapshot: measure Actual expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ],
+  [
+   "changed DAX expression-4",
+   "contract",
+   "snapshot: measure As Of Date expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ],
+  [
+   "changed DAX expression-5",
+   "contract",
+   "snapshot: measure Leaf Activity expression changed. It is not verified on an engine until dax_snapshot.json changes in the same change"
+  ]
+ ]
+}
