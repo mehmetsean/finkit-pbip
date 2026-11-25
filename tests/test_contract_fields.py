@@ -154,6 +154,10 @@ def test_swapped_rows_fail(work: tuple[Path, Path]) -> None:
             "\t\tsummarizeBy: none\n\t\tsourceColumn: [Value2]",
         ),
         ("summarizeBy: sum", "summarizeBy: none"),
+        (
+            "\t\tsourceColumn: [Value3]",
+            "\t\tisKey\n\t\tsourceColumn: [Value3]",
+        ),
         ("formatString: 0", "formatString: #,0"),
         (
             "\t\tsourceColumn: [Value1]",

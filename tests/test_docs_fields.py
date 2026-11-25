@@ -2,6 +2,8 @@ import ast
 import re
 from pathlib import Path
 
+import pytest
+
 from finkit.compare import load_expected
 from finkit.fieldparam import MAX_LABEL, MAX_LINE, MAX_ROWS, parse_rows
 from finkit.fieldview import DERIVED_MEASURES, NONE, choose
@@ -109,6 +111,13 @@ def test_the_limits_in_the_docs_are_the_code_ones() -> None:
     )
     assert ", ".join(DERIVED_MEASURES[:-1]) + f" and {DERIVED_MEASURES[-1]} are" in page
     assert NONE.removeprefix("the ") in page
+    assert "N is a whole number from 0 to 999 with no leading zero" in page
+    row = "{{\n    (\"A\", NAMEOF('T'[m]), {})\n}}"
+    for good in (0, 999):
+        assert parse_rows(row.format(good))[0].order == good
+    for bad in ("-1", "1000", "01"):
+        with pytest.raises(ValueError, match="^field parameter row 1 is outside "):
+            parse_rows(row.format(bad))
     design = section(text("docs", "design.md"), "Field parameters")
     assert f"at most {MAX_ROWS} lines of at most {MAX_LINE} characters" in design
     assert f"for at most {MAX_FIELDS} tables" in design
