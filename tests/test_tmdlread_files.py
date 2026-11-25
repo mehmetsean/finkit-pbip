@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from finkit.tmdlread import read_model
+from finkit.tmdlread import parse_relationships, read_model
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFINITION = ROOT / "model" / "FinKit.SemanticModel" / "definition"
@@ -114,3 +114,29 @@ def test_a_hostile_name_is_escaped_and_cut(tmp_path: Path) -> None:
 def test_a_missing_definition_folder_is_a_clean_error(tmp_path: Path) -> None:
     with fails("gone: could not list the folder (No such file or directory)"):
         read_model(tmp_path / "gone")
+
+
+def relation(name: str, column: str) -> str:
+    return f"relationship {name}\n\tfromColumn: A.{column}\n\ttoColumn: B.k\n\n"
+
+
+@pytest.mark.parametrize(
+    ("first", "second"), [("r1", "r1"), ("r1", "R1"), ("'r1'", "r1")]
+)
+def test_a_repeated_relationship_name_is_refused(first: str, second: str) -> None:
+    text = relation(first, "a") + relation(second, "b")
+    shown = second.strip("'")
+    with fails(f"r.tmdl: line 5: relationship '{shown}' appears twice"):
+        parse_relationships(text, "r.tmdl")
+
+
+def test_two_relationship_names_are_accepted() -> None:
+    text = relation("r1", "a") + relation("r2", "b")
+    assert len(parse_relationships(text, "r.tmdl")) == 2
+
+
+def test_a_long_repeated_relationship_name_is_cut() -> None:
+    name = "r" * 200
+    shown = "r" * 80
+    with fails(f"r.tmdl: line 5: relationship '{shown}' appears twice"):
+        parse_relationships(relation(name, "a") + relation(name, "b"), "r.tmdl")

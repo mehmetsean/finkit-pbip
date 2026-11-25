@@ -426,11 +426,17 @@ def _close(props: dict[str, str], file: str, number: int) -> Relationship:
 def parse_relationships(text: str, file: str) -> tuple[Relationship, ...]:
     result: list[Relationship] = []
     props: dict[str, str] | None = None
+    names: set[str] = set()
     lines = text.split("\n")
     for number, line in enumerate(lines, start=1):
         if line == "":
             continue
-        if RELATION_RE.fullmatch(line):
+        head = RELATION_RE.fullmatch(line)
+        if head is not None:
+            name = unquote(head.group(1))
+            if name.casefold() in names:
+                raise _fail(file, number, f"relationship {_shown(name)} appears twice")
+            names.add(name.casefold())
             if props is not None:
                 result.append(_close(props, file, number))
             props = {}
