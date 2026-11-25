@@ -1,0 +1,9 @@
+role Payables
+	modelPermission: read
+
+	tablePermission DimAccount = [role] = "AP_CONTROL"
+
+	tablePermission DimCustomer = FALSE()
+
+	tablePermission FactAROpen = FALSE()
+

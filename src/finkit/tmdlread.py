@@ -5,7 +5,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from finkit.readfile import FileTooLarge, find_file, plain, read_limited
+from finkit.readfile import FileTooLarge, find_file, kind_of, plain, read_limited
+from finkit.rolefilter import parse_filter
 
 MAX_BYTES = 5_000_000
 
@@ -18,7 +19,10 @@ PROPERTY_RE = re.compile(r"\t\t(\w+)(?:: (.+))?")
 RELATION_RE = re.compile(r"relationship (\S+)")
 PROP_RE = re.compile(r"\t(\w+): (\S+)")
 HEAD_RE = re.compile(r"(model|database) (\S+)")
-REF_RE = re.compile(r"ref table ('[^']+'|\S+)")
+REF_RE = re.compile(r"ref (table|role) ('[^']+'|\S+)")
+ROLE_RE = re.compile(r"role ([A-Za-z][A-Za-z0-9_]*)")
+PERMISSION_RE = re.compile(r"\ttablePermission ('[^']+'|[^ =']+) = (.+)")
+READ_LINE = "\tmodelPermission: read"
 EXPRESSION_RE = re.compile(r"expression (\S+) = (.*)")
 FLAGS = {"isHidden", "isKey"}
 VALUED = {
@@ -94,11 +98,24 @@ class Relationship:
 
 
 @dataclass(frozen=True)
+class Permission:
+    table: str
+    filter: str
+
+
+@dataclass(frozen=True)
+class Role:
+    name: str
+    permissions: tuple[Permission, ...]
+
+
+@dataclass(frozen=True)
 class Model:
     tables: tuple[Table, ...]
     relationships: tuple[Relationship, ...]
     settings: tuple[str, ...] = ()
     parameters: tuple[str, ...] = ()
+    roles: tuple[Role, ...] = ()
 
 
 def unquote(name: str) -> str:
@@ -294,11 +311,33 @@ def parse_relationships(text: str, file: str) -> tuple[Relationship, ...]:
     return tuple(result)
 
 
+def parse_role(text: str, file: str) -> Role:
+    lines = text.split("\n")
+    found = ROLE_RE.fullmatch(lines[0])
+    if found is None:
+        raise _fail(file, 1, "expected a role line")
+    if lines[1:2] != [READ_LINE]:
+        raise _fail(file, 2, "expected modelPermission: read")
+    permissions: list[Permission] = []
+    for number, line in enumerate(lines[2:], start=3):
+        item = PERMISSION_RE.fullmatch(line)
+        if line == "":
+            continue
+        if item is None:
+            raise _fail(file, number, "unexpected text")
+        try:
+            parse_filter(item.group(2))
+        except ValueError as e:
+            raise _fail(file, number, str(e)) from None
+        permissions.append(Permission(unquote(item.group(1)), item.group(2)))
+    return Role(found.group(1), tuple(permissions))
+
+
 def parse_head(
     text: str, file: str, word: str
-) -> tuple[tuple[str, ...], tuple[str, ...]]:
+) -> tuple[tuple[str, ...], tuple[str, ...], tuple[str, ...]]:
     settings: list[str] = []
-    refs: list[str] = []
+    refs: dict[str, list[str]] = {"table": [], "role": []}
     lines = text.split("\n")
     found = HEAD_RE.fullmatch(lines[0])
     if found is None or found.group(1) != word:
@@ -311,10 +350,10 @@ def parse_head(
         if prop is not None:
             settings.append(f"{word} {prop.group(1)}: {prop.group(2)}")
         elif ref is not None and word == "model":
-            refs.append(unquote(ref.group(1)))
+            refs[ref.group(1)].append(unquote(ref.group(2)))
         else:
             raise _fail(file, number, "unexpected text")
-    return tuple(settings), tuple(refs)
+    return tuple(settings), tuple(refs["table"]), tuple(refs["role"])
 
 
 def parse_parameters(text: str, file: str) -> tuple[str, ...]:
@@ -348,6 +387,7 @@ def check_unique(model: Model) -> None:
         ("table", tables),
         ("measure", measures),
         ("relationship", relations),
+        ("role", [r.name for r in model.roles]),
     ):
         again = _first_repeat(names)
         if again is not None:
@@ -359,6 +399,31 @@ def check_unique(model: Model) -> None:
                 f"model: column {ascii(again[:80])} appears twice in "
                 f"{ascii(table.name[:80])}"
             )
+
+
+def _shown(text: str) -> str:
+    return ascii(text[:80])
+
+
+def check_roles(model: Model) -> None:
+    tables = {t.name for t in model.tables}
+    types = {(t.name, c.name): c.data_type for t in model.tables for c in t.columns}
+    for role in model.roles:
+        start = f"role {_shown(role.name)}"
+        again = _first_repeat([p.table for p in role.permissions])
+        if again is not None:
+            raise ValueError(f"{start}: table {_shown(again)} appears twice")
+        for p in role.permissions:
+            if p.table not in tables:
+                raise ValueError(
+                    f"{start}: table {_shown(p.table)} is not in the model"
+                )
+            for column, _ in parse_filter(p.filter).terms:
+                name = _shown(f"{p.table}.{column}")
+                if (p.table, column) not in types:
+                    raise ValueError(f"{start}: column {name} is not in the model")
+                if types[(p.table, column)] != "string":
+                    raise ValueError(f"{start}: column {name} is not a text column")
 
 
 def _read_text(path: Path) -> str:
@@ -374,15 +439,32 @@ def _read_text(path: Path) -> str:
         raise ValueError(f"{name}: could not read the file ({e.strerror})") from None
 
 
-def read_model(definition: Path) -> Model:
-    folder = definition / "tables"
+def _names(folder: Path) -> list[str]:
     try:
         with os.scandir(folder) as entries:
-            names = sorted(e.name for e in entries if e.name.endswith(".tmdl"))
+            return sorted(e.name for e in entries if e.name.endswith(".tmdl"))
     except OSError as e:
-        raise ValueError(f"tables: could not list the folder ({e.strerror})") from None
+        raise ValueError(
+            f"{folder.name}: could not list the folder ({e.strerror})"
+        ) from None
+
+
+def _read_roles(folder: Path) -> list[Role]:
+    if kind_of(folder) == "missing":
+        return []
+    roles = []
+    for name in _names(folder):
+        role = parse_role(_read_text(folder / name), name)
+        if role.name + ".tmdl" != name:
+            raise ValueError(f"{plain(name)}: role name {_shown(role.name)} differs")
+        roles.append(role)
+    return roles
+
+
+def read_model(definition: Path) -> Model:
+    folder = definition / "tables"
     tables = []
-    for name in names:
+    for name in _names(folder):
         table = parse_table(_read_text(folder / name), name)
         if table.name + ".tmdl" != name:
             raise ValueError(
@@ -392,10 +474,11 @@ def read_model(definition: Path) -> Model:
     relations = parse_relationships(
         _read_text(definition / "relationships.tmdl"), "relationships.tmdl"
     )
-    settings, refs = parse_head(
+    roles = _read_roles(definition / "roles")
+    settings, refs, role_refs = parse_head(
         _read_text(definition / "model.tmdl"), "model.tmdl", "model"
     )
-    more, _ = parse_head(
+    more, _, _ = parse_head(
         _read_text(definition / "database.tmdl"), "database.tmdl", "database"
     )
     parameters = parse_parameters(
@@ -403,6 +486,11 @@ def read_model(definition: Path) -> Model:
     )
     if sorted(refs) != sorted(t.name for t in tables):
         raise ValueError("model.tmdl: the ref table lines differ from the table files")
-    model = Model(tuple(tables), relations, (*settings, *more), parameters)
+    if sorted(role_refs) != sorted(r.name for r in roles):
+        raise ValueError("model.tmdl: the ref role lines differ from the role files")
+    model = Model(
+        tuple(tables), relations, (*settings, *more), parameters, tuple(roles)
+    )
     check_unique(model)
+    check_roles(model)
     return model

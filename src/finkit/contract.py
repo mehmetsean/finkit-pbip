@@ -7,7 +7,14 @@ from pathlib import Path
 
 from finkit.jsonread import parse_json
 from finkit.readfile import FileTooLarge, find_file, plain, read_limited
-from finkit.tmdlread import Column, Model, Relationship, check_unique, read_model
+from finkit.tmdlread import (
+    Column,
+    Model,
+    Relationship,
+    check_roles,
+    check_unique,
+    read_model,
+)
 
 MODEL_FILE = "model.json"
 SNAPSHOT_FILE = "dax_snapshot.json"
@@ -19,7 +26,9 @@ SECTIONS = (
     "partitions",
     "settings",
     "parameters",
+    "roles",
 )
+SNAPSHOT_PARTS = (("measures", "measure"), ("role_filters", "role filter"))
 MAX_BYTES = 1_000_000
 MAX_ITEMS = 10_000
 MAX_TEXT = 300
@@ -51,8 +60,17 @@ def _column(table: str, c: Column) -> str:
     return f"{table}.{c.name} | " + " | ".join(shown)
 
 
+def _roles(model: Model) -> list[str]:
+    found: list[str] = []
+    for role in model.roles:
+        found.append(f"{role.name} | modelPermission read")
+        found.extend(f"{role.name} | filter on {p.table}" for p in role.permissions)
+    return found
+
+
 def contract_of(model: Model) -> Contract:
     check_unique(model)
+    check_roles(model)
     columns = [_column(t.name, c) for t in model.tables for c in t.columns]
     measures: list[str] = []
     partitions: list[str] = []
@@ -74,6 +92,7 @@ def contract_of(model: Model) -> Contract:
         "partitions": sorted(partitions),
         "settings": sorted(settings),
         "parameters": sorted(model.parameters),
+        "roles": sorted(_roles(model)),
     }
 
 
@@ -81,6 +100,17 @@ def snapshot_of(model: Model) -> dict[str, str]:
     check_unique(model)
     found = {
         m.name: expression_hash(m.expression) for t in model.tables for m in t.measures
+    }
+    return dict(sorted(found.items()))
+
+
+def filter_snapshot_of(model: Model) -> dict[str, str]:
+    check_unique(model)
+    check_roles(model)
+    found = {
+        f"{role.name} on {p.table}": expression_hash(p.filter)
+        for role in model.roles
+        for p in role.permissions
     }
     return dict(sorted(found.items()))
 
@@ -122,21 +152,23 @@ def parse_contract(text: str, name: str) -> Contract:
     return result
 
 
-def parse_snapshot(text: str, name: str) -> dict[str, str]:
-    data = _object(parse_json(text, name), name, ("measures",))
-    measures = data["measures"]
-    if not isinstance(measures, dict):
-        raise ValueError(f"{name}: measures must be an object")
-    if len(measures) > MAX_ITEMS:
-        raise ValueError(f"{name}: measures has more than {MAX_ITEMS} items")
-    result: dict[str, str] = {}
-    for measure, value in measures.items():
-        if not isinstance(value, str) or HASH_RE.fullmatch(value) is None:
-            raise ValueError(
-                f"{name}: measure {ascii(measure[:80])} needs a 64 digit "
-                "lowercase hex hash"
-            )
-        result[measure] = value
+def parse_snapshot(text: str, name: str) -> dict[str, dict[str, str]]:
+    data = _object(parse_json(text, name), name, tuple(p for p, _ in SNAPSHOT_PARTS))
+    result: dict[str, dict[str, str]] = {}
+    for part, label in SNAPSHOT_PARTS:
+        items = data[part]
+        if not isinstance(items, dict):
+            raise ValueError(f"{name}: {part} must be an object")
+        if len(items) > MAX_ITEMS:
+            raise ValueError(f"{name}: {part} has more than {MAX_ITEMS} items")
+        result[part] = {}
+        for key, value in items.items():
+            if not isinstance(value, str) or HASH_RE.fullmatch(value) is None:
+                raise ValueError(
+                    f"{name}: {label} {ascii(key[:80])} needs a 64 digit "
+                    "lowercase hex hash"
+                )
+            result[part][key] = value
     return result
 
 
@@ -164,15 +196,17 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
             problems.append(f"{section}: in the contract, not in the model: {item}")
         for item in sorted(set(found[section]) - set(contract[section])):
             problems.append(f"{section}: in the model, not in the contract: {item}")
-    now = snapshot_of(model)
-    for name in sorted(set(snapshot) | set(now)):
-        if name not in now:
-            problems.append(f"snapshot: measure {name} is not in the model")
-        elif name not in snapshot:
-            problems.append(f"snapshot: measure {name} has no hash")
-        elif snapshot[name] != now[name]:
-            problems.append(
-                f"snapshot: measure {name} expression changed. It is not verified "
-                f"on an engine until {SNAPSHOT_FILE} changes in the same change"
-            )
+    now = {"measures": snapshot_of(model), "role_filters": filter_snapshot_of(model)}
+    for part, label in SNAPSHOT_PARTS:
+        for name in sorted(set(snapshot[part]) | set(now[part])):
+            if name not in now[part]:
+                problems.append(f"snapshot: {label} {name} is not in the model")
+            elif name not in snapshot[part]:
+                problems.append(f"snapshot: {label} {name} has no hash")
+            elif snapshot[part][name] != now[part][name]:
+                problems.append(
+                    f"snapshot: {label} {name} expression changed. It is not "
+                    f"verified on an engine until {SNAPSHOT_FILE} changes in the "
+                    "same change"
+                )
     return [plain(p)[:300] for p in problems]

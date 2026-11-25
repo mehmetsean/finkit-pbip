@@ -1,0 +1,9 @@
+role Receivables
+	modelPermission: read
+
+	tablePermission DimAccount = [role] = "AR_CONTROL"
+
+	tablePermission DimVendor = FALSE()
+
+	tablePermission FactAPOpen = FALSE()
+

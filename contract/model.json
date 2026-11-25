@@ -132,5 +132,21 @@
  "parameters": [
   "DataFolder | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = \"Text\"]",
   "FiscalStartMonth | [IsParameterQuery = true, IsParameterQueryRequired = true, Type = \"Number\"]"
+ ],
+ "roles": [
+  "Payables | filter on DimAccount",
+  "Payables | filter on DimCustomer",
+  "Payables | filter on FactAROpen",
+  "Payables | modelPermission read",
+  "ProfitAndLoss | filter on DimAccount",
+  "ProfitAndLoss | filter on DimCustomer",
+  "ProfitAndLoss | filter on DimVendor",
+  "ProfitAndLoss | filter on FactAPOpen",
+  "ProfitAndLoss | filter on FactAROpen",
+  "ProfitAndLoss | modelPermission read",
+  "Receivables | filter on DimAccount",
+  "Receivables | filter on DimVendor",
+  "Receivables | filter on FactAPOpen",
+  "Receivables | modelPermission read"
  ]
 }

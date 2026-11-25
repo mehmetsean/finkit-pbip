@@ -14,3 +14,7 @@ ref table FactAPOpen
 ref table DimCustomer
 ref table DimVendor
 
+ref role Payables
+ref role ProfitAndLoss
+ref role Receivables
+
