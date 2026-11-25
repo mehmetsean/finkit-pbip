@@ -1,6 +1,6 @@
 # Mapping guide
 
-Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, `finkit reference` (Python and DuckDB engines) the TMDL tables, the DAX measures (as text, not run on an engine), the contract and `finkit compare` are built. Decision support only. Not legal, tax, accounting or assurance advice. Account mapping is your judgment.
+Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, `finkit reference` (Python and DuckDB engines) the TMDL tables, the DAX measures (as text, not run on an engine), the contract, `finkit compare` and three security roles (as text, not run on an engine) are built. Decision support only. Not legal, tax, accounting or assurance advice. Account mapping is your judgment.
 
 ## Source tables
 
@@ -70,7 +70,7 @@ account_id,statement,line_id,cf_class
 
 The map fails for: an unknown statement, an unknown cf_class, a BS row without cf_class, a PL row with cf_class, a duplicate account (tests/test_statement_map.py). `finkit build-data` also fails when a chart account has no row, or a row names an account that is not in the chart, and the message names the account.
 
-mapping/statement_map.csv is a map for the chart of accounts of synthbiz 0.3.0. It is a starting point for that chart only. Check: `pytest tests/test_synthbiz.py` builds a fresh synthbiz sample with it and fails if any account has no row.
+mapping/statement_map.csv is a map for the chart of accounts of synthbiz 0.3.0. It is a starting point for that chart only. Check: `pytest --no-cov tests/test_synthbiz.py` builds a fresh synthbiz sample with it and fails if any account has no row.
 
 ## build-data
 
@@ -201,11 +201,11 @@ The reference side of this check is built and tested (tests/test_compare.py buil
 
 ## Contract
 
-contract/model.json lists every table, column (with type and format string), relationship (with both cardinalities, the filter direction and whether it is active, defaults written out) and measure (table, name, format string, hidden or visible) as one line of text each. contract/dax_snapshot.json holds the SHA-256 of every measure expression, with each run of white space cut to one space first (a white space change inside a text literal is not seen). `finkit check model/FinKit.SemanticModel --contract contract` and tests/test_contract.py compare both files with the shipped TMDL text and print one line per difference. A changed expression is reported as not verified on an engine until the snapshot changes in the same change. To update both files after a change on purpose, run `python scripts/make_contract.py` and read the diff.
+contract/model.json lists every table, column (with type and format string), relationship (with both cardinalities, the filter direction and whether it is active, defaults written out) and measure (table, name, format string, hidden or visible) as one line of text each. contract/dax_snapshot.json holds the SHA-256 of every measure expression, with each run of white space cut to one space first (a white space change inside a text literal is not seen). `finkit check model/FinKit.SemanticModel --contract contract` and tests/test_contract.py compare both files with the shipped TMDL text and print one line per difference. A changed expression is reported as not verified on an engine until the snapshot changes in the same change. model.json also has a `roles` section with one line for each security role and one for each table it filters, and dax_snapshot.json holds the SHA-256 of every role filter under `role_filters`, so a changed, added or deleted role or filter fails the same way (tests/test_contract_roles.py). To update both files after a change on purpose, run `python scripts/make_contract.py` and read the diff.
 
 The contract lines of columns also carry summarizeBy, sourceColumn, hidden and key, the partitions carry the type, the mode and a hash of the Power Query text, the parameters carry the name and the meta text (not the value, which a user changes), and settings carry the model and database properties and the table properties such as dataCategory. Descriptions and display folders are outside the contract (see docs/adr/0004-dax-snapshot-gate.md).
 
-The check reads the TMDL text with src/finkit/tmdlread.py. It handles only the form that the serializer writes back (the round trip keeps the files in that form), not general TMDL. A line that the reader does not know, a repeated name (table, column, measure, partition, relationship) and a model.tmdl whose `ref table` lines differ from the table files are errors. Line ends CRLF are read as LF. In the compare input a repeated row, a line that is both PL and BS and a statement other than PL or BS are errors.
+The check reads the TMDL text with src/finkit/tmdlread.py. It handles only the form that the serializer writes back (the round trip keeps the files in that form), not general TMDL. A line that the reader does not know, a repeated name (table, column, measure, partition, relationship, role) and a model.tmdl whose `ref table` or `ref role` lines differ from the table and role files are errors. Line ends CRLF are read as LF. In the compare input a repeated row, a line that is both PL and BS and a statement other than PL or BS are errors.
 
 A value cell of the query results has at most 18 digits, with an optional minus sign.
 
@@ -219,8 +219,53 @@ The contract check reads the model files with a strict reader (src/finkit/tmdlre
 - A blank line inside a multi-line measure expression.
 - A byte order mark at the start of a file.
 - Any property, line or indentation that the reader does not know.
+- In a role file, anything but the role line, `modelPermission: read` on the second line and one-line `tablePermission` filters inside the grammar in "Security roles" below.
 
 A change that makes the reader refuse a file is fixed by writing the file in the serialized form, or, if the serializer starts to write a new line for the model, by teaching the reader that line in the same change.
+
+## Security roles
+
+Status: built as text and checked in Python. The role filters have not been run on an engine (docs/limits.md, "Role filters were not run on an engine").
+
+The model has three row level security roles, one file each under model/FinKit.SemanticModel/definition/roles. Every role has `modelPermission: read` and these table filters:
+
+| Role | Table | Filter |
+| --- | --- | --- |
+| Payables | DimAccount | `[role] = "AP_CONTROL"` |
+| Payables | DimCustomer | `FALSE()` |
+| Payables | FactAROpen | `FALSE()` |
+| ProfitAndLoss | DimAccount | `[statement] = "PL"` |
+| ProfitAndLoss | DimCustomer | `FALSE()` |
+| ProfitAndLoss | DimVendor | `FALSE()` |
+| ProfitAndLoss | FactAPOpen | `FALSE()` |
+| ProfitAndLoss | FactAROpen | `FALSE()` |
+| Receivables | DimAccount | `[role] = "AR_CONTROL"` |
+| Receivables | DimVendor | `FALSE()` |
+| Receivables | FactAPOpen | `FALSE()` |
+
+In the filters, `[role]` is the account role column of DimAccount, not a security role.
+
+Filter grammar. A filter is `FALSE()` (no rows), or one or more terms of the form `[column] = "text"`, joined only by `&&` or only by `||`, with single spaces as shown. A column name is ASCII letters, digits and underscores and does not start with a digit. The text is one or more ASCII letters, digits and underscores. The reader refuses everything else with the file name and line number: mixed `&&` and `||`, brackets, `NOT`, other operators, functions, numbers, an empty text, a table name before the column, a filter spread over several lines, a `member` line, an annotation, and a model permission other than read. It also refuses a filter on a table or column the model does not have, a column that is not a text column, two filters on one table in one role, a role file whose name differs from the role, and a model.tmdl whose `ref role` lines differ from the role files. Tests: tests/test_rolefilter.py and tests/test_tmdlread_roles.py.
+
+Reference. `visible(model, tables, names)` in src/finkit/roleview.py takes the model read by the strict reader, the tables of `finkit build-data` and one or more role names, and returns the rows of every table that the roles are expected to see. Its rules:
+
+- A row passes a filter when its cells equal the texts exactly (`&&`: every term, `||`: at least one term).
+- A table without a filter in a role is open in that role.
+- With several roles, a row passes when it passes the filter of at least one role for its table, and a table that is open in one of the roles is open. The join is made table by table, before the relationships are followed.
+- A filter is passed from the one side of an active, single direction, many to one relationship to the many side: a row on the many side stays only if the row it points to stays. This repeats until nothing changes, so a filter on DimStatementLine reaches DimAccount and then FactGL. An inactive relationship is not followed. Any other active relationship shape is an error.
+- When rows of a table on the one side are hidden, a key on the many side with no row on the one side is an error, and so is a repeated key on the one side.
+
+What each role filters, reaches through a relationship, or leaves open:
+
+| Role | Filtered | Through a relationship | Open |
+| --- | --- | --- | --- |
+| Payables | DimAccount, DimCustomer, FactAROpen | FactBudget, FactGL | BridgeLeaf, BridgeStatementLine, DimDate, DimStatementLine, DimVendor, FactAPOpen |
+| ProfitAndLoss | DimAccount, DimCustomer, DimVendor, FactAPOpen, FactAROpen | FactBudget, FactGL | BridgeLeaf, BridgeStatementLine, DimDate, DimStatementLine |
+| Receivables | DimAccount, DimVendor, FactAPOpen | FactBudget, FactGL | BridgeLeaf, BridgeStatementLine, DimCustomer, DimDate, DimStatementLine, FactAROpen |
+
+No relationship joins DimAccount to FactAROpen, FactAPOpen, DimCustomer or DimVendor, so a filter on DimAccount alone leaves them open. Each role closes the ones it must not see with `FALSE()`. DimDate, DimStatementLine, BridgeStatementLine and BridgeLeaf are open in every role, so every role sees the calendar and the whole statement layout, including the labels of lines whose amounts it cannot see. Payables sees every vendor and every open payable, and Receivables every customer and every open receivable: there is no filter per party.
+
+tests/test_roleview.py checks the rows of each role by hand on a small ledger, on a synthbiz ledger against the raw CSV files, and against a naive reference in property tests. tests/test_docs_roles.py compares the two tables above with the model. The reference returns rows. It does not compute any measure under a role.
 
 ## reference
 
@@ -248,7 +293,7 @@ Check it on synthetic data:
 - P&L lines are the activity of each period. Balance sheet lines are the cumulative balance at the end of each period. An edge from a PL child to a BS parent adds the running total of the child, so CURRENT_EARNINGS is the net income to date. No closing entries are assumed.
 - Periods are the sorted periods that appear in the journal. A month with no postings is not listed and is not filled. The running total carries over it. Budget against actual lists the periods of the journal and of the budget lines together.
 - Cash flow, indirect method, per period: net income (from account types REVENUE and EXPENSE), then the cash effect of every other mapped account by its cf_class: NON_CASH, OPERATING_WC, INVESTING and FINANCING. The cash effect of a balance sheet account is minus its debit minus credit activity. CASH accounts are not a section, they are the check: the net change must equal the change in cash.
-- budget_lines use the natural sign of the P&L line, as the actual does: revenue and expense budgets are both positive. Check: synthbiz 0.3.0 (the commit pinned in pyproject.toml) writes them that way, and `pytest tests/test_synthbiz_reference.py` fails if a revenue or expense budget is negative. A budget row on an account that the map sends to BS is ignored. The layout adds budget subtotals the same way as actual subtotals.
+- budget_lines use the natural sign of the P&L line, as the actual does: revenue and expense budgets are both positive. Check: synthbiz 0.3.0 (the commit pinned in pyproject.toml) writes them that way, and `pytest --no-cov tests/test_synthbiz_reference.py` fails if a revenue or expense budget is negative. A budget row on an account that the map sends to BS is ignored. The layout adds budget subtotals the same way as actual subtotals.
 - variance = actual minus budget. variance_bp = variance divided by the absolute budget, in basis points (1 percent is 100), as an integer, rounded half away from zero. It is empty when the budget is 0.
 - Aging: days past due = as-of date minus due date. CURRENT is 0 or fewer days, D1_30 is 1 to 30, D31_60 is 31 to 60, D61_90 is 61 to 90, OVER_90 is 91 or more. The open amount per invoice follows the rules of build-data: settlements dated after the as-of date are ignored and invoices dated after it are left out. An invoice with an open amount of 0 is not listed. A credit note (negative amount) and an overpayment give a negative open amount in the bucket of their due date.
 

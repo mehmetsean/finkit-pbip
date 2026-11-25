@@ -1,6 +1,6 @@
 # Design
 
-Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, the mutation benchmark, the timing table (docs/benchmark.md), `finkit site`, the local check page, the mapping guide with a worked example and the limits page (docs/limits.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). Not built: `finkit mutate`, the retained earnings identity and a workflow linter (docs/spec.md).
+Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, three security roles with their reader, contract lines and Python row reference (as text, not run on an engine), the mutation benchmark, the timing table (docs/benchmark.md), `finkit site`, the local check page, the mapping guide with a worked example and the limits page (docs/limits.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). Not built: `finkit mutate`, the retained earnings identity and a workflow linter (docs/spec.md).
 
 ## Problem
 Text-only finance models need checks that cover both syntax and finance meaning.
@@ -71,6 +71,27 @@ Options for the contract: ask the serializer to export JSON (the plan in docs/sp
 Complexity: with n bytes of TMDL text, reading and checking the contract is O(n) plus a sort of the contract lines. The reader makes one pass over the lines, and the checks for repeated names keep a set of the names seen and stop at the first repeat, so they are O(items) and not O(items squared); tests/test_scale.py runs 50,000 columns, measures, tables, relationships and periods against a 5 second bound (a loose bound, not a speed claim). Each file is also capped at 5 MB. `finkit compare` with r result rows and e expected values is O(r + e log e) for the sorted output; YTD and Prior Year for a line with p periods cost O(p log p) in the derivation (one sort, a running total that restarts each fiscal year, and a binary search for the balance of a prior month). build-data writes the leaf factors in O(E times the leaves under a line) per line. Nothing here was timed and no speed claim is made.
 
 Not built: the measures were not run on an engine, so no claim is made that they give the reference numbers. The model checks and the Python mirrors listed in docs/mapping.md, "Measures", are what stands behind them.
+
+## Security roles
+
+Problem: the model needs row level security that a reader can check, and a role filter is DAX that nothing here can run.
+
+Constraints: no DAX engine, no own DAX interpreter, one source for the filter text, and the same strict reading as the other model files.
+
+Options: no roles; any DAX in a filter with only a hash to see changes; filters that compare a column with the signed-in user; or a small grammar that plain Python reads and applies (chosen, docs/adr/0013-role-filters-as-checked-text.md).
+
+Chosen design:
+
+- `src/finkit/rolefilter.py` holds the grammar: `parse_filter` turns the text into a joiner and a tuple of (column, text) terms and refuses everything else, and `matches` applies it to one row. It imports nothing from the rest of the package.
+- `src/finkit/tmdlread.py` reads `roles/*.tmdl` into Role and Permission values, keeps the filter as text, and checks every named table and column against the model (`check_roles`). The role names must match the file names and the `ref role` lines of model.tmdl.
+- `src/finkit/contract.py` adds one line for each role and each filtered table to contract/model.json and one hash for each filter to contract/dax_snapshot.json.
+- `src/finkit/roleview.py` has `visible`, which returns the rows of the `build-data` tables that one or more roles are expected to see, and `reach`, which says for each table whether a role filters it, reaches it through a relationship or leaves it open. Both parse the filter text of the model again, so the TMDL text is the one source.
+
+`visible` first applies the filters table by table (for several roles, a row stays when at least one role lets it pass), then removes rows on the many side of a relationship whose row on the one side is gone, and repeats until nothing changes. Rules, the two tables of filters and reach, and the openings are in docs/mapping.md, "Security roles".
+
+Complexity: reading a filter is linear in its length. With R rows over all tables, k relationships and d the longest chain of relationships, `visible` is O(R) for the filters plus O(R + k) for each pass, and it needs at most d + 1 passes when the relationships have no cycle, so O(d (R + k)). With a cycle the passes are bounded by R, because every pass but the last removes a row. `reach` is O(d k). tests/test_roleview.py runs a chain of 200 tables listed in the worst order against a 5 second bound (a loose bound, not a speed claim). Nothing here was timed against a baseline; the naive reference in the property tests is a check of the rows, not of speed.
+
+Not built: no engine has applied the roles, the reference computes no measure under a role, there is no command for it, and the site does not show the roles. docs/limits.md, "Role filters were not run on an engine", lists what is unchecked.
 
 ## Static site and local check
 
