@@ -1,6 +1,6 @@
 # finkit-pbip
 
-A finance semantic model written as TMDL text, with a Python reference and checks. Status: version 0.0.1. Built: the file checks, the CSV loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, the Python reference (statements, cash flow, aging, budget against actual and accounting identities), the independent DuckDB SQL reference, the agreement and golden tests, `finkit reference`, the eleven TMDL tables with their Power Query partitions, the two parameters and the relationships, 24 DAX measures with 20 query files, the model contract with a snapshot of every DAX expression, and `finkit compare`. The DAX has not been run on an engine. The other layers in docs/spec.md are planned and not built.
+A finance semantic model written as TMDL text, with a Python reference and checks. Status: version 0.0.1. Built: the file checks, the CSV loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, the Python reference (statements, cash flow, aging, budget against actual and accounting identities), the independent DuckDB SQL reference, the agreement and golden tests, `finkit reference`, the eleven TMDL tables with their Power Query partitions, the two parameters and the relationships, 24 DAX measures with 20 query files, the model contract with a snapshot of every DAX expression, and `finkit compare`. The DAX has not been run on an engine. The hygiene layer is manual and is not run in CI (docs/best-practice-rules.md). The other layers in docs/spec.md are planned and not built.
 
 ## What is built
 
@@ -55,6 +55,7 @@ ruff, ruff format, mypy --strict, pytest with the coverage gate (branch coverage
 
 ## Limits
 
+- No model hygiene analyzer is run in CI. docs/best-practice-rules.md has the manual steps and the reason. No result from one is claimed.
 - The model has eleven tables and 24 measures. No Power Query or DAX has been run on a real engine: the round trip (run locally with scripts/tmdl_check_docker.sh, and in CI once the repo is public) shows that the serializer reads the files, not that Power BI loads the CSV files. The M partitions use a Windows style path (`DataFolder & "\X.csv"`), so they have not been tried with a path from another system. The fiscal columns of DimDate and the period_start column of FactBudget are Power Query code that no test runs.
 - The TMDL check ran on Linux aarch64 in Docker. It has not been run on Linux x64.
 - Power BI Desktop was not used.
