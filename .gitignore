@@ -19,3 +19,4 @@ badge-check/
 bin/
 obj/
 core
+!mapping/*.csv

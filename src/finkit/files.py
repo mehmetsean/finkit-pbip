@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import os
-import stat
 from dataclasses import dataclass
 from pathlib import Path
+
+from finkit.readfile import FileTooLarge, kind_of, read_limited
 
 BINARY_SUFFIXES = (".pbix", ".pbit")
 BOM = b"\xef\xbb\xbf"
@@ -19,7 +20,7 @@ class Problem:
 
 
 def check_folder(root: Path) -> list[Problem]:
-    kind = _kind(root, follow=True)
+    kind = kind_of(root, follow=True)
     if kind == "missing":
         return [Problem(str(root), "folder does not exist")]
     if kind == "error":
@@ -31,7 +32,7 @@ def check_folder(root: Path) -> list[Problem]:
     problems: list[Problem] = []
     for required in ("database.tmdl", "model.tmdl"):
         name = "definition/" + required
-        kind = _kind(root / "definition" / required)
+        kind = kind_of(root / "definition" / required)
         if kind == "error":
             problems.append(Problem(name, "file cannot be read"))
         elif kind not in ("file", "link", "other"):
@@ -52,7 +53,7 @@ def check_folder(root: Path) -> list[Problem]:
 
 
 def _check_path(path: Path, name: str) -> list[Problem]:
-    kind = _kind(path)
+    kind = kind_of(path)
     if kind == "link":
         return [Problem(name, "symbolic link is not allowed")]
     if kind == "error":
@@ -66,9 +67,9 @@ def _check_path(path: Path, name: str) -> list[Problem]:
     if path.suffix.lower() != ".tmdl":
         return []
     try:
-        if path.lstat().st_size > MAX_BYTES:
-            return [Problem(name, "file is larger than 5 MB")]
-        data = path.read_bytes()
+        data = read_limited(path, MAX_BYTES)
+    except FileTooLarge:
+        return [Problem(name, "file is larger than 5 MB")]
     except (OSError, ValueError):
         return [Problem(name, "file cannot be read")]
     problems: list[Problem] = []
@@ -80,22 +81,6 @@ def _check_path(path: Path, name: str) -> list[Problem]:
     except UnicodeDecodeError:
         problems.append(Problem(name, "file is not valid UTF-8"))
     return problems
-
-
-def _kind(path: Path, follow: bool = False) -> str:
-    try:
-        mode = path.stat().st_mode if follow else path.lstat().st_mode
-    except (FileNotFoundError, NotADirectoryError):
-        return "missing"
-    except (OSError, ValueError):
-        return "error"
-    if stat.S_ISLNK(mode):
-        return "link"
-    if stat.S_ISDIR(mode):
-        return "folder"
-    if stat.S_ISREG(mode):
-        return "file"
-    return "other"
 
 
 def _can_list(path: Path) -> bool:

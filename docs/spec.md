@@ -1,6 +1,6 @@
 # finkit-pbip spec
 
-Status: version 0.0.1 is a scaffold. Built today: the file checks (`finkit check`), a one-table model in TMDL, and the TMDL round trip check (`scripts/tmdl_check_docker.sh`). Everything else in this spec is planned and is not built. Read every section below as a plan.
+Status: version 0.0.1 is a scaffold. Built today: the file checks (`finkit check`), a one-table model in TMDL, the TMDL round trip check (`scripts/tmdl_check_docker.sh`), and the data path: typed inputs, the CSV loader, the column map, the statement map and `finkit build-data` (docs/mapping.md). Everything else in this spec is planned and is not built. Read every section below as a plan.
 
 ## Problem
 Finance models in Power BI are rebuilt for each project: a star schema, an account to statement map, statement lines with subtotals, a cash flow, aging and budget against actual. Power BI projects can be stored as text (PBIP with TMDL), so a model can be parsed in CI. A parse check says the text is valid. It does not say that the balance sheet balances or that the cash flow ties to the change in cash.
@@ -9,13 +9,13 @@ finkit-pbip is planned to ship a finance semantic model written as TMDL text, pl
 ## Planned scope (v0.1)
 Model (text only, under model/FinKit.SemanticModel/definition/):
 - Tables: FactGL (journal lines, integer cents), DimAccount (accounts joined to statement_map.csv), DimDate (generated CSV, fiscal year start as a parameter), DimStatementLine and BridgeStatementLine (layout lines and which lines roll into which subtotal, with sign), FactBudget, FactAROpen and FactAPOpen (invoices less receipts or payments as of a date), DimCustomer, DimVendor.
+- The CSV files for FactGL, DimAccount, FactBudget, FactAROpen, FactAPOpen, DimCustomer and DimVendor are written by `finkit build-data` (built). The TMDL tables that read them are planned.
 - Power Query is planned to read CSVs from one folder path parameter. Relationships are planned to be single direction, one to many, and listed in a contract file.
 - About 15 base DAX measures: Actual, Budget, Variance, Variance percent, YTD, prior year, Statement Amount (one measure that walks the layout bridge, so statement subtotals come from data, not from one measure per line), Balance Check, Cash Tie Check, AR and AP aging buckets (current, 1 to 30, 31 to 60, 61 to 90, over 90 days past due).
 - Cash flow, indirect method, from a cf_class column in statement_map.csv (operating working capital, non-cash, investing, financing, cash).
 - queries/*.dax: EVALUATE queries for every contracted measure, so anyone with a DAX engine can run them and compare.
 
-Python (3.11 or newer, standard library plus duckdb). Planned commands:
-`finkit build-data`, `finkit reference`, `finkit check` (built for files only), `finkit compare`, `finkit mutate`.
+Python (3.11 or newer, standard library plus duckdb). Built commands: `finkit build-data` and `finkit check` (files only). Planned commands: `finkit reference`, `finkit compare`, `finkit mutate`.
 
 Planned check layers on a Linux machine:
 1. Files (built): UTF-8 without BOM, no PBIX or PBIT binaries, expected folder layout.
@@ -29,7 +29,7 @@ Planned check layers on a Linux machine:
 - (b) Write an own TMDL parser or linter: rejected, because the Microsoft serializer already parses TMDL.
 - (c) Write a DAX interpreter for a subset: rejected, because its results would prove the interpreter, not the engine.
 - (d) Run DAX in CI against a Fabric or Power BI workspace through XMLA: end to end, but it needs a tenant and secrets. Kept as an optional workflow, off by default, with no secrets in the repo.
-- (e) Chosen: a data-driven layout (statement_map.csv and the bridge) read by both DAX and the Python reference, so most finance logic lives in tested data and the DAX surface stays at about 15 generic measures. The serializer checks syntax, the contract and identities check finance meaning, and shipped DAX query files plus `finkit compare` check the engine result on any machine that has one.
+- (e) Chosen: a data-driven layout (statement_map.csv and the bridge) read by both DAX and the Python reference, so most finance logic is planned to live in tested data and the DAX surface is planned to stay at about 15 generic measures. The serializer checks syntax; the contract and identities are planned to check finance meaning; shipped DAX query files plus `finkit compare` are planned to check the engine result on any machine that has one.
 - The Python core is planned to be pure functions over typed frozen dataclasses, with no file IO inside. The layout is planned to be a directed acyclic graph where cycles and orphan lines are errors.
 
 ## Complexity (planned)
@@ -47,13 +47,14 @@ No report pages or visuals in v0.1, semantic model only. No own linter, TMDL par
 ## Test plan (planned)
 - Property tests (hypothesis) on generated ledgers: balanced entries give Balance Check 0 for every period; cash flow total equals the change in cash; aging buckets sum to the open balance and are disjoint; Python and DuckDB agree to the cent; shuffling rows or relabeling ids leaves every statement unchanged; an account with zero activity changes nothing; doubling all cents doubles every amount measure and leaves percent measures unchanged; the layout evaluator rejects every cycle.
 - Unit and regression: each statement line on a hand-built ledger; aging at exactly 30, 31, 60, 61, 90 and 91 days; credit notes and partial receipts; an unmapped account fails with its id; a fiscal year start other than January; golden expected.json for three seeds.
-- Check commands planned for CI: ruff, mypy --strict, pytest with a 90 percent line coverage gate, the TMDL round trip, a workflow linter.
+- Built so far: the loader, the column map, the statement map and `finkit build-data` have a test for every error branch, property tests (tests/test_properties.py) and a test on a real synthbiz sample (tests/test_synthbiz.py).
+- Run by .github/workflows/ci.yml today: ruff, mypy --strict, pytest with a 90 percent coverage gate and branch coverage, and `finkit check`. The TMDL round trip runs in the workflow only for a public repo; locally it is `bash scripts/tmdl_check_docker.sh`. A workflow linter is planned.
 
 ## Demo plan (planned)
 A static site is planned to show P&L, balance sheet, cash flow, aging and budget against actual for synthbiz seeds, each number linked to its measure, its DAX text, its Python reference and the identity checks it passed. A local-first page is planned to run the Python reference on the user's own GL CSV in the browser, with files that never leave the page. Default data is planned to carry a "synthetic data" banner.
 
 ## Decisions
-Status of each: 1 is built, 2 to 8 are planned.
+Status of each: 1 is built. 5 is built for the loader and the CSV files from `finkit build-data`. 2 to 4 and 6 to 8 are planned.
 1. Build on the Microsoft serializer, no own parser.
 2. Data-driven statement layout (map plus bridge graph) shared by DAX and Python.
 3. Two independent references (Python and DuckDB) plus accounting identities as the numbers oracle.

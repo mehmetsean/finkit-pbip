@@ -1,0 +1,88 @@
+"""Test fixtures."""
+
+from pathlib import Path
+
+CHART = """account_id,account_name,account_type,normal_balance,role
+1000,Cash,ASSET,DEBIT,CASH
+1100,Receivables,ASSET,DEBIT,AR_CONTROL
+2000,Payables,LIABILITY,CREDIT,AP_CONTROL
+4000,Sales,REVENUE,CREDIT,
+5000,Rent,EXPENSE,DEBIT,
+"""
+
+JOURNAL = """line_id,je_id,posting_date,period,account_id,debit_cents,credit_cents
+JL-1,JE-1,2025-01-05,2025-01,1100,10000,0
+JL-2,JE-1,2025-01-05,2025-01,4000,0,10000
+JL-3,JE-2,2025-01-20,2025-01,1000,4000,0
+JL-4,JE-2,2025-01-20,2025-01,1100,0,4000
+JL-5,JE-3,2025-02-10,2025-02,1000,3000,0
+JL-6,JE-3,2025-02-10,2025-02,1100,0,3000
+JL-7,JE-4,2025-01-08,2025-01,1100,2500,0
+JL-8,JE-4,2025-01-08,2025-01,4000,0,2500
+JL-9,JE-5,2025-01-10,2025-01,5000,8000,0
+JL-10,JE-5,2025-01-10,2025-01,2000,0,8000
+JL-11,JE-6,2025-02-01,2025-02,2000,8000,0
+JL-12,JE-6,2025-02-01,2025-02,1000,0,8000
+"""
+
+CUSTOMERS = """customer_id,customer_name,terms_days
+C-1,Atlas LLC,30
+C-2,Birch LLC,45
+"""
+
+VENDORS = """vendor_id,vendor_name
+V-1,Cedar Co
+"""
+
+AR_INVOICES = """invoice_id,customer_id,invoice_date,due_date,amount_cents
+INV-1,C-1,2025-01-05,2025-02-04,10000
+INV-2,C-2,2025-01-08,2025-02-22,2500
+"""
+
+AR_RECEIPTS = """receipt_id,customer_id,invoice_id,receipt_date,amount_cents
+R-1,C-1,INV-1,2025-01-20,4000
+R-2,C-1,INV-1,2025-02-10,3000
+"""
+
+AP_INVOICES = """invoice_id,vendor_id,invoice_date,due_date,amount_cents
+BILL-1,V-1,2025-01-10,2025-02-09,8000
+"""
+
+AP_PAYMENTS = """payment_id,vendor_id,invoice_id,payment_date,amount_cents
+PAY-1,V-1,BILL-1,2025-02-01,8000
+"""
+
+BUDGET = """budget_id,period,account_id,amount_cents
+B-1,2025-01,4000,12000
+B-2,2025-01,5000,8000
+"""
+
+MAP = """account_id,statement,line_id,cf_class
+1000,BS,CASH,CASH
+1100,BS,AR,OPERATING_WC
+2000,BS,AP,OPERATING_WC
+4000,PL,REVENUE,
+5000,PL,RENT,
+"""
+
+FILES = {
+    "chart_of_accounts.csv": CHART,
+    "journal_lines.csv": JOURNAL,
+    "customers.csv": CUSTOMERS,
+    "vendors.csv": VENDORS,
+    "ar_invoices.csv": AR_INVOICES,
+    "ar_receipts.csv": AR_RECEIPTS,
+    "ap_invoices.csv": AP_INVOICES,
+    "ap_payments.csv": AP_PAYMENTS,
+    "budget_lines.csv": BUDGET,
+}
+
+
+def write_source(folder: Path, **replace: str | None) -> Path:
+    folder.mkdir(parents=True, exist_ok=True)
+    for name, text in FILES.items():
+        key = name.removesuffix(".csv")
+        value = replace.get(key, text)
+        if value is not None:
+            (folder / name).write_text(value, encoding="utf-8", newline="")
+    return folder
