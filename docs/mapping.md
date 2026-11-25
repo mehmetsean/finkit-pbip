@@ -267,6 +267,148 @@ Check it on synthetic data:
 
 All of them hold on the synthbiz 0.3.0 samples for seeds 42, 101 and 102 (tests/test_synthbiz_reference.py). The identity "net income equals the change in retained earnings after close" is not built. The reference assumes the journal has no closing entries, so current earnings are cumulative net income.
 
+## Mapping a real export
+
+This is the path from a general ledger export to the model files. The example is synthetic: five accounts and five journal entries over two months, with headers that differ from the model names. tests/test_mapping_example.py takes every file below out of this page, runs `finkit build-data` and `finkit reference` on it and compares the result with the output printed here.
+
+Steps.
+
+1. Export two tables from your ledger system: the chart of accounts and the journal lines (one row per debit or credit line). Optional tables are listed under "Source tables".
+2. Save each as UTF-8 CSV named `chart_of_accounts.csv` and `journal_lines.csv`, one folder. The file names are fixed.
+3. Fix the values the loader needs. Amounts are integer cents: 1234.56 becomes 123456. There is no dollar mode, and a cell such as `1234.56` is an error. Dates are YYYY-MM-DD. If your export has one signed amount column, split it into a debit column and a credit column: a positive amount goes to debit, the absolute value of a negative amount goes to credit. Each journal entry must have the same id on all its lines and its debits must equal its credits.
+4. Write the column map for the headers that differ. List only those. The loader needs all five chart columns (account_id, account_name, account_type, normal_balance and role); a source with no role column needs an empty one added. account_type must be one of ASSET, LIABILITY, EQUITY, REVENUE, EXPENSE and normal_balance one of DEBIT or CREDIT, so a source that uses other words needs them changed first.
+5. Write the statement map: one row per account. Choose the statement (PL for REVENUE and EXPENSE accounts, BS for the others), a line_id of your own, and for BS rows a cf_class from the list below. This is your judgment, and the tool does not check it against account_type (see "Known limits of the data path").
+6. Write layout.csv and bridge.csv for your lines, or start from mapping/layout.csv and mapping/bridge.csv if your chart is close to the synthbiz one. Every leaf line needs at least one account in the map, otherwise the layout is refused.
+7. Run `finkit build-data` to write the model files, and `finkit reference` to read the result as text. Fix the errors one at a time: each names the file, the line and the column, and with a column map the column is your own header.
+8. Read the identity lines. PASS means the check held on your data. SKIP means there was nothing to check, for example no invoices. FAIL means a mapping or data problem, and the detail on the line names the period or entry.
+
+Choosing cf_class for a balance sheet account:
+
+| cf_class | Use it for |
+| --- | --- |
+| CASH | the accounts that hold cash, the same accounts that have role CASH in the chart |
+| OPERATING_WC | receivables, payables, accruals, prepaid items, inventory |
+| NON_CASH | accumulated depreciation and other accounts that move without cash |
+| INVESTING | equipment and other long term assets |
+| FINANCING | loans and equity accounts |
+
+Worked example. The source folder holds two files.
+
+```example chart_of_accounts.csv
+Account No,Account Name,Account Type,Normal Side,Role
+1000,Bank,ASSET,DEBIT,CASH
+1100,Trade receivables,ASSET,DEBIT,
+3000,Owner equity,EQUITY,CREDIT,
+4000,Sales,REVENUE,CREDIT,
+6100,Rent,EXPENSE,DEBIT,
+```
+
+```example journal_lines.csv
+Line No,Entry No,Date,Account No,Debit,Credit
+1,JE1,2025-01-02,1000,100000,
+2,JE1,2025-01-02,3000,,100000
+3,JE2,2025-01-15,1100,50000,
+4,JE2,2025-01-15,4000,,50000
+5,JE3,2025-01-20,6100,20000,
+6,JE3,2025-01-20,1000,,20000
+7,JE4,2025-02-03,1000,30000,
+8,JE4,2025-02-03,1100,,30000
+9,JE5,2025-02-10,1100,40000,
+10,JE5,2025-02-10,4000,,40000
+```
+
+The column map, cm.json:
+
+```example cm.json
+{
+  "chart_of_accounts": {
+    "account_id": "Account No",
+    "account_name": "Account Name",
+    "account_type": "Account Type",
+    "normal_balance": "Normal Side",
+    "role": "Role"
+  },
+  "journal_lines": {
+    "line_id": "Line No",
+    "je_id": "Entry No",
+    "posting_date": "Date",
+    "account_id": "Account No",
+    "debit_cents": "Debit",
+    "credit_cents": "Credit"
+  }
+}
+```
+
+The statement map, map.csv. Sales and rent go to the P&L. Bank is cash, receivables are working capital and owner equity is financing:
+
+```example map.csv
+account_id,statement,line_id,cf_class
+1000,BS,CASH,CASH
+1100,BS,ACCOUNTS_RECEIVABLE,OPERATING_WC
+3000,BS,OWNER_EQUITY,FINANCING
+4000,PL,REVENUE,
+6100,PL,OPERATING_EXPENSE,
+```
+
+The layout and the bridge. Net income is revenue less operating expense. Total assets is cash plus receivables. Total equity is owner equity plus current earnings, and current earnings is the running total of net income:
+
+```example layout.csv
+line_id,statement,label,order
+REVENUE,PL,Revenue,10
+OPERATING_EXPENSE,PL,Operating expense,20
+NET_INCOME,PL,Net income,30
+CASH,BS,Cash,10
+ACCOUNTS_RECEIVABLE,BS,Accounts receivable,20
+TOTAL_ASSETS,BS,Total assets,30
+OWNER_EQUITY,BS,Owner equity,40
+CURRENT_EARNINGS,BS,Current earnings,50
+TOTAL_EQUITY,BS,Total equity,60
+```
+
+```example bridge.csv
+parent_id,child_id,sign
+NET_INCOME,REVENUE,1
+NET_INCOME,OPERATING_EXPENSE,-1
+TOTAL_ASSETS,CASH,1
+TOTAL_ASSETS,ACCOUNTS_RECEIVABLE,1
+CURRENT_EARNINGS,NET_INCOME,1
+TOTAL_EQUITY,OWNER_EQUITY,1
+TOTAL_EQUITY,CURRENT_EARNINGS,1
+```
+
+Run it:
+
+    finkit build-data src --map map.csv --column-map cm.json --layout layout.csv --bridge bridge.csv --out model-data
+    finkit reference src --map map.csv --column-map cm.json --layout layout.csv --bridge bridge.csv --out reference-out
+
+The reference prints four PASS lines (entries balance, assets equal liabilities plus equity plus current earnings, layout totals, cash flow) and four SKIP lines (no invoices). statements.csv is this:
+
+```example expected_statements.csv
+statement,line_id,label,period,amount_cents
+PL,REVENUE,Revenue,2025-01,50000
+PL,REVENUE,Revenue,2025-02,40000
+PL,OPERATING_EXPENSE,Operating expense,2025-01,20000
+PL,OPERATING_EXPENSE,Operating expense,2025-02,0
+PL,NET_INCOME,Net income,2025-01,30000
+PL,NET_INCOME,Net income,2025-02,40000
+BS,CASH,Cash,2025-01,80000
+BS,CASH,Cash,2025-02,110000
+BS,ACCOUNTS_RECEIVABLE,Accounts receivable,2025-01,50000
+BS,ACCOUNTS_RECEIVABLE,Accounts receivable,2025-02,60000
+BS,TOTAL_ASSETS,Total assets,2025-01,130000
+BS,TOTAL_ASSETS,Total assets,2025-02,170000
+BS,OWNER_EQUITY,Owner equity,2025-01,100000
+BS,OWNER_EQUITY,Owner equity,2025-02,100000
+BS,CURRENT_EARNINGS,Current earnings,2025-01,30000
+BS,CURRENT_EARNINGS,Current earnings,2025-02,70000
+BS,TOTAL_EQUITY,Total equity,2025-01,130000
+BS,TOTAL_EQUITY,Total equity,2025-02,170000
+```
+
+Read it by hand to see why. January: sales 50000 less rent 20000 is net income 30000. Cash is 100000 in less 20000 out, 80000. Receivables are 50000. Assets are 130000, and equity is 100000 plus 30000. February: sales 40000, no rent, net income 40000. Cash is 80000 plus 30000 collected, 110000. Receivables are 50000 less 30000 plus 40000, 60000. Assets are 170000, and equity is 100000 plus 70000. The test holds these sums as literals and does not read them from the output.
+
+Common mistakes, each with a test in tests/test_mapping_example.py: an amount with a decimal point, an account in the journal that is missing from the chart, and an account in the chart that has no row in the map.
+
 ## Known limits of the data path
 
 - FactGL and FactBudget are not filtered by the as-of date. Only the open amounts, the aging and the control account check use it.
