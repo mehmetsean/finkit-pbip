@@ -31,7 +31,7 @@ Not checked on an engine:
 - How an engine joins two roles. The reference joins the filters table by table with OR and then follows the relationships. That can show more rows than the two roles show apart.
 - What a measure returns under a role. The reference returns rows and computes no measure.
 - A key with no row in a filtered dimension. The reference stops with an error.
-- Whether the Microsoft serializer reads and writes the role files unchanged. The role files were written by hand, and the round trip has not been run since they were added.
+- Whether the Microsoft serializer reads and writes the role files unchanged beyond the round trip itself. The role files were written by hand. `bash scripts/tmdl_check_docker.sh` printed `tmdl: PASS` with the three role files present (run locally on 2026-11-25, not in CI).
 
 Known openings in the shipped roles: every role sees DimDate, DimStatementLine, BridgeStatementLine and BridgeLeaf in full, so it sees the label of every statement line. Payables sees every vendor and Receivables every customer. No role members are in the files.
 

@@ -127,8 +127,8 @@ def test_the_docs_say_the_filters_were_not_run_on_an_engine() -> None:
     assert "they have not been run on an engine" in SPEC.split("\n", 3)[2]
     assert "not run on an engine" in DESIGN.split("\n## ", 1)[0]
     section = LIMITS.split(f"## {title}\n", 1)[1].split("\n## ", 1)[0]
-    assert "the round trip has not been run since they were added" in section
-    assert "has not been run since the role files were added" in README
+    assert "printed `tmdl: PASS` with the three role files present" in section
+    assert "printed the same result with the three role files present" in README
 
 
 def test_the_grammar_module_imports_nothing_from_the_package() -> None:
