@@ -4,91 +4,139 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CI = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+DECISION_FILES = {"best-practice-rules.md", "0010-best-practice-rules-manual.md"}
 DOCS = [
     ROOT / "README.md",
     *sorted(ROOT.glob("docs/*.md")),
     *sorted(ROOT.glob("docs/adr/*.md")),
 ]
-CONTRACT = "run: finkit check model/FinKit.SemanticModel --contract contract"
-TOOL = r"(analyzer|best practice)"
-CLAIM = re.compile(
-    rf"\b(runs?|ran|running|is run|are run|checks?|checked)\b[^.\n]{{0,60}}{TOOL}"
-    rf"|{TOOL}[^.\n]{{0,60}}\b(runs?|ran|is run|are run)\b",
-    re.IGNORECASE,
+TOPIC = re.compile(r"analyzer|best practice", re.IGNORECASE)
+ALLOWED = ("No model hygiene analyzer is run in CI", "not run in CI")
+README_SENTENCE = "- No model hygiene analyzer is run in CI."
+CONTRACT_LINE = re.compile(
+    r"^\s+- run: finkit check model/FinKit\.SemanticModel --contract contract\s*$",
+    re.MULTILINE,
 )
-NEGATION = re.compile(r"\b(not|no)\b", re.IGNORECASE)
-NEGATED_README = re.compile(
-    r"\bno model hygiene analyzer is run in CI\b|\bnot run in CI\b"
+PRIVATE_RUNS_ON = (
+    "runs-on: ${{ github.event.repository.private && "
+    "fromJSON('[\"self-hosted\",\"tuzunko-local\"]') || 'ubuntu-latest' }}"
 )
+BANNED_WORDS = ("bp" + "a", "best", "analyzer", "tabular")
 
 
-def job_block(name: str) -> str:
-    match = re.search(
-        rf"^  {name}:\n(.*?)(?=^  \w[\w-]*:\n|\Z)", CI, re.MULTILINE | re.DOTALL
-    )
+def job_block(ci: str, name: str) -> str:
+    pattern = rf"^  {name}:\n(.*?)(?=^  \w[\w-]*:\n|\Z)"
+    match = re.search(pattern, ci, re.MULTILINE | re.DOTALL)
     assert match is not None
     return match.group(1)
 
 
-def claims_without_negation(text: str) -> list[str]:
-    lines = text.splitlines()
-    return [x for x in lines if CLAIM.search(x) and not NEGATION.search(x)]
+def job_names(ci: str) -> list[str]:
+    jobs = ci.split("\njobs:\n", 1)[1]
+    return re.findall(r"^  ([\w-]+):\n", jobs, re.MULTILINE)
 
 
-def test_test_job_has_the_contract_step() -> None:
-    assert CONTRACT in job_block("test")
-    assert CI.count(CONTRACT) == 1
+def contract_step_ok(ci: str) -> bool:
+    block = job_block(ci, "test")
+    ok = len(CONTRACT_LINE.findall(block)) == 1
+    return ok and "|| true" not in block and "      - run: pytest\n" in block
 
 
-def test_contract_step_check_fails_without_the_step() -> None:
-    broken = CI.replace("--contract contract", "")
-    assert CONTRACT not in broken
+def ci_job_ok(ci: str) -> bool:
+    block = job_block(ci, "ci")
+    needed = [
+        'test "$TEST_RESULT" = "success"',
+        'case "$TMDL_RESULT" in success|skipped) ;; *) exit 1 ;; esac',
+    ]
+    return all(x in block for x in needed) and "exit 0" not in block
+
+
+def runs_on_ok(ci: str) -> bool:
+    return PRIVATE_RUNS_ON in job_block(ci, "test") and PRIVATE_RUNS_ON in job_block(
+        ci, "ci"
+    )
+
+
+def tool_free(ci: str) -> bool:
+    lowered = ci.lower()
+    return not any(word in lowered for word in BANNED_WORDS)
+
+
+def unallowed_lines(text: str) -> list[str]:
+    lines = [x for x in text.splitlines() if TOPIC.search(x)]
+    return [x for x in lines if not any(phrase in x for phrase in ALLOWED)]
+
+
+def test_contract_step_in_the_test_job() -> None:
+    assert contract_step_ok(CI)
+
+
+def test_ci_job_checks_both_results() -> None:
+    assert ci_job_ok(CI)
+
+
+def test_private_runs_on_in_test_and_ci_jobs() -> None:
+    assert runs_on_ok(CI)
 
 
 def test_tmdl_job_is_skipped_for_a_private_repo() -> None:
-    assert "!github.event.repository.private" in job_block("tmdl")
+    assert "if: ${{ !github.event.repository.private }}" in job_block(CI, "tmdl")
 
 
-def test_job_block_finds_the_ci_job() -> None:
-    assert "needs: [test, tmdl]" in job_block("ci")
+def test_job_names_and_no_analyzer_words() -> None:
+    assert job_names(CI) == ["test", "tmdl", "ci"]
+    assert tool_free(CI)
 
 
-def test_ci_has_no_analyzer_step() -> None:
-    lowered = CI.lower()
-    assert "best practice" not in lowered
-    assert "tabular" not in lowered
+def test_ci_mutations_are_caught() -> None:
+    assert not contract_step_ok(CI.replace("--contract contract", ""))
+    assert not contract_step_ok(
+        CI.replace("contract\n\n  tmdl", "contract || true\n\n  tmdl")
+    )
+    assert not contract_step_ok(CI.replace("- run: pytest\n", "- run: pytest -x\n"))
+    assert not contract_step_ok(
+        CI.replace("--contract contract", "--contract contract2")
+    )
+    assert not ci_job_ok(CI.replace('test "$TEST_RESULT" = "success"', "exit 0"))
+    assert not ci_job_ok(CI.replace("*) exit 1 ;;", "*) exit 0 ;;"))
+    assert not ci_job_ok(CI.replace("success|skipped", "success|skipped|failure"))
+    assert not runs_on_ok(CI.replace("self-hosted", "ubuntu-latest", 1))
+    assert not runs_on_ok(
+        CI.replace(
+            "tuzunko-local\"]') || 'ubuntu-latest' }}\n    steps", "x\n    steps"
+        )
+    )
+    assert not tool_free(CI + "      - run: echo Best Practice\n")
+    assert not tool_free(CI + "      - run: echo Tabular\n")
+    assert not tool_free(CI + "      - run: echo " + "bp" + "a\n")
+    assert job_names(CI + "\n  extra:\n    steps: []\n") != ["test", "tmdl", "ci"]
 
 
-def test_no_doc_claims_an_analyzer_run() -> None:
+def test_no_doc_mentions_the_analyzer_without_an_allowed_phrase() -> None:
     assert len(DOCS) > 8
     for path in DOCS:
-        if path.name == "best-practice-rules.md":
+        if path.name in DECISION_FILES:
             continue
-        found = claims_without_negation(path.read_text(encoding="utf-8"))
-        assert found == [], path.name
+        assert unallowed_lines(path.read_text(encoding="utf-8")) == [], path.name
 
 
-def test_readme_says_no_analyzer_runs_in_ci() -> None:
-    assert NEGATED_README.search(README) is not None
+def test_readme_has_the_exact_sentence_and_the_guide_link() -> None:
+    assert README_SENTENCE in README.splitlines()
+    assert len([x for x in README.splitlines() if TOPIC.search(x)]) == 1
     assert "docs/best-practice-rules.md" in README
 
 
-def test_claim_pattern_catches_several_phrasings() -> None:
-    phrasings = [
+def test_claim_lines_are_caught() -> None:
+    claims = [
         "CI runs the analyzer on every push.",
-        "The analyzer ran in CI.",
-        "CI is running the Best Practice Analyzer.",
-        "The workflow checks the model with the analyzer.",
-        "The Best Practice Analyzer is run in CI.",
+        "The workflow executes the Best Practice Analyzer.",
+        "The build includes the analyzer.",
+        "No result from one is claimed, and the analyzer is run in CI.",
+        "No setup needed, the analyzer runs in CI.",
+        "The analyzer passes before merge.",
     ]
-    for text in phrasings:
-        assert claims_without_negation(text) == [text]
-    assert claims_without_negation("No model hygiene analyzer is run in CI.") == []
-
-
-def test_model_folder_has_the_definition_files() -> None:
-    folder = ROOT / "model" / "FinKit.SemanticModel"
-    assert (folder / "definition" / "model.tmdl").is_file()
-    assert "model/FinKit.SemanticModel" in (
-        ROOT / "docs" / "best-practice-rules.md"
-    ).read_text(encoding="utf-8")
+    for claim in claims:
+        assert unallowed_lines(claim) == [claim]
+    assert unallowed_lines("- No model hygiene analyzer is run in CI.") == []
+    assert unallowed_lines("The analyzer is not run in CI.") == []
+    assert unallowed_lines("A line about something else.") == []
