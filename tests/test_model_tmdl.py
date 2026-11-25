@@ -120,7 +120,20 @@ def test_files_of_the_model_folder() -> None:
     found = sorted(p.relative_to(DEFINITION).as_posix() for p in DEFINITION.rglob("*"))
     wanted = ["database.tmdl", "expressions.tmdl", "model.tmdl", "relationships.tmdl"]
     wanted += ["tables"] + [f"tables/{name}.tmdl" for name in TABLES]
+    roles = ("Payables", "ProfitAndLoss", "Receivables")
+    wanted += ["roles"] + [f"roles/{name}.tmdl" for name in roles]
     assert found == sorted(wanted)
+
+
+def test_model_lists_every_role_file() -> None:
+    text = read_text(DEFINITION / "model.tmdl")
+    refs = re.findall(r"^ref role (\w+)$", text, re.M)
+    assert refs == ["Payables", "ProfitAndLoss", "Receivables"]
+    assert text.endswith(
+        "ref table DimVendor\n\nref role Payables\n"
+        + "".join(f"ref role {name}\n" for name in refs[1:])
+        + "\n"
+    )
 
 
 def test_model_lists_every_table_file() -> None:

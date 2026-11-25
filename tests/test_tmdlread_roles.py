@@ -333,7 +333,7 @@ def test_check_roles_on_models_built_in_code() -> None:
 def test_hostile_names_are_cut_and_escaped() -> None:
     name = "\x1b‮" + "N" * 200
     role = Role(name, (Permission(name, "FALSE()"),))
-    with pytest.raises(ValueError) as caught:
+    with fails(": table ") as caught:
         check_roles(Model((T,), (), roles=(role,)))
     message = str(caught.value)
     shown = "'\\x1b\\u202e" + "N" * 78 + "'"

@@ -428,8 +428,9 @@ def test_a_long_chain_of_tables_listed_backwards_is_fast() -> None:
     tables = tuple(Table(f"T{n}", column, ()) for n in range(count))
     links = tuple(
         Relationship(f"T{n + 1}.k", f"T{n}.k", "many", "one", "oneDirection", True)
-        for n in range(count - 1)
+        for n in reversed(range(count - 1))
     )
+    assert links[0].to_column == f"T{count - 2}.k"
     role = Role("R", (Permission("T0", '[k] = "k1"'),))
     model = Model(tables, links, roles=(role,))
     rows: list[Row] = [(f"k{i}",) for i in range(size)]
@@ -444,7 +445,8 @@ def test_a_long_chain_of_tables_listed_backwards_is_fast() -> None:
 
 VALUES = st.sampled_from(["1", "2", "3"])
 KEY_LIST = st.lists(st.sampled_from(["x", "y", "z", "w"]), unique=True, max_size=4)
-RULES = st.one_of(
+Rule = tuple[str, list[tuple[int, str]]] | None
+RULES: st.SearchStrategy[Rule] = st.one_of(
     st.none(),
     st.just(("||", [])),
     st.tuples(
@@ -452,7 +454,6 @@ RULES = st.one_of(
         st.lists(st.tuples(st.integers(0, 1), VALUES), min_size=1, max_size=3),
     ),
 )
-Rule = tuple[str, list[tuple[int, str]]] | None
 A_NAMES = ("g", "h")
 B_NAMES = ("f", "e")
 
