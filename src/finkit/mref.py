@@ -115,7 +115,7 @@ def pivot(grid: Grid, values: tuple[str, ...], attribute: str, value: str) -> Gr
     for name in values:
         if name in (grid.columns[i] for i in rest):
             raise ValueError(f"pivot: column {_shown(name)} is already in the table")
-    sums: dict[Row, dict[str, int | None]] = {}
+    sums: dict[Row, dict[str, int]] = {}
     for row in grid.rows:
         label = row[a]
         if not isinstance(label, str) or label not in values:
