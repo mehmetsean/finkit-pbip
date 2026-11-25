@@ -1,6 +1,6 @@
 # Design
 
-Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, the mutation benchmark, the timing table (docs/benchmark.md), `finkit site` and the local check page are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). The other layers are planned, see docs/spec.md.
+Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, the mutation benchmark, the timing table (docs/benchmark.md), `finkit site`, the local check page, the mapping guide with a worked example and the limits page (docs/limits.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). The other layers are planned, see docs/spec.md.
 
 ## Problem
 Text-only finance models need checks that cover both syntax and finance meaning.

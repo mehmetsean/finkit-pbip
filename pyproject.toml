@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "finkit-pbip"
-version = "0.0.1"
+version = "0.1.0"
 description = "A finance semantic model written as TMDL text, with a Python reference and checks."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -84,11 +84,15 @@ def check_out(out: Path, names: set[str]) -> None:
         )
 
 
+def _marker_first(files: dict[str, str]) -> list[str]:
+    return [MARKER, *sorted(n for n in files if n != MARKER)]
+
+
 def _stage(out: Path, files: dict[str, str]) -> Path:
     stage = Path(tempfile.mkdtemp(prefix=".finkit-site-", dir=out.parent))
     try:
-        for name, text in files.items():
-            (stage / name).write_text(text, encoding="utf-8", newline="\n")
+        for name in _marker_first(files):
+            (stage / name).write_text(files[name], encoding="utf-8", newline="\n")
     except BaseException:
         _remove(stage)
         raise
@@ -107,17 +111,18 @@ def build_site(out: Path, seed: int, root: Path | None = None) -> list[str]:
     files = build_files(data, base)
     files[MARKER] = MARKER_TEXT
     check_out(out, set(files))
+    # not atomic
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
         stage = _stage(out, files)
         try:
             out.mkdir(exist_ok=True)
-            for name in files:
+            for name in _marker_first(files):
                 os.replace(stage / name, out / name)
         finally:
             _remove(stage)
     except OSError as e:
         raise ValueError(
-            f"{_shown(out)}: could not write the site ({e.strerror})"
+            f"{_shown(out)}: could not write the site ({e.strerror or 'unknown error'})"
         ) from None
     return sorted(files)
