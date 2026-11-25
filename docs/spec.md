@@ -1,6 +1,6 @@
 # finkit-pbip spec
 
-Status: version 0.0.1 is a scaffold. Built today: the file checks (`finkit check`), a one-table model in TMDL, the TMDL round trip check (`scripts/tmdl_check_docker.sh`), the data path (typed inputs, the CSV loader, the column map, the statement map and `finkit build-data`) and the Python reference (the layout graph with layout.csv and bridge.csv, statement amounts, indirect cash flow, aging, budget against actual, accounting identities and `finkit reference`), see docs/mapping.md. The DuckDB reference, the model tables and measures and every other item in this spec are planned and are not built. Read every section below as a plan unless it says built.
+Status: version 0.0.1 is a scaffold. Built today: the file checks (`finkit check`), a one-table model in TMDL, the TMDL round trip check (`scripts/tmdl_check_docker.sh`), the data path (typed inputs, the CSV loader, the column map, the statement map and `finkit build-data`) and the Python reference (the layout graph with layout.csv and bridge.csv, statement amounts, indirect cash flow, aging, budget against actual, accounting identities and `finkit reference`), see docs/mapping.md. The DuckDB reference and its agreement and golden tests are built. The model tables and measures and every other item in this spec are planned and are not built. Read every section below as a plan unless it says built.
 
 ## Problem
 Finance models in Power BI are rebuilt for each project: a star schema, an account to statement map, statement lines with subtotals, a cash flow, aging and budget against actual. Power BI projects can be stored as text (PBIP with TMDL), so a model can be parsed in CI. A parse check says the text is valid. It does not say that the balance sheet balances or that the cash flow ties to the change in cash.
@@ -15,14 +15,14 @@ Model (text only, under model/FinKit.SemanticModel/definition/):
 - Cash flow, indirect method, from a cf_class column in statement_map.csv (operating working capital, non-cash, investing, financing, cash).
 - queries/*.dax: EVALUATE queries for every contracted measure, so anyone with a DAX engine can run them and compare.
 
-Python (3.11 or newer, standard library plus duckdb). Built commands: `finkit build-data`, `finkit reference` and `finkit check` (files only). Planned commands: `finkit compare`, `finkit mutate`.
+Python (3.11 or newer, standard library plus duckdb). Built commands: `finkit build-data`, `finkit reference` (with `--engine python` or `--engine sql`) and `finkit check` (files only). Planned commands: `finkit compare`, `finkit mutate`.
 
 Planned check layers on a Linux machine:
 1. Files (built): UTF-8 without BOM, no PBIX or PBIT binaries, expected folder layout.
 2. Parse (built): a small .NET console calls the Microsoft TOM TmdlSerializer (DeserializeDatabaseFromFolder), serializes back and diffs, so formatting drift fails. The package comes from NuGet at check time and is not committed.
 3. Hygiene (planned): the Best Practice Analyzer rule set, if its terms allow use in CI.
 4. Contract (planned): the model is exported as JSON and Python asserts every contracted table, column, relationship, measure name and format string, and snapshots each DAX expression hash. A changed expression fails until the snapshot and expected values change in the same PR.
-5. Numbers (the Python reference and all identities below except the last are built; the DuckDB reference, the agreement and the golden expected.json are planned): two independent reference implementations (pure Python integer cents, DuckDB SQL) are planned to agree to the cent with each other and with golden expected.json for synthbiz seeds 42, 101 and 102. Both must pass these identities: assets equal liabilities plus equity plus current earnings; cash flow total equals the change in cash accounts; aging buckets sum to the open subledger balance; subledger open balance equals the control account balance; net income equals the change in retained earnings after close (not built: the reference assumes the journal has no closing entries, so current earnings are cumulative net income).
+5. Numbers (the two references, the agreement tests, the golden files and all identities below except the last are built): two independent reference implementations (pure Python integer cents, DuckDB SQL) agree to the cent with each other and with the golden files tests/golden/seed-42.json, seed-101.json and seed-102.json for synthbiz seeds 42, 101 and 102. Both must pass these identities: assets equal liabilities plus equity plus current earnings; cash flow total equals the change in cash accounts; aging buckets sum to the open subledger balance; subledger open balance equals the control account balance; net income equals the change in retained earnings after close (not built: the reference assumes the journal has no closing entries, so current earnings are cumulative net income).
 
 ## Design options and choice
 - (a) Parse and hygiene checks only. They catch syntax and hygiene problems, not wrong numbers.
@@ -47,8 +47,9 @@ No report pages or visuals in v0.1, semantic model only. No own linter, TMDL par
 
 ## Test plan (planned)
 - Property tests (hypothesis) on generated ledgers: balanced entries give Balance Check 0 for every period; cash flow total equals the change in cash; aging buckets sum to the open balance and are disjoint; Python and DuckDB agree to the cent; shuffling rows or relabeling ids leaves every statement unchanged; an account with zero activity changes nothing; doubling all cents doubles every amount measure and leaves percent measures unchanged; the layout evaluator rejects every cycle.
-- Unit and regression: each statement line on a hand-built ledger; aging at exactly 30, 31, 60, 61, 90 and 91 days; credit notes and partial receipts; an unmapped account fails with its id; a fiscal year start other than January; golden expected.json for three seeds.
+- Unit and regression: each statement line on a hand-built ledger; aging at exactly 30, 31, 60, 61, 90 and 91 days; credit notes and partial receipts; an unmapped account fails with its id; a fiscal year start other than January; golden files (tests/golden/seed-N.json) for three seeds.
 - Built in the Python reference: tests/test_layout.py (every error branch and a planted cycle property), tests/test_statements.py, tests/test_cashflow.py, tests/test_aging.py (boundaries at 30, 31, 60, 61, 90 and 91 days, credit notes, partial receipts), tests/test_budget.py, tests/test_identities.py, tests/test_reference_properties.py (balanced entries, shuffled rows, a zero activity account, doubled cents), tests/test_cli_reference.py and tests/test_synthbiz_reference.py (seeds 42, 101 and 102). Hand-derived values are written as sums in the tests.
+- Built for the DuckDB reference: tests/test_sqlref_agreement.py (property test of exact text agreement on generated ledgers, planted failures, bucket edges at -1 to 91 days, a budget-only period, rounding of the variance), tests/test_cli_engine.py, tests/test_golden.py (golden files for seeds 42, 101 and 102) and the import boundary in tests/test_core_imports.py.
 - Built so far: the loader, the column map, the statement map and `finkit build-data` have a test for every error branch, property tests (tests/test_properties.py) and a test on a real synthbiz sample (tests/test_synthbiz.py).
 - Run by .github/workflows/ci.yml today: ruff, mypy --strict, pytest with a 90 percent coverage gate and branch coverage, and `finkit check`. The TMDL round trip runs in the workflow only for a public repo; locally it is `bash scripts/tmdl_check_docker.sh`. A workflow linter is planned.
 
@@ -56,7 +57,7 @@ No report pages or visuals in v0.1, semantic model only. No own linter, TMDL par
 A static site is planned to show P&L, balance sheet, cash flow, aging and budget against actual for synthbiz seeds, each number linked to its measure, its DAX text, its Python reference and the identity checks it passed. A local-first page is planned to run the Python reference on the user's own GL CSV in the browser, with files that never leave the page. Default data is planned to carry a "synthetic data" banner.
 
 ## Decisions
-Status of each: 1 is built. 2 is built on the Python side (the DAX side is planned). 3 is built for the Python reference and the identities (the DuckDB reference is planned). 5 is built for the loader, the CSV files from `finkit build-data` and the reference files. 4 and 6 to 8 are planned.
+Status of each: 1 is built. 2 is built on the Python side (the DAX side is planned). 3 is built for both references and the identities. 5 is built for the loader, the CSV files from `finkit build-data` and the reference files. 4 and 6 to 8 are planned.
 1. Build on the Microsoft serializer, no own parser.
 2. Data-driven statement layout (map plus bridge graph) shared by DAX and Python.
 3. Two independent references (Python and DuckDB) plus accounting identities as the numbers oracle.

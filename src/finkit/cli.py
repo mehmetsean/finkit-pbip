@@ -11,7 +11,7 @@ from finkit import __version__
 from finkit.build import build_data
 from finkit.files import check_folder
 from finkit.io import parse_date
-from finkit.refout import REFERENCE_FILES, run_reference
+from finkit.refout import ENGINES, REFERENCE_FILES, run_reference
 
 
 def path_argument(text: str) -> Path:
@@ -64,6 +64,7 @@ def run_reference_command(args: argparse.Namespace) -> int:
             args.column_map,
             args.as_of,
             args.force,
+            args.engine,
         )
     except ValueError as e:
         print(printable(f"Error: {e}"), file=sys.stderr)
@@ -96,6 +97,7 @@ def main(argv: list[str] | None = None) -> int:
     ref.add_argument("--out", required=True, type=path_argument)
     ref.add_argument("--as-of", type=date_argument)
     ref.add_argument("--force", action="store_true")
+    ref.add_argument("--engine", choices=ENGINES, default="python")
     args = parser.parse_args(argv)
     if args.command == "build-data":
         return run_build(args)

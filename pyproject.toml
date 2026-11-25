@@ -10,7 +10,7 @@ readme = "README.md"
 requires-python = ">=3.11"
 license = "LicenseRef-Proprietary"
 license-files = ["LICENSE"]
-dependencies = []
+dependencies = ["duckdb>=2.0,<3"]
 
 [project.optional-dependencies]
 dev = [

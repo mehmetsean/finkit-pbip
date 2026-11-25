@@ -8,7 +8,13 @@ from finkit.build import Table, write_tables
 from finkit.colmap import load_column_map
 from finkit.identities import Result
 from finkit.io import load_bridge, load_inputs, load_layout, load_statement_map
+from finkit.layout import Edge, LayoutLine, build_layout
+from finkit.model import Inputs, MapRow
 from finkit.reference import Reference, reference
+from finkit.sqlref import sql_reference_tables
+from finkit.statements import check_map
+
+ENGINES = ("python", "sql")
 
 REFERENCE_FILES = (
     "statements.csv",
@@ -109,6 +115,25 @@ def reference_tables(ref: Reference) -> dict[str, Table]:
     }
 
 
+def _run_sql(
+    inputs: Inputs,
+    map_rows: tuple[MapRow, ...],
+    lines: tuple[LayoutLine, ...],
+    edges: tuple[Edge, ...],
+    as_of: date | None,
+    out: Path,
+    force: bool,
+) -> tuple[Result, ...]:
+    check_map(inputs, map_rows)
+    layout = build_layout(lines, edges, map_rows)
+    tables = sql_reference_tables(inputs, map_rows, layout, as_of)
+    write_tables(out, tables, force, REFERENCE_FILES)
+    return tuple(
+        Result(name, status != "FAIL", detail, status == "SKIP")
+        for name, status, detail in tables["identities.csv"][1]
+    )
+
+
 def run_reference(
     source: Path,
     map_path: Path,
@@ -118,12 +143,15 @@ def run_reference(
     column_map_path: Path | None = None,
     as_of: date | None = None,
     force: bool = False,
+    engine: str = "python",
 ) -> tuple[Result, ...]:
     column_map = load_column_map(column_map_path) if column_map_path else None
     inputs = load_inputs(source, column_map)
     map_rows = load_statement_map(map_path)
     lines = load_layout(layout_path)
     edges = load_bridge(bridge_path)
+    if engine == "sql":
+        return _run_sql(inputs, map_rows, lines, edges, as_of, out, force)
     ref = reference(inputs, map_rows, lines, edges, as_of)
     write_tables(out, reference_tables(ref), force, REFERENCE_FILES)
     return ref.identities
