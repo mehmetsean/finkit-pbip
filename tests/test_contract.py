@@ -70,7 +70,15 @@ def test_the_files_are_what_the_script_writes() -> None:
 
 def test_contract_facts_by_hand() -> None:
     data = json.loads((FOLDER / "model.json").read_text(encoding="utf-8"))
-    assert len(data["tables"]) == 11
+    assert len(data["tables"]) == 12
+    assert "model discourageImplicitMeasures" in data["settings"]
+    assert data["calcGroups"] == [
+        "TimeCalc | precedence 10",
+        "TimeCalc.Current | position 0 | measure format",
+        "TimeCalc.PriorYear | position 2 | measure format",
+        "TimeCalc.YTD | position 1 | measure format",
+        "TimeCalc.YoYPercent | position 3 | own format",
+    ]
     gl = "FactGL.amount_cents | int64 | format 0 | summarize none"
     assert f"{gl} | source amount_cents | visible | not key" in data["columns"]
     date_key = "DimDate.date | dateTime | format yyyy-mm-dd | summarize none"
@@ -93,6 +101,8 @@ def test_contract_facts_by_hand() -> None:
     assert len(data["measures"]) == 24
     snap = json.loads((FOLDER / "dax_snapshot.json").read_text(encoding="utf-8"))
     assert len(snap["measures"]) == 24
+    assert len(snap["calc_items"]) == 4
+    assert list(snap["calc_formats"]) == ["TimeCalc.YoYPercent"]
 
 
 def test_hash_by_hand() -> None:
@@ -361,6 +371,7 @@ def good_contract() -> dict[str, list[str]]:
         "parameters": [],
         "roles": [],
         "queries": [],
+        "calcGroups": [],
     }
 
 
@@ -416,8 +427,16 @@ def test_parse_contract_item_cap(monkeypatch: pytest.MonkeyPatch) -> None:
         parse_contract(json.dumps(data), "c.json")
 
 
-def snap(measures: str = "{}", filters: str = "{}") -> str:
-    return '{"measures": ' + measures + ', "role_filters": ' + filters + "}"
+def snap(
+    measures: str = "{}",
+    filters: str = "{}",
+    items: str = "{}",
+    formats: str = "{}",
+) -> str:
+    return (
+        f'{{"measures": {measures}, "role_filters": {filters}, '
+        f'"calc_items": {items}, "calc_formats": {formats}}}'
+    )
 
 
 NEEDS = "needs a 64 digit lowercase hex hash"
@@ -432,6 +451,21 @@ NEEDS = "needs a 64 digit lowercase hex hash"
         ('{"role_filters": {}}', "s.json: missing key 'measures'"),
         (snap("[]"), "s.json: measures must be an object"),
         (snap(filters="[]"), "s.json: role_filters must be an object"),
+        (snap(items="[]"), "s.json: calc_items must be an object"),
+        (snap(formats="[]"), "s.json: calc_formats must be an object"),
+        (
+            '{"measures": {}, "role_filters": {}}',
+            "s.json: missing key 'calc_items'",
+        ),
+        (
+            '{"measures": {}, "role_filters": {}, "calc_items": {}}',
+            "s.json: missing key 'calc_formats'",
+        ),
+        (snap(items='{"T.A": 1}'), f"s.json: calculation item 'T.A' {NEEDS}"),
+        (
+            snap(formats='{"T.A": 1}'),
+            f"s.json: calculation format string 'T.A' {NEEDS}",
+        ),
         (snap('{"A": 1}'), f"s.json: measure 'A' {NEEDS}"),
         (snap('{"A": "' + "A" * 64 + '"}'), f"s.json: measure 'A' {NEEDS}"),
         (snap('{"A": "' + "a" * 63 + '"}'), f"s.json: measure 'A' {NEEDS}"),
@@ -446,7 +480,7 @@ NEEDS = "needs a 64 digit lowercase hex hash"
             snap(filters='{"' + "k" * 90 + '": 1}'),
             f"s.json: role filter '{'k' * 80}' {NEEDS}",
         ),
-        ('{"measures": {}, "role_filters": {}, "x": 1}', "s.json: unknown key 'x'"),
+        (snap()[:-1] + ', "x": 1}', "s.json: unknown key 'x'"),
         (
             snap('{"A": "' + HASH + '", "A": "' + HASH + '"}'),
             "s.json: not valid JSON, duplicate key 'A'",
@@ -467,6 +501,8 @@ def test_parse_snapshot_accepts_the_good_shape() -> None:
     assert parse_snapshot(text, "s.json") == {
         "measures": {"A": HASH},
         "role_filters": {"R on T": "b" * 64},
+        "calc_items": {},
+        "calc_formats": {},
     }
 
 
@@ -475,6 +511,8 @@ def test_parse_snapshot_accepts_the_good_shape() -> None:
     [
         (snap('{"A": "' + HASH + '"}'), "measures"),
         (snap(filters='{"A": "' + HASH + '"}'), "role_filters"),
+        (snap(items='{"A": "' + HASH + '"}'), "calc_items"),
+        (snap(formats='{"A": "' + HASH + '"}'), "calc_formats"),
     ],
 )
 def test_parse_snapshot_item_cap(
@@ -512,6 +550,9 @@ JSON_VALUES = st.recursive(
                     "roles",
                     "queries",
                     "role_filters",
+                    "calcGroups",
+                    "calc_items",
+                    "calc_formats",
                     "a",
                 ]
             ),

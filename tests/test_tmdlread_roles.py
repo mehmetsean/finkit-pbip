@@ -181,7 +181,6 @@ def test_read_model_reads_role_files_in_name_order(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     add_role(target, "Clerk", TEXT)
     add_role(target, "All", "role All\n\tmodelPermission: read\n")
-    (target / "roles" / "notes.txt").write_text("not read", encoding="utf-8")
     roles = read_model(target).roles
     assert [r.name for r in roles] == ["All", "Clerk"]
     assert roles[1] == parse_role(TEXT, "Clerk.tmdl")

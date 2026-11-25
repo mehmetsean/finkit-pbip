@@ -1,6 +1,6 @@
 # Design
 
-Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, five shared M queries with a checker and a Python reference of their table steps (as text, not run on an engine), three security roles with their reader, contract lines and Python row reference (as text, not run on an engine), the mutation benchmark, the timing table (docs/benchmark.md), `finkit site`, the local check page, the mapping guide with a worked example and the limits page (docs/limits.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). Not built: `finkit mutate`, the retained earnings identity, the decision records for spec decisions 6 and 7, a workflow linter and the optional engine check (decision 7) (docs/spec.md).
+Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot, `finkit compare`, five shared M queries with a checker and a Python reference of their table steps (as text, not run on an engine), three security roles with their reader, contract lines and Python row reference (as text, not run on an engine), one calculation group with its grammar, reader, contract lines and Python series reference (as text, not run on an engine), the mutation benchmark, the timing table (docs/benchmark.md), `finkit site`, the local check page, the mapping guide with a worked example and the limits page (docs/limits.md) are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). Not built: `finkit mutate`, the retained earnings identity, the decision records for spec decisions 6 and 7, a workflow linter and the optional engine check (decision 7) (docs/spec.md).
 
 ## Problem
 Text-only finance models need checks that cover both syntax and finance meaning.
@@ -97,7 +97,7 @@ Not built: no engine has applied the roles, the reference computes no measure un
 
 Problem: the model needs shared Power Query M (a parameter, a typed load, append, merge, pivot and unpivot) that a reader can check, and nothing here runs M.
 
-Constraints: no M engine, no own M parser for the whole language, the same strict reading as the other model files, and no change to the eleven tables or the measures.
+Constraints: no M engine, no own M parser for the whole language, the same strict reading as the other model files, and no change to the eleven data tables or the measures.
 
 Options: keep M in the partitions with a hash only; run an engine; write a full parser; or keep the queries as text in the serialized form, check their structure with a small checker and state the table rules in Python (chosen, docs/adr/0014-m-queries-as-checked-text.md).
 
@@ -111,6 +111,27 @@ Chosen design:
 Complexity: with n the characters of a text and s its steps, `tokens` and `check_query` are O(n + s): each token is read once, an open bracket stack tells record fields from other commas, and the sets of earlier steps are built step by step. The circle check visits each query once, so with q queries and u uses in all it is O(q + u), not counting the look-up in the current path, which is bounded by the cap of 200 queries. `append` is O(r) for r cells, `unpivot_other` is O(r), `pivot` and `merge_left` use a dictionary and are O(r) in the number of rows. tests/test_mquery.py runs long runs of one character as a check that the tokenizer does not stall. No timing against a baseline was made (docs/limits.md, "M queries were not run on an engine").
 
 Not built: no engine ran the queries, the checker looks at names and structure only, and there is no command for it beyond `finkit check`. docs/limits.md, "M queries were not run on an engine", lists what is unchecked.
+
+## Calculation groups
+
+Problem: time logic (year to date, prior year, change on the prior year) should be stated once, and calculation items and format strings are DAX that nothing here can run.
+
+Constraints: no DAX engine, no own DAX interpreter, one source for the item text, and the same strict reading as the other model files.
+
+Options: no group; any DAX with only a hash; an engine in CI; or a small grammar that plain Python reads and applies to a monthly series (chosen, docs/adr/0015-calculation-groups-as-checked-text.md).
+
+Chosen design:
+
+- `src/finkit/calcgroup.py` holds the grammar: `parse_calculation` turns the text into a first term, an optional subtracted term and an optional divisor, and refuses everything else; `check_format_string` accepts a fixed list. It imports nothing from the rest of the package.
+- `src/finkit/tmdlread.py` reads the `calculationGroup` block of a table into CalcGroup and CalcItem values and runs both checks with the file name and line number. `check_calc_groups` checks the columns of the group table, the precedence values, the `discourageImplicitMeasures` line and every column that an item names.
+- `src/finkit/contract.py` adds one line for the group and one for each item to contract/model.json, and one hash for each item and each format string to contract/dax_snapshot.json.
+- `src/finkit/calcview.py` has `apply_item`, which parses the text of the model again and applies it to a series keyed by month.
+
+Rules and the item table are in docs/mapping.md, "Calculation groups".
+
+Complexity: with n the characters of an expression, `parse_calculation` is O(n): it reads from left to right, and each pattern is anchored at the current position and has no repeated groups next to each other. n is capped at 1000. With k items in a table file (at most 50 in a file), c columns and r relationships in the model, and K items over all groups (at most 10 groups, so at most 500), the reader finds repeated item names in O(k * k). `check_calc_groups` builds the table and column lookup once, looks at each relationship once and parses each item again, O(c + r + K * n). With m series entries and p output months, `apply_calc` is O(m + p), because year to date looks at no more than twelve months for each output month. tests/test_calcgroup.py bounds long hostile text at 5 seconds (a loose bound, not a speed claim). Nothing here was timed against a baseline; the naive reference in the property test is a check of the values, not of speed.
+
+Not built: no engine has applied the group, the reference applies no format string, there is no command for it, and the site lists the table but not the items. docs/limits.md, "Calculation groups were not run on an engine", lists what is unchecked.
 
 ## Static site and local check
 

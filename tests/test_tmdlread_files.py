@@ -1,0 +1,116 @@
+import re
+import shutil
+from pathlib import Path
+
+import pytest
+
+from finkit.tmdlread import read_model
+
+ROOT = Path(__file__).resolve().parent.parent
+DEFINITION = ROOT / "model" / "FinKit.SemanticModel" / "definition"
+EXTRA = "not an expected file or folder of the model definition"
+
+
+def fails(message: str) -> pytest.RaisesExc:
+    return pytest.raises(ValueError, match=f"^{re.escape(message)}$")
+
+
+def copy_model(tmp_path: Path) -> Path:
+    target = tmp_path / "definition"
+    shutil.copytree(DEFINITION, target)
+    return target
+
+
+def test_the_copy_reads(tmp_path: Path) -> None:
+    assert len(read_model(copy_model(tmp_path)).tables) == 12
+
+
+@pytest.mark.parametrize(
+    ("path", "shown"),
+    [
+        ("extra.tmdl", "extra.tmdl"),
+        ("notes.txt", "notes.txt"),
+        (".DS_Store", ".DS_Store"),
+        ("Extra.TMDL", "Extra.TMDL"),
+        ("cultures/x.tmdl", "cultures"),
+        ("perspectives/p.tmdl", "perspectives"),
+        ("tables/sub/x.tmdl", "tables/sub"),
+        ("tables/x.TMDL", "tables/x.TMDL"),
+        ("tables/x.Tmdl", "tables/x.Tmdl"),
+        ("tables/notes.txt", "tables/notes.txt"),
+        ("tables/DimDate.tmdl.bak", "tables/DimDate.tmdl.bak"),
+        ("roles/sub/x.tmdl", "roles/sub"),
+        ("roles/x.TMDL", "roles/x.TMDL"),
+        ("roles/notes.md", "roles/notes.md"),
+    ],
+)
+def test_an_unexpected_file_is_refused(tmp_path: Path, path: str, shown: str) -> None:
+    target = copy_model(tmp_path)
+    extra = target / path
+    extra.parent.mkdir(exist_ok=True)
+    extra.write_text("table x\n", encoding="utf-8")
+    with fails(f"{shown}: {EXTRA}"):
+        read_model(target)
+
+
+@pytest.mark.parametrize("path", ["cultures", "roles/empty", "tables/empty"])
+def test_an_unexpected_folder_is_refused_when_empty(tmp_path: Path, path: str) -> None:
+    target = copy_model(tmp_path)
+    (target / path).mkdir()
+    with fails(f"{path}: {EXTRA}"):
+        read_model(target)
+
+
+@pytest.mark.parametrize("path", ["tables/x.tmdl", "roles/x.tmdl"])
+def test_a_folder_with_a_tmdl_name_is_refused(tmp_path: Path, path: str) -> None:
+    target = copy_model(tmp_path)
+    (target / path).mkdir()
+    with fails("x.tmdl: not a regular file"):
+        read_model(target)
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        ("model.tmdl", "Model.tmdl"),
+        ("tables", "Tables"),
+        ("roles", "ROLES"),
+        ("tables/DimDate.tmdl", "tables/DimDate.TMDL"),
+    ],
+)
+def test_a_name_in_another_letter_case_is_refused(
+    tmp_path: Path, old: str, new: str
+) -> None:
+    target = copy_model(tmp_path)
+    (target / old).rename(target / "moved")
+    (target / "moved").rename(target / new)
+    with fails(f"{new}: {EXTRA}"):
+        read_model(target)
+
+
+@pytest.mark.parametrize("name", ["tables", "roles"])
+def test_a_linked_folder_is_refused(tmp_path: Path, name: str) -> None:
+    target = copy_model(tmp_path)
+    (target / name).rename(tmp_path / "outside")
+    (target / name).symlink_to(tmp_path / "outside")
+    with fails(f"{name}: is a symbolic link, not read"):
+        read_model(target)
+
+
+def test_an_extra_link_is_refused(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    (target / "other").symlink_to(tmp_path)
+    with fails(f"other: {EXTRA}"):
+        read_model(target)
+
+
+def test_a_hostile_name_is_escaped_and_cut(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    (target / "tables" / ("a\x1b" + "b" * 100)).write_text("x", encoding="utf-8")
+    with fails("tables/a\\x1b" + "b" * 78 + f": {EXTRA}"):
+        read_model(target)
+
+
+def test_a_missing_definition_folder_is_a_clean_error(tmp_path: Path) -> None:
+    with fails("gone: could not list the folder (No such file or directory)"):
+        read_model(tmp_path / "gone")

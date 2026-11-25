@@ -1,7 +1,7 @@
 """Role rows."""
 
 from finkit.rolefilter import Filter, matches, parse_filter
-from finkit.tmdlread import Model, Role, check_roles, check_unique
+from finkit.tmdlread import Model, Role, check_calc_groups, check_roles, check_unique
 
 Row = tuple[str, ...]
 Table = tuple[tuple[str, ...], list[Row]]
@@ -17,6 +17,10 @@ def _cut(text: str) -> str:
     return ascii(text[:80])
 
 
+def _data_tables(model: Model) -> list[str]:
+    return [t.name for t in model.tables if t.group is None]
+
+
 def named(files: Tables) -> Tables:
     return {name.removesuffix(".csv"): table for name, table in files.items()}
 
@@ -24,6 +28,7 @@ def named(files: Tables) -> Tables:
 def _pick(model: Model, names: tuple[str, ...]) -> list[Role]:
     check_unique(model)
     check_roles(model)
+    check_calc_groups(model)
     if not names:
         raise ValueError("give at least one role")
     known = {role.name: role for role in model.roles}
@@ -62,14 +67,14 @@ def _index(tables: Tables, table: str, column: str) -> int:
 
 
 def _check_data(model: Model, tables: Tables) -> None:
-    for t in model.tables:
-        if t.name not in tables:
-            raise ValueError(f"table {_cut(t.name)} has no data")
-        header, rows = tables[t.name]
+    for name in _data_tables(model):
+        if name not in tables:
+            raise ValueError(f"table {_cut(name)} has no data")
+        header, rows = tables[name]
         for row in rows:
             if len(row) != len(header):
                 raise ValueError(
-                    f"table {_cut(t.name)}: a row has {len(row)} cells, "
+                    f"table {_cut(name)}: a row has {len(row)} cells, "
                     f"expected {len(header)}"
                 )
 
@@ -122,7 +127,7 @@ def visible(
     roles = _pick(model, names)
     links = _links(model)
     _check_data(model, tables)
-    seen = {t.name: _direct(roles, t.name, tables) for t in model.tables}
+    seen = {name: _direct(roles, name, tables) for name in _data_tables(model)}
     changed = True
     while changed:
         changed = False
@@ -140,7 +145,7 @@ def visible(
 def reach(model: Model, name: str) -> dict[str, str]:
     role = _pick(model, (name,))[0]
     links = _links(model)
-    state = {t.name: OPEN for t in model.tables}
+    state = {name: OPEN for name in _data_tables(model)}
     for p in role.permissions:
         state[p.table] = FILTER
     changed = True

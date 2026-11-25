@@ -310,6 +310,10 @@ def test_a_shared_query_used_twice_is_not_a_circle() -> None:
 def test_query_name_errors() -> None:
     with fails("query 'A': appears twice"):
         check_queries((Query("A", GOOD), Query("A", GOOD)), ("DataFolder",))
+    with fails("query 'a': appears twice"):
+        check_queries((Query("A", GOOD), Query("a", GOOD)), ("DataFolder",))
+    with fails("query 'datafolder': has the name of a parameter"):
+        check_queries((Query("datafolder", GOOD),), ("DataFolder",))
     with fails("query 'DataFolder': has the name of a parameter"):
         check_queries(queries(DataFolder="let A = 1 in A"), ("DataFolder",))
     for bad in ("each", "_", "type", "1x", "a b", ""):

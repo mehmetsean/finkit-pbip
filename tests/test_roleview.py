@@ -68,10 +68,34 @@ LINES = {x.line_id for x in LAYOUT_LINES}
 
 def test_the_fixture_has_the_eleven_model_tables(small: Small) -> None:
     tables = small_tables(small)
-    assert sorted(tables) == sorted(t.name for t in MODEL.tables)
+    assert sorted(tables) == sorted(t.name for t in MODEL.tables if t.group is None)
     assert len(tables["FactGL"][1]) == 12
     assert len(tables["DimAccount"][1]) == 5
     assert [r.name for r in MODEL.roles] == list(ALL_ROLES)
+
+
+def test_the_calculation_group_is_not_a_data_table(small: Small) -> None:
+    assert "TimeCalc" in [t.name for t in MODEL.tables]
+    assert "TimeCalc" not in reach(MODEL, "Payables")
+    seen = visible(MODEL, small_tables(small), ("Payables",))
+    assert "TimeCalc" not in seen and "FactGL" in seen
+
+
+def test_extra_data_entries_are_left_out(small: Small) -> None:
+    tables = small_tables(small)
+    wanted = sorted(tables)
+    tables["TimeCalc"] = (("Name",), [("Current",)])
+    tables["Other"] = (("x",), [])
+    assert sorted(visible(MODEL, tables, ("Payables",))) == wanted
+
+
+def test_both_entry_points_run_the_calculation_group_checks(small: Small) -> None:
+    model = replace(MODEL, settings=())
+    message = "model: a calculation group needs discourageImplicitMeasures"
+    with fails(message):
+        visible(model, small_tables(small), ("Payables",))
+    with fails(message):
+        reach(model, "Payables")
 
 
 def test_receivables_rows_by_hand(small: Small) -> None:

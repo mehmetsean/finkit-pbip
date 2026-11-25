@@ -20,6 +20,7 @@ BOXES = {
     "DimStatementLine": (700, 60),
     "BridgeStatementLine": (640, 230),
     "BridgeLeaf": (770, 380),
+    "TimeCalc": (640, 470),
 }
 
 
