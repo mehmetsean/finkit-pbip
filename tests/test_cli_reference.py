@@ -63,7 +63,7 @@ def test_reference_prints_one_line_per_identity(
         "PASS: aging buckets equal open payables: aging buckets and subledger are 0",
         "PASS: open receivables equal the control account: subledger and control account are 5500",
         "PASS: open payables equal the control account: subledger and control account are 0",
-        f"reference: wrote 7 files to {out}",
+        f"reference: wrote 8 files to {out}",
         "Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements.",
     ]
     assert sorted(p.name for p in out.iterdir()) == sorted(

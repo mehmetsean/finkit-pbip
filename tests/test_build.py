@@ -277,8 +277,8 @@ def test_non_empty_folder_needs_force(tmp_path: Path) -> None:
     out.mkdir()
     (out / "notes.txt").write_text("keep", encoding="utf-8")
     message = (
-        f"output folder is not empty: {out} (use --force to overwrite "
-        "the model files, other files are left alone)"
+        f"output folder is not empty: {out} (use --force to replace "
+        "the model files and NOTICE.txt, other files are left alone)"
     )
     with pytest.raises(ValueError, match=re.escape(message)):
         build_data(source, map_path, out)
@@ -502,3 +502,15 @@ def test_notice_that_is_a_folder_is_refused(tmp_path: Path) -> None:
     ):
         build_data(source, map_path, out, force=True)
     assert [p.name for p in out.iterdir()] == [NAME]
+
+
+def test_foreign_notice_needs_force_and_is_then_replaced(tmp_path: Path) -> None:
+    source, map_path = make(tmp_path)
+    out = tmp_path / "out"
+    out.mkdir()
+    (out / NAME).write_text("mine", encoding="utf-8")
+    with pytest.raises(ValueError, match="output folder is not empty"):
+        build_data(source, map_path, out)
+    assert (out / NAME).read_text(encoding="utf-8") == "mine"
+    build_data(source, map_path, out, force=True)
+    assert (out / NAME).read_text(encoding="utf-8") == TEXT

@@ -188,7 +188,7 @@ def test_cli_writes_eleven_files(
     args += ["--layout", str(layout), "--bridge", str(bridge)]
     assert main(args) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert lines[-2] == f"build-data: wrote 11 files to {out}"
+    assert lines[-2] == f"build-data: wrote 12 files to {out}"
     assert lines[-1].startswith("Decision support only. Not legal, tax,")
     assert sum(x.startswith("Decision support only") for x in lines) == 1
     assert "DimDate.csv: 365 rows" in lines

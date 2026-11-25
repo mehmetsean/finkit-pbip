@@ -62,7 +62,7 @@ def run_build(args: argparse.Namespace) -> int:
         return 1
     for name, rows in counts.items():
         print(f"{name}: {rows} rows")
-    print(printable(f"build-data: wrote {len(counts)} files to {args.out}"))
+    print(printable(f"build-data: wrote {len(counts) + 1} files to {args.out}"))
     print(DISCLAIMER)
     return 0
 
@@ -85,7 +85,7 @@ def run_reference_command(args: argparse.Namespace) -> int:
         return 1
     for result in results:
         print(printable(f"{result.status}: {result.name}: {result.detail}"))
-    print(printable(f"reference: wrote {len(REFERENCE_FILES)} files to {args.out}"))
+    print(printable(f"reference: wrote {len(REFERENCE_FILES) + 1} files to {args.out}"))
     print(DISCLAIMER)
     return 0 if all(r.ok for r in results) else 1
 

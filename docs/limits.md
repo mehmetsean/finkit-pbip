@@ -24,7 +24,7 @@ Check: `test_a_changed_expression_fails_until_the_snapshot_changes` in tests/tes
 
 No model hygiene analyzer is run in CI. The manual steps, which use your own install, are in docs/best-practice-rules.md, and the reasons are in docs/adr/0010-best-practice-rules-manual.md. No result from one is claimed.
 
-Check: `grep -n "run:" .github/workflows/ci.yml` lists every command the workflow runs: ruff, mypy, pytest, `finkit site`, `finkit check` and, once the repo is public, the TMDL round trip. None of them is a hygiene tool.
+Check: `grep -n "run:" .github/workflows/ci.yml` lists every command the workflow runs: ruff, mypy, pytest, `finkit site`, `finkit check` and the TMDL round trip when the tmdl job is enabled. None of them is a hygiene tool.
 
 ## The serializer package may lag Power BI Desktop
 

@@ -257,6 +257,9 @@ def test_ci_text_matches_the_workflow() -> None:
     assert "CI starts when the repo is public" not in readme
     assert "test job in .github/workflows/ci.yml runs ruff" in section
     assert "tmdl job" in section
+    assert "private" not in section
+    assert "once the repo is public" not in readme
+    assert "while the repo" not in readme
     assert "if: ${{ !github.event.repository.private }}" in ci.split("  tmdl:")[1]
     for command in ("ruff check .", "pytest", "finkit site"):
         assert f"- run: {command}" in ci.split("  tmdl:")[0]

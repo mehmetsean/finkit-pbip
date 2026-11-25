@@ -256,8 +256,8 @@ def write_tables(
     try:
         if kind == "folder" and any(out.iterdir()) and not force:
             raise ValueError(
-                f"output folder is not empty: {shown} (use --force to overwrite "
-                "the model files, other files are left alone)"
+                f"output folder is not empty: {shown} (use --force to replace "
+                "the model files and NOTICE.txt, other files are left alone)"
             )
         stage = out.parent / f".{out.name}.tmp-{secrets.token_hex(4)}"
         stage.mkdir()
