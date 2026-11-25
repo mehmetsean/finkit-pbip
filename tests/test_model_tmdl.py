@@ -20,6 +20,7 @@ TABLES = (
     "DimDate",
     "DimStatementLine",
     "BridgeStatementLine",
+    "BridgeLeaf",
     "FactBudget",
     "FactAROpen",
     "FactAPOpen",
@@ -45,6 +46,7 @@ RELATIONSHIPS = (
     ("FactAPOpen.invoice_date", "DimDate.date"),
     ("DimAccount.line_id", "DimStatementLine.line_id"),
     ("BridgeStatementLine.parent_id", "DimStatementLine.line_id"),
+    ("BridgeLeaf.line_id", "DimStatementLine.line_id"),
 )
 
 

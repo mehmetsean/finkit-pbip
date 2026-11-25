@@ -38,3 +38,7 @@ relationship BridgeStatementLine_parent_id_DimStatementLine_line_id
 	fromColumn: BridgeStatementLine.parent_id
 	toColumn: DimStatementLine.line_id
 
+relationship BridgeLeaf_line_id_DimStatementLine_line_id
+	fromColumn: BridgeLeaf.line_id
+	toColumn: DimStatementLine.line_id
+
