@@ -1,6 +1,6 @@
 # Design
 
-Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot and `finkit compare` are built. The other layers are planned, see docs/spec.md.
+Status: the file checks, the TMDL round trip, the typed inputs, the CSV loader, the column map, the statement map, `finkit build-data`, the layout graph, the Python reference, the DuckDB reference, the agreement and golden tests, `finkit reference`, the TMDL tables, partitions, parameters and relationships, the DAX measures (as text, not run on an engine), the query files, the contract with its snapshot and `finkit compare` are built. The hygiene layer is a manual guide (docs/best-practice-rules.md, docs/adr/0010-best-practice-rules-manual.md). The other layers are planned, see docs/spec.md.
 
 ## Problem
 Text-only finance models need checks that cover both syntax and finance meaning.
@@ -14,7 +14,7 @@ Text-only finance models need checks that cover both syntax and finance meaning.
 See docs/spec.md, "Design options and choice", and docs/adr/.
 
 ## Chosen design
-Layers, each with its own check: files (built), parse and round trip (built), contract (built, run by pytest and by `finkit check --contract`), hygiene (planned), numbers (the Python reference, the DuckDB reference and the agreement tests are built). The Python core is pure functions over typed frozen dataclasses. File reading and the command line sit outside it.
+Layers, each with its own check: files (built), parse and round trip (built), contract (built, run by pytest and by `finkit check --contract`), hygiene (manual, see docs/best-practice-rules.md, not run in CI), numbers (the Python reference, the DuckDB reference and the agreement tests are built). The Python core is pure functions over typed frozen dataclasses. File reading and the command line sit outside it.
 
 Built data path: `src/finkit/model.py` holds the typed rows (frozen dataclasses, integer cents, no IO; a test checks that it imports no io, cli, csv or pathlib). `src/finkit/io.py` reads CSV files into those rows with caps and checks, `src/finkit/colmap.py` reads the optional column map, and `src/finkit/build.py` turns rows and the statement map into the model CSV files. `src/finkit/cli.py` only parses arguments and prints one `Error:` line on a ValueError. Options and trade-offs for money are in docs/adr/0005-integer-cents.md. The source columns and checks are listed in docs/mapping.md.
 
