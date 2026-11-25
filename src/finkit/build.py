@@ -169,7 +169,12 @@ def _clean(folder: Path) -> None:
         pass
 
 
-def write_tables(out: Path, tables: dict[str, Table], force: bool) -> None:
+def write_tables(
+    out: Path,
+    tables: dict[str, Table],
+    force: bool,
+    names: tuple[str, ...] = FILE_NAMES,
+) -> None:
     shown = plain(str(out))
     if kind_of(out) == "link":
         raise ValueError(f"output path is a symbolic link: {shown}")
@@ -178,7 +183,7 @@ def write_tables(out: Path, tables: dict[str, Table], force: bool) -> None:
         raise ValueError(f"output path is not a folder: {shown}")
     if kind_of(out.parent, follow=True) != "folder":
         raise ValueError(f"output parent folder not found: {shown}")
-    for name in FILE_NAMES:
+    for name in names:
         if kind_of(out / name) not in ("missing", "file"):
             raise ValueError(f"output file is not a regular file: {name}")
     try:
@@ -192,12 +197,12 @@ def write_tables(out: Path, tables: dict[str, Table], force: bool) -> None:
     except OSError as e:
         raise ValueError(f"could not write {shown}: {e.strerror}") from None
     try:
-        for name in FILE_NAMES:
+        for name in names:
             _write_csv(stage / name, tables[name])
         if kind == "missing":
             os.rename(stage, out)
         else:
-            for name in FILE_NAMES:
+            for name in names:
                 os.replace(stage / name, out / name)
     except OSError as e:
         _clean(stage)
