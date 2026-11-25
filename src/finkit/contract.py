@@ -5,6 +5,7 @@ import json
 import re
 from pathlib import Path
 
+from finkit.fieldparam import parse_rows, row_text
 from finkit.jsonread import parse_json
 from finkit.readfile import FileTooLarge, find_file, plain, read_limited
 from finkit.tmdlread import (
@@ -13,8 +14,10 @@ from finkit.tmdlread import (
     Relationship,
     check_calc_groups,
     check_expressions,
+    check_field_parameters,
     check_roles,
     check_unique,
+    is_field,
     read_model,
 )
 
@@ -31,15 +34,19 @@ SECTIONS = (
     "roles",
     "queries",
     "calcGroups",
+    "fieldParameters",
 )
 SNAPSHOT_PARTS = (
     ("measures", "measure"),
     ("role_filters", "role filter"),
     ("calc_items", "calculation item"),
     ("calc_formats", "calculation format string"),
+    ("field_rows", "field parameter row"),
 )
-CALC_PARTS = ("calc_items", "calc_formats")
+ENGINE_PARTS = ("calc_items", "calc_formats", "field_rows")
+ENGINE_SECTION = "fieldParameters"
 NOT_RUN = "It was not run on an engine. "
+NOT_RUN_SHORT = "it was not run on an engine"
 MAX_BYTES = 1_000_000
 MAX_ITEMS = 10_000
 MAX_TEXT = 300
@@ -61,7 +68,7 @@ def _relationship(r: Relationship) -> str:
 
 def _column(table: str, c: Column) -> str:
     shown = [
-        c.data_type,
+        c.data_type or "no type",
         f"format {c.format_string or 'none'}",
         f"summarize {c.summarize_by or 'default'}",
         f"source {c.source or 'none'}",
@@ -101,10 +108,31 @@ def _calc_groups(model: Model) -> list[str]:
     return found
 
 
+def _field_parameters(model: Model) -> list[str]:
+    found: list[str] = []
+    for table in model.tables:
+        if not is_field(table):
+            continue
+        found.append(f"{table.name} | field parameter")
+        for c in table.columns:
+            found.append(
+                f"column {_column(table.name, c)} | group by {c.group_by or 'none'} "
+                f"| metadata {c.metadata or 'none'}"
+            )
+        rows = parse_rows(table.partitions[0].source)
+        for position, row in enumerate(rows):
+            found.append(
+                f"{table.name} row {row.label} | position {position} | "
+                f"measure {row.table}.{row.measure} | order {row.order}"
+            )
+    return found
+
+
 def contract_of(model: Model) -> Contract:
     check_unique(model)
     check_roles(model)
     check_calc_groups(model)
+    check_field_parameters(model)
     check_expressions(model)
     columns = [_column(t.name, c) for t in model.tables for c in t.columns]
     measures: list[str] = []
@@ -130,6 +158,7 @@ def contract_of(model: Model) -> Contract:
         "roles": sorted(_roles(model)),
         "queries": sorted(_queries(model)),
         "calcGroups": sorted(_calc_groups(model)),
+        "fieldParameters": sorted(_field_parameters(model)),
     }
 
 
@@ -171,11 +200,24 @@ def calc_snapshot_of(model: Model) -> dict[str, dict[str, str]]:
     }
 
 
+def field_snapshot_of(model: Model) -> dict[str, str]:
+    check_unique(model)
+    check_field_parameters(model)
+    found = {
+        f"{table.name}.{row.label}": expression_hash(row_text(row))
+        for table in model.tables
+        if is_field(table)
+        for row in parse_rows(table.partitions[0].source)
+    }
+    return dict(sorted(found.items()))
+
+
 def snapshots_of(model: Model) -> dict[str, dict[str, str]]:
     return {
         "measures": snapshot_of(model),
         "role_filters": filter_snapshot_of(model),
         **calc_snapshot_of(model),
+        "field_rows": field_snapshot_of(model),
     }
 
 
@@ -256,10 +298,15 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
     problems = []
     found = contract_of(model)
     for section in SECTIONS:
+        note = f" ({NOT_RUN_SHORT})" if section == ENGINE_SECTION else ""
         for item in sorted(set(contract[section]) - set(found[section])):
-            problems.append(f"{section}: in the contract, not in the model: {item}")
+            problems.append(
+                f"{section}: in the contract, not in the model{note}: {item}"
+            )
         for item in sorted(set(found[section]) - set(contract[section])):
-            problems.append(f"{section}: in the model, not in the contract: {item}")
+            problems.append(
+                f"{section}: in the model, not in the contract{note}: {item}"
+            )
     now = snapshots_of(model)
     for part, label in SNAPSHOT_PARTS:
         for name in sorted(set(snapshot[part]) | set(now[part])):
@@ -268,7 +315,7 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
             elif name not in snapshot[part]:
                 problems.append(f"snapshot: {label} {name} has no hash")
             elif snapshot[part][name] != now[part][name]:
-                engine = NOT_RUN if part in CALC_PARTS else ""
+                engine = NOT_RUN if part in ENGINE_PARTS else ""
                 problems.append(
                     f"snapshot: {label} {name} expression changed. {engine}"
                     f"It is not verified on an engine until {SNAPSHOT_FILE} "

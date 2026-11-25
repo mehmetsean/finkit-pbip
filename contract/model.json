@@ -11,6 +11,7 @@
   "FactAROpen",
   "FactBudget",
   "FactGL",
+  "MetricSelector",
   "TimeCalc"
  ],
  "columns": [
@@ -71,6 +72,9 @@
   "FactGL.line_id | string | format none | summarize none | source line_id | visible | not key",
   "FactGL.period | string | format none | summarize none | source period | visible | not key",
   "FactGL.posting_date | dateTime | format yyyy-mm-dd | summarize none | source posting_date | visible | not key",
+  "MetricSelector.MetricSelector Fields | no type | format none | summarize none | source [Value2] | hidden | not key | sort by MetricSelector Order",
+  "MetricSelector.MetricSelector Order | no type | format 0 | summarize sum | source [Value3] | hidden | not key",
+  "MetricSelector.MetricSelector | no type | format none | summarize none | source [Value1] | visible | not key | sort by MetricSelector Order",
   "TimeCalc.Name | string | format none | summarize none | source Name | visible | not key | sort by Ordinal",
   "TimeCalc.Ordinal | int64 | format 0 | summarize none | source Ordinal | hidden | not key"
  ],
@@ -124,7 +128,8 @@
   "FactAPOpen.FactAPOpen | m | import | c4cfde0c0b2e6dd3a7c6f09565c6d768fe43536188879b10b2c55a9eb71659a6",
   "FactAROpen.FactAROpen | m | import | 67d2614d893fd72538fd2724d51462e5916a705833163a4495a15d8c2154eb9d",
   "FactBudget.FactBudget | m | import | 1a68105888def1288ef94e0679beaf88ec95310dd5bb3b72e0694708827055ca",
-  "FactGL.FactGL | m | import | 3dd8b005971ef3ce1e18062662b0f8799e0f8390a37dee50389c465ad7ecd3aa"
+  "FactGL.FactGL | m | import | 3dd8b005971ef3ce1e18062662b0f8799e0f8390a37dee50389c465ad7ecd3aa",
+  "MetricSelector.MetricSelector | calculated | import | c6f613dd194586f06b50995cedd658609ed64242b8af5932acfa5a8c96092968"
  ],
  "settings": [
   "database compatibilityLevel: 1600",
@@ -167,5 +172,15 @@
   "TimeCalc.PriorYear | position 2 | measure format",
   "TimeCalc.YTD | position 1 | measure format",
   "TimeCalc.YoYPercent | position 3 | own format"
+ ],
+ "fieldParameters": [
+  "MetricSelector row Actual | position 0 | measure DimStatementLine.Actual | order 0",
+  "MetricSelector row Budget | position 1 | measure DimStatementLine.Budget | order 1",
+  "MetricSelector row Prior year | position 3 | measure DimStatementLine.Prior Year | order 3",
+  "MetricSelector row Variance percent | position 2 | measure DimStatementLine.Variance Percent | order 2",
+  "MetricSelector | field parameter",
+  "column MetricSelector.MetricSelector Fields | no type | format none | summarize none | source [Value2] | hidden | not key | sort by MetricSelector Order | group by none | metadata ParameterMetadata version 3 kind 2",
+  "column MetricSelector.MetricSelector Order | no type | format 0 | summarize sum | source [Value3] | hidden | not key | group by none | metadata none",
+  "column MetricSelector.MetricSelector | no type | format none | summarize none | source [Value1] | visible | not key | sort by MetricSelector Order | group by MetricSelector Fields | metadata none"
  ]
 }

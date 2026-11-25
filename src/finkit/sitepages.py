@@ -268,8 +268,9 @@ def model_page(data: SiteData) -> str:
     svg = relationship_svg(data.model.relationships, [t.name for t in tables])
     return (
         "<h1>Model</h1>\n<p>The model is TMDL text in model/FinKit.SemanticModel. "
-        "TimeCalc is a calculation group with no relationship, and it was not run "
-        "on an engine. The tables, their columns and the public measures:</p>\n"
+        "TimeCalc is a calculation group and MetricSelector is a field parameter "
+        "table. Neither has a relationship, and neither was run on an engine. "
+        "The tables, their columns and the public measures:</p>\n"
         + table(
             "Model tables", ["Table", "Columns", "Public measures"], rows, "Tables", 0
         )

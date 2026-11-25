@@ -7,6 +7,7 @@ from itertools import islice
 from pathlib import Path
 
 from finkit.calcgroup import check_format_string, columns_of, parse_calculation
+from finkit.fieldparam import METADATA, parse_rows, refuse, shown_target
 from finkit.mquery import Query, check_queries, check_query
 from finkit.readfile import FileTooLarge, find_file, kind_of, plain, read_limited
 from finkit.rolefilter import parse_filter
@@ -38,6 +39,14 @@ MAX_ITEMS = 50
 MAX_ITEM_NAME = 100
 MAX_GROUPS = 10
 DISCOURAGE = "discourageImplicitMeasures"
+CALCULATED = "calculated"
+MAX_FIELDS = 10
+SOURCE_INDENT = "\t\t\t\t"
+RELATED_LINE = "\t\trelatedColumnDetails"
+METADATA_LINE = "\t\textendedProperty ParameterMetadata ="
+GROUP_BY_RE = re.compile(r"\t\t\tgroupByColumn: ('[^']+'|[^ ']+)")
+METADATA_BLOCK = [SOURCE_INDENT + x for x in METADATA]
+METADATA_TEXT = "ParameterMetadata version 3 kind 2"
 GROUP_COLUMNS = (
     ("Name", "string", "", "none", "Name", False, False, "Ordinal"),
     ("Ordinal", "int64", "0", "none", "Ordinal", True, False, ""),
@@ -86,6 +95,8 @@ class Column:
     hidden: bool = False
     key: bool = False
     sort_by: str = ""
+    group_by: str = ""
+    metadata: str = ""
 
 
 @dataclass(frozen=True)
@@ -185,6 +196,9 @@ class _Item:
         self.props: dict[str, str] = {}
         self.kind_text = ""
         self.in_source = False
+        self.raw: list[str] = []
+        self.blocks: dict[str, list[str]] = {}
+        self.open: str | None = None
 
 
 def _start(line: str) -> tuple[_Item | None, bool]:
@@ -215,6 +229,13 @@ def _set(item: _Item, line: str, file: str, number: int) -> None:
         if found is None or item.props:
             raise _fail(file, number, "unexpected text")
         item.props["mode"] = found.group(1)
+        return
+    item.open = None
+    if item.kind == "column" and line in (RELATED_LINE, METADATA_LINE):
+        if line in item.blocks:
+            raise _fail(file, number, f"{line.split()[0]} appears twice")
+        item.blocks[line] = []
+        item.open = line
         return
     prop = PROPERTY_RE.fullmatch(line)
     allowed = MEASURE_KEYS if item.kind == "measure" else COLUMN_KEYS
@@ -312,6 +333,10 @@ def parse_table(text: str, file: str) -> Table:
         depth = len(line) - len(line.lstrip("\t"))
         if line == "":
             in_expression = False
+            if current is not None:
+                current.open = None
+                if current.in_source and current.kind_text == CALCULATED:
+                    current.raw.append(line)
         elif depth == 0:
             raise _fail(file, number, "unexpected text")
         elif depth == 1 and line.startswith("\t///"):
@@ -341,12 +366,40 @@ def parse_table(text: str, file: str) -> Table:
             _set(current, line, file, number)
         elif in_expression:
             current.lines.append(line[3:])
+        elif current.open is not None:
+            current.blocks[current.open].append(line)
         elif current.kind == "partition" and current.in_source:
             current.lines.append(line.strip())
+            current.raw.append(line)
         else:
             raise _fail(file, number, "unexpected text")
     closed = None if group is None else group.close(file)
     return _build(found.group(1), items, properties, closed, file)
+
+
+def _details(item: _Item, file: str) -> tuple[str, str]:
+    group_by = ""
+    related = item.blocks.get(RELATED_LINE)
+    if related is not None:
+        found = GROUP_BY_RE.fullmatch(related[0]) if len(related) == 1 else None
+        if found is None:
+            raise refuse(f"{plain(file)}: relatedColumnDetails needs one groupByColumn")
+        group_by = unquote(found.group(1))
+    metadata = item.blocks.get(METADATA_LINE)
+    if metadata is None:
+        return group_by, ""
+    if metadata != METADATA_BLOCK:
+        raise refuse(f"{plain(file)}: ParameterMetadata must be version 3 and kind 2")
+    return group_by, METADATA_TEXT
+
+
+def _source(item: _Item) -> str:
+    if item.kind_text != CALCULATED:
+        return " ".join(" ".join(item.lines).split())
+    lines = list(item.raw)
+    while lines and lines[-1] == "":
+        lines.pop()
+    return "\n".join(x.removeprefix(SOURCE_INDENT) for x in lines)
 
 
 def _build(
@@ -390,7 +443,8 @@ def _build(
                     p.get("sourceColumn", ""),
                     "isHidden" in p,
                     "isKey" in p,
-                    p.get("sortByColumn", ""),
+                    unquote(p.get("sortByColumn", "")),
+                    *_details(item, file),
                 )
             )
         else:
@@ -399,10 +453,10 @@ def _build(
                     item.name,
                     item.kind_text,
                     item.props.get("mode", ""),
-                    " ".join(" ".join(item.lines).split()),
+                    _source(item),
                 )
             )
-    return Table(
+    table = Table(
         unquote(name),
         tuple(columns),
         tuple(measures),
@@ -410,6 +464,23 @@ def _build(
         tuple(properties),
         group,
     )
+    if is_field(table):
+        try:
+            parse_rows(_field_source(table))
+        except ValueError as e:
+            raise ValueError(f"{plain(file)}: {e}") from None
+    return table
+
+
+def is_field(table: Table) -> bool:
+    return any(p.kind == CALCULATED for p in table.partitions) or any(
+        c.group_by or c.metadata for c in table.columns
+    )
+
+
+def _field_source(table: Table) -> str:
+    found = [p.source for p in table.partitions if p.kind == CALCULATED]
+    return found[0] if found else ""
 
 
 def _close(props: dict[str, str], file: str, number: int) -> Relationship:
@@ -581,6 +652,7 @@ def _shown(text: str) -> str:
 def check_roles(model: Model) -> None:
     tables = {t.name for t in model.tables}
     groups = {t.name for t in model.tables if t.group is not None}
+    fields = {t.name for t in model.tables if is_field(t)}
     types = {(t.name, c.name): c.data_type for t in model.tables for c in t.columns}
     for role in model.roles:
         start = f"role {_shown(role.name)}"
@@ -596,6 +668,8 @@ def check_roles(model: Model) -> None:
                 raise ValueError(
                     f"{start}: table {_shown(p.table)} is a calculation group"
                 )
+            if p.table in fields:
+                raise refuse(f"{start}: table {_shown(p.table)} is a field parameter")
             for column, _ in parse_filter(p.filter).terms:
                 name = _shown(f"{p.table}.{column}")
                 if (p.table, column) not in types:
@@ -646,15 +720,21 @@ def _check_group(
                 raise ValueError(f"{where}: column {shown} is not a date column")
 
 
-def _check_group_links(model: Model, groups: set[str]) -> None:
+def _linked(model: Model, tables: set[str]) -> str | None:
     for r in model.relationships:
         for end in (r.from_column, r.to_column):
-            if split_end(end)[0].casefold() in groups:
-                shown = _shown(f"{r.from_column} -> {r.to_column}")
-                raise ValueError(
-                    f"relationship {shown}: a calculation group table cannot "
-                    "have a relationship"
-                )
+            if split_end(end)[0].casefold() in tables:
+                return _shown(f"{r.from_column} -> {r.to_column}")
+    return None
+
+
+def _check_group_links(model: Model, groups: set[str]) -> None:
+    shown = _linked(model, groups)
+    if shown is not None:
+        raise ValueError(
+            f"relationship {shown}: a calculation group table cannot "
+            "have a relationship"
+        )
 
 
 def check_calc_groups(model: Model) -> None:
@@ -679,6 +759,56 @@ def check_calc_groups(model: Model) -> None:
     types = {(t.name, c.name): c.data_type for t in model.tables for c in t.columns}
     for table, group in groups:
         _check_group(table, group, tables, types)
+
+
+def _field_column(c: Column) -> tuple[str, str, str, str, str]:
+    return c.name, c.source, c.sort_by, c.group_by, c.metadata
+
+
+def _check_field(table: Table, measures: dict[str, set[str]]) -> None:
+    name = table.name
+    start = f"field parameter {_shown(name)}"
+    if table.group or table.measures or table.properties:
+        raise refuse(
+            f"{start}: only three columns and one calculated partition are accepted"
+        )
+    shape = [(p.name, p.kind, p.mode) for p in table.partitions]
+    if shape != [(name, CALCULATED, "import")]:
+        raise refuse(
+            f"{start}: needs one calculated partition named like the table, "
+            "in import mode"
+        )
+    fields, order = f"{name} Fields", f"{name} Order"
+    wanted = [
+        (name, "[Value1]", order, fields, ""),
+        (fields, "[Value2]", order, "", METADATA_TEXT),
+        (order, "[Value3]", "", "", ""),
+    ]
+    if [_field_column(c) for c in table.columns] != wanted:
+        raise refuse(
+            f"{start}: the three columns, their sources, sort by, group by and "
+            "metadata differ from the field parameter form"
+        )
+    for row in parse_rows(table.partitions[0].source):
+        if row.measure.casefold() not in measures.get(row.table.casefold(), set()):
+            shown = shown_target(row.table, row.measure)
+            raise refuse(f"{start}: {shown} is not a measure of the model")
+
+
+def check_field_parameters(model: Model) -> None:
+    fields = [t for t in model.tables if is_field(t)]
+    if len(fields) > MAX_FIELDS:
+        raise refuse(f"model: more than {MAX_FIELDS} field parameter tables")
+    shown = _linked(model, {t.name.casefold() for t in fields})
+    if shown is not None:
+        raise refuse(
+            f"relationship {shown}: a field parameter table cannot have a relationship"
+        )
+    measures = {
+        t.name.casefold(): {m.name.casefold() for m in t.measures} for t in model.tables
+    }
+    for table in fields:
+        _check_field(table, measures)
 
 
 def check_expressions(model: Model) -> None:
@@ -787,5 +917,6 @@ def read_model(definition: Path) -> Model:
     check_unique(model)
     check_roles(model)
     check_calc_groups(model)
+    check_field_parameters(model)
     check_expressions(model)
     return model

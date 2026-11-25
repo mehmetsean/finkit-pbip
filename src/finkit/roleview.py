@@ -5,8 +5,10 @@ from finkit.tmdlread import (
     Model,
     Role,
     check_calc_groups,
+    check_field_parameters,
     check_roles,
     check_unique,
+    is_field,
     split_end,
 )
 
@@ -25,7 +27,7 @@ def _cut(text: str) -> str:
 
 
 def _data_tables(model: Model) -> list[str]:
-    return [t.name for t in model.tables if t.group is None]
+    return [t.name for t in model.tables if t.group is None and not is_field(t)]
 
 
 def named(files: Tables) -> Tables:
@@ -36,6 +38,7 @@ def _pick(model: Model, names: tuple[str, ...]) -> list[Role]:
     check_unique(model)
     check_roles(model)
     check_calc_groups(model)
+    check_field_parameters(model)
     if not names:
         raise ValueError("give at least one role")
     known = {role.name: role for role in model.roles}

@@ -1,0 +1,38 @@
+table MetricSelector
+
+	column MetricSelector
+		summarizeBy: none
+		sourceColumn: [Value1]
+		sortByColumn: 'MetricSelector Order'
+
+		relatedColumnDetails
+			groupByColumn: 'MetricSelector Fields'
+
+	column 'MetricSelector Fields'
+		isHidden
+		summarizeBy: none
+		sourceColumn: [Value2]
+		sortByColumn: 'MetricSelector Order'
+
+		extendedProperty ParameterMetadata =
+				{
+				  "version": 3,
+				  "kind": 2
+				}
+
+	column 'MetricSelector Order'
+		isHidden
+		formatString: 0
+		summarizeBy: sum
+		sourceColumn: [Value3]
+
+	partition MetricSelector = calculated
+		mode: import
+		source =
+				{
+				    ("Actual", NAMEOF('DimStatementLine'[Actual]), 0),
+				    ("Budget", NAMEOF('DimStatementLine'[Budget]), 1),
+				    ("Variance percent", NAMEOF('DimStatementLine'[Variance Percent]), 2),
+				    ("Prior year", NAMEOF('DimStatementLine'[Prior Year]), 3)
+				}
+

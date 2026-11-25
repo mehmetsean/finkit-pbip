@@ -70,7 +70,7 @@ def test_the_files_are_what_the_script_writes() -> None:
 
 def test_contract_facts_by_hand() -> None:
     data = json.loads((FOLDER / "model.json").read_text(encoding="utf-8"))
-    assert len(data["tables"]) == 12
+    assert len(data["tables"]) == 13
     assert "model discourageImplicitMeasures" in data["settings"]
     assert data["calcGroups"] == [
         "TimeCalc | precedence 10",
@@ -86,7 +86,7 @@ def test_contract_facts_by_hand() -> None:
     assert "table DimDate dataCategory: Time" in data["settings"]
     assert "model culture: en-US" in data["settings"]
     assert "database compatibilityLevel: 1600" in data["settings"]
-    assert len(data["partitions"]) == 11
+    assert len(data["partitions"]) == 12
     assert any(
         x.startswith("FactGL.FactGL | m | import | ") for x in data["partitions"]
     )
@@ -103,6 +103,8 @@ def test_contract_facts_by_hand() -> None:
     assert len(snap["measures"]) == 24
     assert len(snap["calc_items"]) == 4
     assert list(snap["calc_formats"]) == ["TimeCalc.YoYPercent"]
+    rows = ["Actual", "Budget", "Prior year", "Variance percent"]
+    assert list(snap["field_rows"]) == [f"MetricSelector.{x}" for x in rows]
 
 
 def test_hash_by_hand() -> None:
@@ -372,6 +374,7 @@ def good_contract() -> dict[str, list[str]]:
         "roles": [],
         "queries": [],
         "calcGroups": [],
+        "fieldParameters": [],
     }
 
 
@@ -432,10 +435,12 @@ def snap(
     filters: str = "{}",
     items: str = "{}",
     formats: str = "{}",
+    rows: str = "{}",
 ) -> str:
     return (
         f'{{"measures": {measures}, "role_filters": {filters}, '
-        f'"calc_items": {items}, "calc_formats": {formats}}}'
+        f'"calc_items": {items}, "calc_formats": {formats}, '
+        f'"field_rows": {rows}}}'
     )
 
 
@@ -461,6 +466,13 @@ NEEDS = "needs a 64 digit lowercase hex hash"
             '{"measures": {}, "role_filters": {}, "calc_items": {}}',
             "s.json: missing key 'calc_formats'",
         ),
+        (
+            '{"measures": {}, "role_filters": {}, "calc_items": {}, '
+            '"calc_formats": {}}',
+            "s.json: missing key 'field_rows'",
+        ),
+        (snap(rows="[]"), "s.json: field_rows must be an object"),
+        (snap(rows='{"T.A": 1}'), f"s.json: field parameter row 'T.A' {NEEDS}"),
         (snap(items='{"T.A": 1}'), f"s.json: calculation item 'T.A' {NEEDS}"),
         (
             snap(formats='{"T.A": 1}'),
@@ -503,6 +515,7 @@ def test_parse_snapshot_accepts_the_good_shape() -> None:
         "role_filters": {"R on T": "b" * 64},
         "calc_items": {},
         "calc_formats": {},
+        "field_rows": {},
     }
 
 
@@ -513,6 +526,7 @@ def test_parse_snapshot_accepts_the_good_shape() -> None:
         (snap(filters='{"A": "' + HASH + '"}'), "role_filters"),
         (snap(items='{"A": "' + HASH + '"}'), "calc_items"),
         (snap(formats='{"A": "' + HASH + '"}'), "calc_formats"),
+        (snap(rows='{"A": "' + HASH + '"}'), "field_rows"),
     ],
 )
 def test_parse_snapshot_item_cap(
@@ -553,6 +567,8 @@ JSON_VALUES = st.recursive(
                     "calcGroups",
                     "calc_items",
                     "calc_formats",
+                    "fieldParameters",
+                    "field_rows",
                     "a",
                 ]
             ),

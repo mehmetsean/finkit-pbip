@@ -27,7 +27,7 @@ def copy_model(tmp_path: Path) -> Path:
 
 
 def test_the_copy_reads(tmp_path: Path) -> None:
-    assert len(read_model(copy_model(tmp_path)).tables) == 12
+    assert len(read_model(copy_model(tmp_path)).tables) == 13
 
 
 @pytest.mark.parametrize(
