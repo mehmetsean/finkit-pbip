@@ -3,6 +3,8 @@
 import json
 from typing import Any
 
+from finkit.readfile import cut
+
 
 class DuplicateKeyError(ValueError):
     pass
@@ -12,7 +14,7 @@ def _pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in pairs:
         if key in out:
-            raise DuplicateKeyError(f"duplicate key {ascii(key[:80])}")
+            raise DuplicateKeyError(f"duplicate key {ascii(cut(key))}")
         out[key] = value
     return out
 

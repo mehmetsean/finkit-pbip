@@ -24,7 +24,7 @@ from finkit.pbirread import (
     read_report,
     refuse,
 )
-from finkit.readfile import kind_of, plain, refuse_link
+from finkit.readfile import cut, kind_of, plain, refuse_link
 from finkit.tmdlread import read_model
 
 REPORT_FILE = "report.json"
@@ -139,7 +139,7 @@ def check_report(
             shown = (
                 "a .Report folder next to the model" if found is None else found.name
             )
-            raise refuse(f"{plain(shown[:80])}: report folder not found")
+            raise refuse(f"{plain(cut(shown))}: report folder not found")
         report = read_report(found)
         check_target(report, found, model)
         read_pbism(model)

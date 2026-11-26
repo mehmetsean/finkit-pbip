@@ -172,7 +172,7 @@ def test_a_refused_item_stops_the_check(work: tuple[Path, Path]) -> None:
     model, folder = work
     edit(model / FILE, "DATESYTD(DimDate[date])", "DATESMTD(DimDate[date])")
     message = (
-        "TimeCalc.tmdl: line 8: calculation expression is outside the grammar "
+        "tables/TimeCalc.tmdl: line 8: calculation expression is outside the grammar "
         "at position 30: 'DATESMTD(DimDate[date]))'"
     )
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):

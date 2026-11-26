@@ -370,7 +370,7 @@ def test_a_model_without_the_pbism_file_fails(work: Work) -> None:
             "semanticModel/definitionProperties/2.0.0",
             "definition.pbism: $schema: must be "
             f"'{PBISM_SCHEMA}', found "
-            f"'{PBISM_SCHEMA.replace('1.0.0', '2.0.0')[:80]}'",
+            f"'{PBISM_SCHEMA.replace('1.0.0', '2.0.0')[:76]} ...'",
         ),
     ],
 )

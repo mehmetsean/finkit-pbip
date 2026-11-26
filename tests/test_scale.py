@@ -18,6 +18,7 @@ from finkit.tmdlread import (
 )
 
 COUNT = 50_000
+PLANTED = 20_000
 LIMIT = 5.0
 
 
@@ -138,11 +139,14 @@ def quadratic_repeat(names: list[str]) -> str | None:
     return None
 
 
-def test_the_cpu_time_limit_still_catches_a_quadratic_search(
+def fastest(model: Model) -> float:
+    return min(seconds(lambda: check_unique(model)) for _ in range(3))
+
+
+def test_a_quadratic_search_is_far_slower_than_the_real_one(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    small = 5_000
-    model = Model(tuple(Table(f"T{i}", (), ()) for i in range(small)), ())
+    model = Model(tuple(Table(f"T{i}", (), ()) for i in range(PLANTED)), ())
+    real = fastest(model)
     monkeypatch.setattr(tmdlread, "_first_repeat", quadratic_repeat)
-    spent = seconds(lambda: check_unique(model))
-    assert spent * (COUNT / small) ** 2 > LIMIT
+    assert seconds(lambda: check_unique(model)) > 10 * real

@@ -9,6 +9,10 @@ TERM_RE = re.compile(r'\[([A-Za-z_][A-Za-z0-9_]*)\] = "([A-Za-z0-9_]+)"')
 JOINERS = ("&&", "||")
 
 
+def _cut(text: str, limit: int = 80) -> str:
+    return text if len(text) <= limit else text[: limit - 4] + " ..."
+
+
 @dataclass(frozen=True)
 class Filter:
     joiner: str
@@ -32,7 +36,7 @@ def parse_filter(text: str) -> Filter:
         terms = _terms(text, joiner)
         if terms is not None:
             return Filter(joiner, terms)
-    raise ValueError(f"filter is outside the grammar: {ascii(text[:80])}")
+    raise ValueError(f"filter is outside the grammar: {ascii(_cut(text))}")
 
 
 def matches(rule: Filter, row: Mapping[str, str]) -> bool:

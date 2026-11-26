@@ -301,7 +301,7 @@ def test_a_target_in_another_letter_case_is_accepted(tmp_path: Path) -> None:
 
 def test_a_long_target_is_cut(tmp_path: Path) -> None:
     model = copy_model(tmp_path, "[Budget]), 1)", f"[{'m' * 120}]), 1)")
-    shown = ascii(f"'DimStatementLine'[{'m' * 120}]"[:80])
+    shown = ascii(f"'DimStatementLine'[{'m' * 57} ...")
     with refused(
         f"field parameter 'MetricSelector': {shown} is not a measure of the model"
     ):
@@ -324,7 +324,7 @@ def test_a_relationship_to_the_table_is_refused(
     first = "relationship FactGL_account_id_DimAccount_account_id\n"
     model = copy_model(tmp_path, first, text + first, "relationships.tmdl")
     ends = {column: end, other: "DimDate.date"}
-    shown = ascii(f"{ends['fromColumn']} -> {ends['toColumn']}"[:80])
+    shown = ascii(f"{ends['fromColumn']} -> {ends['toColumn']}")
     with refused(
         f"relationship {shown}: a field parameter table cannot have a relationship"
     ):

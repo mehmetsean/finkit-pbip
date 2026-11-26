@@ -78,7 +78,7 @@ def test_dateadd_forms(amount: str, unit: str, months: int) -> None:
     ],
 )
 def test_other_time_filters_are_refused(inner: str) -> None:
-    with outside(30, ascii(f"{inner})"[:40])):
+    with outside(30, ascii(f"{inner})")):
         parse_calculation(f"CALCULATE({S}, {inner})")
 
 
@@ -93,7 +93,7 @@ def test_positions_and_rest_in_the_error() -> None:
         parse_calculation(f"{S} - {S}")
     with outside(30, "'DATESMTD(DimDate[date]))'"):
         parse_calculation(f"CALCULATE({S}, DATESMTD(DimDate[date]))")
-    with outside(1, "'CALCULATE(SUM(FactGL[amount_cents]), DAT'"):
+    with outside(1, "'CALCULATE(SUM(FactGL[amount_cents]), ...'"):
         parse_calculation(
             "CALCULATE(SUM(FactGL[amount_cents]), DATESYTD(DimDate[date]))"
         )
@@ -112,7 +112,7 @@ def test_positions_and_rest_in_the_error() -> None:
         (
             f"DIVIDE(DIVIDE({S}, {S}), {S})",
             8,
-            "DIVIDE(SELECTEDMEASURE(), SELECTEDMEASUR",
+            "DIVIDE(SELECTEDMEASURE(), SELECTEDME ...",
         ),
         (f"DIVIDE({S}, {S}))", 45, ")"),
         (f"DIVIDE({S}, {S}", 44, ""),
@@ -127,7 +127,7 @@ def test_other_expressions_are_refused(text: str, position: int, rest: str) -> N
 
 
 def test_the_size_limit_is_exact() -> None:
-    with outside(1, ascii("x" * 40)):
+    with outside(1, ascii("x" * 36 + " ...")):
         parse_calculation("x" * MAX_EXPRESSION)
     with fails(f"calculation expression is longer than {MAX_EXPRESSION} characters"):
         parse_calculation("x" * (MAX_EXPRESSION + 1))
@@ -144,7 +144,7 @@ def test_long_hostile_text_is_fast() -> None:
     start = time.process_time()
     for _ in range(200):
         for text, at in zip(texts, places, strict=True):
-            with outside(at, ascii(text[at - 1 : at + 39])):
+            with outside(at, ascii(text[at - 1 : at + 35] + " ...")):
                 parse_calculation(text)
     assert time.process_time() - start < 5
 
@@ -178,7 +178,7 @@ def test_other_format_strings_are_refused(text: str) -> None:
 def test_the_format_size_limit() -> None:
     with fails("format string is longer than 100 characters"):
         check_format_string("x" * 101)
-    with fails(f"format string is outside the grammar: {ascii('x' * 80)}"):
+    with fails(f"format string is outside the grammar: {ascii('x' * 76 + ' ...')}"):
         check_format_string("x" * 100)
 
 

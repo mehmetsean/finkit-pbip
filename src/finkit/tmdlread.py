@@ -11,6 +11,7 @@ from finkit.fieldparam import METADATA, parse_rows, refuse, shown_target
 from finkit.mquery import Query, check_queries, check_query
 from finkit.readfile import (
     FileTooLarge,
+    cut,
     find_file,
     kind_of,
     plain,
@@ -499,13 +500,13 @@ def _build(
     for item in items:
         if (item.kind, fold(item.name)) in seen:
             raise ValueError(
-                f"{plain(file)}: {item.kind} {ascii(item.name[:80])} appears twice"
+                f"{plain(file)}: {item.kind} {ascii(cut(item.name))} appears twice"
             )
         seen.add((item.kind, fold(item.name)))
         if item.kind == "measure":
             if not item.lines:
                 raise ValueError(
-                    f"{plain(file)}: measure {ascii(item.name[:80])} is empty"
+                    f"{plain(file)}: measure {ascii(cut(item.name))} is empty"
                 )
             measures.append(
                 Measure(
@@ -744,18 +745,18 @@ def check_unique(model: Model) -> None:
     ):
         again = _first_repeat(names)
         if again is not None:
-            raise ValueError(f"model: {label} {ascii(again[:80])} appears twice")
+            raise ValueError(f"model: {label} {ascii(cut(again))} appears twice")
     for table in model.tables:
         again = _first_repeat([c.name for c in table.columns])
         if again is not None:
             raise ValueError(
-                f"model: column {ascii(again[:80])} appears twice in "
-                f"{ascii(table.name[:80])}"
+                f"model: column {ascii(cut(again))} appears twice in "
+                f"{ascii(cut(table.name))}"
             )
 
 
 def _shown(text: str) -> str:
-    return ascii(text[:80])
+    return ascii(cut(text))
 
 
 def check_roles(model: Model) -> None:
@@ -929,10 +930,9 @@ def check_expressions(model: Model) -> None:
                 check_query(Query(label, part.source), shared)
 
 
-def _read_text(path: Path) -> tuple[str, int]:
-    name = plain(path.name)
+def _read_text(path: Path, name: str) -> tuple[str, int]:
     try:
-        raw = read_limited(find_file(path, True) or path, MAX_BYTES)
+        raw = read_limited(find_file(path, True, name) or path, MAX_BYTES)
         return raw.decode("utf-8").replace("\r\n", "\n"), len(raw)
     except FileTooLarge:
         raise ValueError(f"{name}: file is larger than {MAX_BYTES} bytes") from None
@@ -948,7 +948,7 @@ def _listing(folder: Path, limit: int | None = None) -> list[str]:
             return sorted(e.name for e in islice(entries, limit))
     except OSError as e:
         raise ValueError(
-            f"{plain(folder.name)}: could not list the folder ({e.strerror})"
+            f"{plain(cut(folder.name))}: could not list the folder ({e.strerror})"
         ) from None
 
 
@@ -959,11 +959,15 @@ def _unexpected(path: str) -> ValueError:
 
 
 class _Reading:
-    def __init__(self) -> None:
+    def __init__(self, root: Path) -> None:
+        self.root = root
         self.total = 0
 
+    def where(self, path: Path) -> str:
+        return plain(cut(path.relative_to(self.root).as_posix(), 200))
+
     def text(self, path: Path) -> str:
-        text, size = _read_text(path)
+        text, size = _read_text(path, self.where(path))
         self.total += size
         if self.total > MAX_TOTAL:
             raise ValueError(f"definition: more than {MAX_TOTAL} bytes in total")
@@ -973,7 +977,7 @@ class _Reading:
 def _check_top(definition: Path) -> None:
     for name in _listing(definition, len(TOP_FILES) + len(TOP_FOLDERS) + 1):
         if name not in TOP_FILES and name not in TOP_FOLDERS:
-            raise _unexpected(name[:80])
+            raise _unexpected(cut(name))
         if name in TOP_FOLDERS:
             refuse_link(definition / name)
 
@@ -984,7 +988,7 @@ def _names(folder: Path) -> list[str]:
         raise ValueError(f"{folder.name}: more than {MAX_FILES} files")
     for name in names:
         if not name.endswith(".tmdl"):
-            raise _unexpected(f"{folder.name}/{name[:80]}")
+            raise _unexpected(f"{folder.name}/{cut(name)}")
     return names
 
 
@@ -993,9 +997,11 @@ def _read_roles(folder: Path, reading: _Reading) -> list[Role]:
         return []
     roles = []
     for name in _names(folder):
-        role = parse_role(reading.text(folder / name), name)
+        path = folder / name
+        where = reading.where(path)
+        role = parse_role(reading.text(path), where)
         if role.name + ".tmdl" != name:
-            raise ValueError(f"{plain(name)}: role name {_shown(role.name)} differs")
+            raise ValueError(f"{where}: role name {_shown(role.name)} differs")
         roles.append(role)
     return roles
 
@@ -1003,15 +1009,15 @@ def _read_roles(folder: Path, reading: _Reading) -> list[Role]:
 def read_model(definition: Path) -> Model:
     refuse_link(definition)
     _check_top(definition)
-    reading = _Reading()
+    reading = _Reading(definition)
     folder = definition / "tables"
     tables = []
     for name in _names(folder):
-        table = parse_table(reading.text(folder / name), name)
+        path = folder / name
+        where = reading.where(path)
+        table = parse_table(reading.text(path), where)
         if table.name + ".tmdl" != name:
-            raise ValueError(
-                f"{plain(name)}: table name {ascii(table.name[:80])} differs"
-            )
+            raise ValueError(f"{where}: table name {ascii(cut(table.name))} differs")
         tables.append(table)
     relations = parse_relationships(
         reading.text(definition / "relationships.tmdl"), "relationships.tmdl"

@@ -3,7 +3,7 @@
 from pathlib import Path
 
 from finkit.jsonread import parse_json
-from finkit.readfile import FileTooLarge, find_file, plain, read_limited
+from finkit.readfile import FileTooLarge, cut, find_file, plain, read_limited
 from finkit.tables import TABLES
 
 ColumnMap = dict[str, dict[str, str]]
@@ -19,7 +19,7 @@ def parse_column_map(text: str, name: str) -> ColumnMap:
     result: ColumnMap = {}
     for table, columns in data.items():
         if table not in TABLES:
-            raise ValueError(f"{name}: unknown table {ascii(table[:80])}")
+            raise ValueError(f"{name}: unknown table {ascii(cut(table))}")
         if not isinstance(columns, dict):
             raise ValueError(f"{name}: table {table} must map to an object")
         known = {field for field, _ in TABLES[table]}
@@ -27,7 +27,7 @@ def parse_column_map(text: str, name: str) -> ColumnMap:
         for model_column, source in columns.items():
             if model_column not in known:
                 raise ValueError(
-                    f"{name}: table {table}: unknown column {ascii(model_column[:80])}"
+                    f"{name}: table {table}: unknown column {ascii(cut(model_column))}"
                 )
             if not isinstance(source, str) or source == "":
                 raise ValueError(

@@ -15,6 +15,10 @@ ROW_RE = re.compile(
 )
 
 
+def _cut(text: str, limit: int = 80) -> str:
+    return text if len(text) <= limit else text[: limit - 4] + " ..."
+
+
 @dataclass(frozen=True)
 class FieldRow:
     label: str
@@ -28,7 +32,7 @@ def refuse(message: str) -> ValueError:
 
 
 def shown_target(table: str, measure: str) -> str:
-    return ascii(f"'{table}'[{measure}]"[:80])
+    return ascii(_cut(f"'{table}'[{measure}]"))
 
 
 def row_text(row: FieldRow) -> str:
@@ -41,7 +45,7 @@ def _row(line: str, number: int, last: bool) -> FieldRow:
         raise refuse(f"{start} is longer than {MAX_LINE} characters")
     found = ROW_RE.fullmatch(line)
     if found is None:
-        raise refuse(f"{start} is outside the grammar: {ascii(line[:80])}")
+        raise refuse(f"{start} is outside the grammar: {ascii(_cut(line))}")
     label, table, measure, order, comma = found.groups()
     if len(label) > MAX_LABEL:
         raise refuse(f"{start}: label longer than {MAX_LABEL} characters")

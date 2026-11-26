@@ -207,7 +207,10 @@ def test_a_table_name_that_is_not_a_known_table_is_refused(
     files[name] = "x"
     result = small_run(files)
     assert result["ok"] is False
-    assert result["error"] == f"unknown table name {ascii(name[:80])}"
+    assert (
+        result["error"]
+        == f"unknown table name {ascii(name if len(name) <= 80 else name[:76] + ' ...')}"
+    )
     assert list(tmp_path.iterdir()) == []
 
 

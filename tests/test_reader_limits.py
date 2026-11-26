@@ -225,7 +225,7 @@ def test_a_mode_inside_the_rows_is_refused(tmp_path: Path) -> None:
     with pytest.raises(
         ValueError,
         match="^"
-        + re.escape("MetricSelector.tmdl: line 30: mode must come before source")
+        + re.escape("tables/MetricSelector.tmdl: line 30: mode must come before source")
         + "$",
     ):
         check_contract(model, folder)
@@ -659,7 +659,7 @@ def test_the_shipped_selector_with_an_unquoted_sort_column(tmp_path: Path) -> No
         ValueError,
         match="^"
         + re.escape(
-            "MetricSelector.tmdl: line 6: name 'MetricSelector Order' must be in single quotes"
+            "tables/MetricSelector.tmdl: line 6: name 'MetricSelector Order' must be in single quotes"
         )
         + "$",
     ):
@@ -800,7 +800,7 @@ def test_a_lookalike_measure_name_is_not_a_target(name: str, target: str) -> Non
 def test_a_row_target_must_be_printable_ascii(name: str, row: str) -> None:
     text = '{\n    ("A", ' + row.format(name) + ", 0)\n}"
     line = text.split("\n")[1]
-    shown = f"field parameter row 1 is outside the grammar: {ascii(line[:80])}"
+    shown = f"field parameter row 1 is outside the grammar: {ascii(line if len(line) <= 80 else line[:76] + ' ...')}"
     with fails(f"{shown}. {NOTE}"):
         parse_rows(text)
 

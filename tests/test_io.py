@@ -310,7 +310,7 @@ def test_bad_cents(tmp_path: Path, value: str) -> None:
     text = edit(AR_INVOICES, ",10000\n", f",{value}\n")
     message = (
         "ar_invoices.csv: line 2: column amount_cents: not an integer in cents: "
-        + ascii(value[:40])
+        + ascii(value if len(value) <= 40 else value[:36] + " ...")
     )
     fail(tmp_path, message, ar_invoices=text)
 

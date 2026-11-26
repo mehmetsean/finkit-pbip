@@ -255,8 +255,8 @@ def test_a_repeated_head_line_is_refused(
 @pytest.mark.parametrize(
     ("key", "shown"),
     [
-        ("k" * 100, "k" * 80),
-        ("\u00e9" * 100, "\\xe9" * 80),
+        ("k" * 100, "k" * 76 + " ..."),
+        ("\u00e9" * 100, "\\xe9" * 76 + " ..."),
     ],
 )
 def test_a_long_or_non_ascii_repeated_key_is_cut_and_escaped(

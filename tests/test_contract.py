@@ -14,6 +14,7 @@ from finkit.cli import main
 from finkit.contract import (
     MAX_PROBLEM,
     MAX_SHOWN,
+    MAX_TEXT,
     check_contract,
     contract_of,
     expression_hash,
@@ -263,7 +264,7 @@ def test_extra_text_after_a_measure_header_cannot_pass_the_gate(
         "measure Variance = [Actual] - [Budget]\n",
         "measure Variance = [Actual] - [Budget]\n\t\t\t+ 1\n",
     )
-    with fails("DimStatementLine.tmdl: line 22: unexpected text"):
+    with fails("tables/DimStatementLine.tmdl: line 22: unexpected text"):
         check_contract(model, folder)
 
 
@@ -284,7 +285,7 @@ def test_repeated_names_are_refused_not_hidden(work: tuple[Path, Path]) -> None:
     model, folder = work
     path = model / "tables" / "DimStatementLine.tmdl"
     edit(path, "\tmeasure Variance =", "\tmeasure Actual = 1\n\n\tmeasure Variance =")
-    with fails("DimStatementLine.tmdl: measure 'Actual' appears twice"):
+    with fails("tables/DimStatementLine.tmdl: measure 'Actual' appears twice"):
         check_contract(model, folder)
     with pytest.raises(
         ValueError, match="^" + re.escape("model: measure 'Actual' appears twice") + "$"
@@ -492,7 +493,7 @@ NEEDS = "needs a 64 digit lowercase hex hash"
         ),
         (
             snap(filters='{"' + "k" * 90 + '": 1}'),
-            f"s.json: role filter '{'k' * 80}' {NEEDS}",
+            f"s.json: role filter '{'k' * 76} ...' {NEEDS}",
         ),
         (snap()[:-1] + ', "x": 1}', "s.json: unknown key 'x'"),
         (
@@ -728,3 +729,22 @@ def test_a_long_snapshot_name_keeps_the_end_of_the_line(
     assert len(found) == 1
     assert found[0].endswith(end)
     assert len(found[0]) < MAX_PROBLEM
+
+
+@pytest.mark.parametrize(
+    ("extra", "end"),
+    [(0, "n" * 4), (1, " ...")],
+)
+def test_a_cut_snapshot_name_is_marked(
+    work: tuple[Path, Path], extra: int, end: str
+) -> None:
+    model, folder = work
+    path = folder / "dax_snapshot.json"
+    data = json.loads(path.read_text("utf-8"))
+    name = "n" * (MAX_TEXT + extra)
+    data["measures"][name] = "0" * 64
+    path.write_text(json.dumps(data), encoding="utf-8")
+    shown = "n" * (MAX_TEXT - 4) + end
+    assert check_contract(model, folder) == [
+        f"snapshot: measure {shown} is not in the model"
+    ]

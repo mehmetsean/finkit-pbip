@@ -1,3 +1,4 @@
+import os
 import re
 import shutil
 from pathlib import Path
@@ -70,7 +71,7 @@ def test_an_unexpected_folder_is_refused_when_empty(tmp_path: Path, path: str) -
 def test_a_folder_with_a_tmdl_name_is_refused(tmp_path: Path, path: str) -> None:
     target = copy_model(tmp_path)
     (target / path).mkdir()
-    with fails("x.tmdl: not a regular file"):
+    with fails(f"{path}: not a regular file"):
         read_model(target)
 
 
@@ -112,7 +113,7 @@ def test_an_extra_link_is_refused(tmp_path: Path) -> None:
 def test_a_hostile_name_is_escaped_and_cut(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     (target / "tables" / ("a\x1b" + "b" * 100)).write_text("x", encoding="utf-8")
-    with fails("tables/a\\x1b" + "b" * 78 + f": {EXTRA}"):
+    with fails("tables/a\\x1b" + "b" * 74 + f" ...: {EXTRA}"):
         read_model(target)
 
 
@@ -142,7 +143,7 @@ def test_two_relationship_names_are_accepted() -> None:
 
 def test_a_long_repeated_relationship_name_is_cut() -> None:
     name = "r" * 100
-    shown = "r" * 80
+    shown = "r" * 76 + " ..."
     with fails(f"r.tmdl: line 5: relationship '{shown}' appears twice"):
         parse_relationships(relation(name, "a") + relation(name, "b"), "r.tmdl")
 
@@ -195,7 +196,7 @@ def test_a_dot_file_in_the_tables_folder_is_refused(tmp_path: Path) -> None:
 def test_a_long_top_level_name_is_cut_at_80_characters(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     (target / ("n" * 81)).write_text("x", encoding="utf-8")
-    with fails("n" * 80 + f": {EXTRA}"):
+    with fails("n" * 76 + f" ...: {EXTRA}"):
         read_model(target)
 
 
@@ -203,3 +204,36 @@ def test_a_second_data_category_with_another_value_is_refused() -> None:
     text = "table T\n\tdataCategory: Time\n\tdataCategory: Other\n"
     with fails("T.tmdl: line 3: dataCategory appears twice"):
         parse_table(text, "T.tmdl")
+
+
+@pytest.mark.parametrize("path", ["tables/DimDate.tmdl", "roles/x.tmdl"])
+@pytest.mark.parametrize(
+    ("kind", "message"),
+    [
+        ("link", "is a symbolic link, not read"),
+        ("pipe", "not a regular file"),
+        ("bytes", "not valid UTF-8"),
+    ],
+)
+def test_a_bad_file_is_named_by_its_relative_path(
+    tmp_path: Path, path: str, kind: str, message: str
+) -> None:
+    target = copy_model(tmp_path)
+    bad = target / path
+    bad.parent.mkdir(exist_ok=True)
+    bad.unlink(missing_ok=True)
+    if kind == "link":
+        bad.symlink_to(tmp_path / "gone")
+    elif kind == "pipe":
+        os.mkfifo(bad)
+    else:
+        bad.write_bytes(b"\xff")
+    with fails(f"{path}: {message}"):
+        read_model(target)
+
+
+def test_a_parse_error_names_the_relative_path(tmp_path: Path) -> None:
+    target = copy_model(tmp_path)
+    (target / "tables" / "x.tmdl").write_text("nothing\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="^" + re.escape("tables/x.tmdl: ")):
+        read_model(target)

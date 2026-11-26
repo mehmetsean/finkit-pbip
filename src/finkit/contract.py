@@ -9,6 +9,7 @@ from finkit.fieldparam import parse_rows, row_text
 from finkit.jsonread import parse_json
 from finkit.readfile import (
     FileTooLarge,
+    cut,
     find_file,
     plain,
     read_limited,
@@ -258,14 +259,8 @@ def contract_texts(model: Model) -> dict[str, str]:
     return texts
 
 
-def cut_line(text: str) -> str:
-    if len(text) <= MAX_PROBLEM:
-        return text
-    return text[: MAX_PROBLEM - 4] + " ..."
-
-
 def first_lines(lines: list[str], label: str, end: str = "") -> list[str]:
-    found = [cut_line(plain(x)) + end for x in lines[:MAX_SHOWN]]
+    found = [cut(plain(x), MAX_PROBLEM) + end for x in lines[:MAX_SHOWN]]
     if len(lines) > MAX_SHOWN:
         more = len(lines) - MAX_SHOWN
         found.append(f"{label}: {more} more differences not shown{end}")
@@ -280,7 +275,7 @@ def _object(data: object, name: str, keys: tuple[str, ...]) -> dict[str, object]
             raise ValueError(f"{name}: missing key {ascii(key)}")
     for key in data:
         if key not in keys:
-            raise ValueError(f"{name}: unknown key {ascii(key[:80])}")
+            raise ValueError(f"{name}: unknown key {ascii(cut(key))}")
     return data
 
 
@@ -318,7 +313,7 @@ def parse_snapshot(text: str, name: str) -> dict[str, dict[str, str]]:
         for key, value in items.items():
             if not isinstance(value, str) or HASH_RE.fullmatch(value) is None:
                 raise ValueError(
-                    f"{name}: {label} {ascii(key[:80])} needs a 64 digit "
+                    f"{name}: {label} {ascii(cut(key))} needs a 64 digit "
                     "lowercase hex hash"
                 )
             result[part][key] = value
@@ -358,7 +353,7 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
     now = snapshots_of(model)
     for part, label in SNAPSHOT_PARTS:
         for name in sorted(set(snapshot[part]) | set(now[part])):
-            shown = plain(name)[:MAX_TEXT]
+            shown = cut(plain(name), MAX_TEXT)
             if name not in now[part]:
                 problems.append(f"snapshot: {label} {shown} is not in the model")
             elif name not in snapshot[part]:

@@ -3,12 +3,14 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from finkit.readfile import cut
+
 Cell = str | int | None
 Row = tuple[Cell, ...]
 
 
 def _shown(text: str) -> str:
-    return ascii(text[:80])
+    return ascii(cut(text))
 
 
 @dataclass(frozen=True)

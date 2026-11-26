@@ -395,7 +395,7 @@ def test_role_name_errors(small: Small) -> None:
         visible(MODEL, tables, ("Payables", "payables"))
     with fails("role 'None' is not in the model"):
         reach(MODEL, "None")
-    with fails("role '\\x1b" + "n" * 79 + "' is not in the model"):
+    with fails("role '\\x1b" + "n" * 75 + " ...' is not in the model"):
         reach(MODEL, "\x1b" + "n" * 200)
     with fails("filter is outside the grammar: 'TRUE()'"):
         visible(two(Role("R", (Permission("A", "TRUE()"),))), TWO, ("R",))

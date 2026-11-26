@@ -6,6 +6,7 @@ from pathlib import Path
 
 from finkit.colmap import parse_column_map
 from finkit.io import load_bridge, load_inputs, load_layout, load_statement_map
+from finkit.readfile import cut
 from finkit.reference import reference
 from finkit.tables import TABLES
 
@@ -33,7 +34,7 @@ def _run(
 ) -> dict[str, object]:
     for name in files:
         if name not in TABLES:
-            return _empty(f"unknown table name {ascii(name[:80])}")
+            return _empty(f"unknown table name {ascii(cut(name))}")
     cmap = None
     if column_map.strip():
         try:
@@ -88,7 +89,7 @@ def run_local(
     except UnicodeEncodeError:
         result = _empty("text is not valid UTF-8")
     except (ValueError, OSError) as e:
-        result = _empty(str(e)[:400])
+        result = _empty(cut(str(e), 400))
     return json.dumps(result)
 
 

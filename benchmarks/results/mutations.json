@@ -85,12 +85,12 @@
   [
    "syntax error-2",
    "parse",
-   "FactGL.tmdl: line 1: expected a table line"
+   "tables/FactGL.tmdl: line 1: expected a table line"
   ],
   [
    "syntax error-3",
    "parse",
-   "FactAROpen.tmdl: line 56: unexpected text"
+   "tables/FactAROpen.tmdl: line 56: unexpected text"
   ],
   [
    "syntax error-4",

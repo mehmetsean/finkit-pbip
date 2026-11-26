@@ -615,12 +615,12 @@ def test_an_unreadable_file_and_folder_are_clean_errors(
 def test_a_long_hostile_value_is_cut_and_escaped(folder: Path) -> None:
     value = "\u202e\n" * 5000
     edit(folder, AMOUNTS, put("visual", "visualType", value=value))
-    refused(folder, f"{AT}: visual type {ascii(value[:80])} is not accepted")
+    refused(folder, f"{AT}: visual type {ascii(value[:76] + ' ...')} is not accepted")
 
 
 def test_a_long_message_is_cut_before_the_note() -> None:
     made = str(pbirread.refuse("x" * 5000))
-    assert made == "x" * MAX_MESSAGE + f". {NOTE}"
+    assert made == "x" * (MAX_MESSAGE - 4) + f" .... {NOTE}"
 
 
 JSON = st.recursive(

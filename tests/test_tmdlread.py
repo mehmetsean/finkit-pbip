@@ -218,14 +218,14 @@ def test_read_model_checks_the_table_name_against_the_file(tmp_path: Path) -> No
         path.read_text(encoding="utf-8").replace("table FactGL", "table X", 1),
         encoding="utf-8",
     )
-    with fails("FactGL.tmdl: table name 'X' differs"):
+    with fails("tables/FactGL.tmdl: table name 'X' differs"):
         read_model(target)
 
 
 def test_read_model_rejects_bad_bytes(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     (target / "tables" / "FactGL.tmdl").write_bytes(b"table FactGL\n\xff\n")
-    with fails("FactGL.tmdl: not valid UTF-8"):
+    with fails("tables/FactGL.tmdl: not valid UTF-8"):
         read_model(target)
 
 
@@ -234,7 +234,7 @@ def test_read_model_rejects_a_large_file(
 ) -> None:
     target = copy_model(tmp_path)
     monkeypatch.setattr(tmdlread, "MAX_BYTES", 100)
-    with fails("BridgeLeaf.tmdl: file is larger than 100 bytes"):
+    with fails("tables/BridgeLeaf.tmdl: file is larger than 100 bytes"):
         read_model(target)
 
 
@@ -270,13 +270,13 @@ def test_read_model_never_raises_other_errors_with_random_modes(
 def test_read_model_rejects_a_folder_named_like_a_table(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     (target / "tables" / "Extra.tmdl").mkdir()
-    with fails("Extra.tmdl: not a regular file"):
+    with fails("tables/Extra.tmdl: not a regular file"):
         read_model(target)
 
 
 def test_long_names_are_cut_in_messages() -> None:
     name = "N" * 100
-    with fails(f"x.tmdl: measure '{'N' * 80}' is empty"):
+    with fails(f"x.tmdl: measure '{'N' * 76} ...' is empty"):
         parse_table(f"table T\n\n\tmeasure {name} =\n\t\tformatString: 0\n", "x.tmdl")
 
 
@@ -389,7 +389,9 @@ def test_a_lone_carriage_return_is_refused(tmp_path: Path) -> None:
     path.write_bytes(path.read_bytes().replace(b"\n", b"\r\r\n", 1))
     with pytest.raises(
         ValueError,
-        match="^" + re.escape("DimVendor.tmdl: line 1: expected a table line") + "$",
+        match="^"
+        + re.escape("tables/DimVendor.tmdl: line 1: expected a table line")
+        + "$",
     ):
         read_model(target)
 
@@ -500,7 +502,7 @@ def test_a_bom_in_a_file_is_refused_with_a_line_number(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     path = target / "tables" / "DimVendor.tmdl"
     path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
-    with fails("DimVendor.tmdl: line 1: expected a table line"):
+    with fails("tables/DimVendor.tmdl: line 1: expected a table line"):
         read_model(target)
 
 

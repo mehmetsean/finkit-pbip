@@ -3,6 +3,8 @@
 import re
 from dataclasses import dataclass
 
+from finkit.readfile import cut
+
 MAX_TEXT = 20_000
 MAX_STEPS = 200
 MAX_QUERIES = 200
@@ -61,7 +63,7 @@ class Token:
 
 
 def _shown(text: str) -> str:
-    return ascii(text[:80])
+    return ascii(cut(text))
 
 
 def _fail(name: str, message: str) -> ValueError:
@@ -93,7 +95,7 @@ def tokens(text: str, name: str) -> list[Token]:
         elif c == "#":
             word = HASH_RE.match(text, i)
             if word is None or word.group() not in HASH_WORDS:
-                raise _fail(name, f"{_shown(text[i : i + 12])} is not accepted")
+                raise _fail(name, f"{_shown(cut(text[i:], 12))} is not accepted")
             found.append(Token("hash", word.group()))
             i = word.end()
         elif c in MARKS:

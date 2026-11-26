@@ -28,6 +28,10 @@ DATEADD_RE = re.compile(
 )
 
 
+def _cut(text: str, limit: int = 80) -> str:
+    return text if len(text) <= limit else text[: limit - 4] + " ..."
+
+
 @dataclass(frozen=True)
 class Term:
     window: str
@@ -48,7 +52,7 @@ class _Reader:
         self.at = 0
 
     def fail(self) -> ValueError:
-        rest = ascii(self.text[self.at : self.at + 40])
+        rest = ascii(_cut(self.text[self.at :], 40))
         return ValueError(
             f"calculation expression is outside the grammar at position "
             f"{self.at + 1}: {rest}"
@@ -118,4 +122,4 @@ def check_format_string(text: str) -> None:
     if len(text) > MAX_FORMAT:
         raise ValueError(f"format string is longer than {MAX_FORMAT} characters")
     if text not in FORMAT_STRINGS:
-        raise ValueError(f"format string is outside the grammar: {ascii(text[:80])}")
+        raise ValueError(f"format string is outside the grammar: {ascii(_cut(text))}")

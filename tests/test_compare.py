@@ -269,7 +269,7 @@ def test_blank_lines_are_skipped() -> None:
 
 def test_a_long_key_is_cut_in_the_message() -> None:
     text = csv_text([["Nope" + "x" * 200, "A", "2025-01", "1"]])
-    cut = "Nope" + "x" * 76
+    cut = "Nope" + "x" * 72 + " ..."
     with pytest.raises(
         ValueError, match="^" + re.escape(f"x: line 2: unknown measure {cut}") + "$"
     ):

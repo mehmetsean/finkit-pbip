@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 from finkit.compare import Files, Values, expected_values
 from finkit.fieldparam import parse_rows
+from finkit.readfile import cut
 from finkit.tmdlread import (
     Model,
     check_field_parameters,
@@ -28,7 +29,7 @@ class Choice:
 
 
 def _cut(text: str) -> str:
-    return ascii(text[:80])
+    return ascii(cut(text))
 
 
 def series_of(

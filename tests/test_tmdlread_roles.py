@@ -224,7 +224,7 @@ def test_a_ref_role_line_is_refused_in_the_database_file() -> None:
 def test_the_role_name_must_match_the_file_name(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     add_role(target, "Other", TEXT)
-    with fails("Other.tmdl: role name 'Clerk' differs"):
+    with fails("roles/Other.tmdl: role name 'Clerk' differs"):
         read_model(target)
 
 
@@ -242,17 +242,17 @@ def test_a_linked_or_broken_role_file_is_refused(tmp_path: Path) -> None:
     outside.write_text(TEXT, encoding="utf-8")
     (target / "roles" / "Clerk.tmdl").unlink()
     (target / "roles" / "Clerk.tmdl").symlink_to(outside)
-    with fails("Clerk.tmdl: is a symbolic link, not read"):
+    with fails("roles/Clerk.tmdl: is a symbolic link, not read"):
         read_model(target)
     target = copy_model(tmp_path / "b")
     add_role(target, "Clerk", TEXT)
     (target / "roles" / "Clerk.tmdl").write_bytes(b"role Clerk\n\xff\n")
-    with fails("Clerk.tmdl: not valid UTF-8"):
+    with fails("roles/Clerk.tmdl: not valid UTF-8"):
         read_model(target)
     target = copy_model(tmp_path / "c")
     (target / "roles").mkdir()
     (target / "roles" / "Clerk.tmdl").mkdir()
-    with fails("Clerk.tmdl: not a regular file"):
+    with fails("roles/Clerk.tmdl: not a regular file"):
         read_model(target)
 
 
@@ -337,7 +337,7 @@ def test_check_roles_on_models_built_in_code() -> None:
 def test_hostile_names_are_cut_and_escaped() -> None:
     name = "\x1b\u202e" + "N" * 200
     role = Role(name, (Permission(name, "FALSE()"),))
-    shown = "'\\x1b\\u202e" + "N" * 78 + "'"
+    shown = "'\\x1b\\u202e" + "N" * 74 + " ...'"
     with fails(f"role {shown}: table {shown} is not in the model"):
         check_roles(Model((T,), (), roles=(role,)))
 

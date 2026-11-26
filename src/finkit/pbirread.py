@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from finkit.jsonread import parse_json
-from finkit.readfile import FileTooLarge, find_file, kind_of, plain, read_limited
+from finkit.readfile import FileTooLarge, cut, find_file, kind_of, plain, read_limited
 from finkit.tmdlread import Model, Table, fold, is_field
 
 NOTE = "The report was not opened in Power BI Desktop or the service"
@@ -93,11 +93,11 @@ class Report:
 
 
 def refuse(message: str) -> ValueError:
-    return ValueError(f"{message[:MAX_MESSAGE]}. {NOTE}")
+    return ValueError(f"{cut(message, MAX_MESSAGE)}. {NOTE}")
 
 
 def _cut(value: object) -> str:
-    return ascii(value[:80]) if isinstance(value, str) else type(value).__name__
+    return ascii(cut(value)) if isinstance(value, str) else type(value).__name__
 
 
 def _object(value: object, where: str, keys: tuple[str, ...]) -> dict[str, Any]:
@@ -206,7 +206,7 @@ def _roles(
                 raise refuse(f"{at}: a {field.kind} is not accepted here")
             ref = (field.table.lower(), field.name.lower())
             if ref in refs:
-                shown = ascii(f"{field.table}[{field.name}]"[:80])
+                shown = ascii(cut(f"{field.table}[{field.name}]"))
                 raise refuse(f"{at}: field {shown} appears twice")
             refs.add(ref)
             for key, value in (
@@ -374,11 +374,11 @@ class _Reading:
         self.total = 0
 
     def where(self, path: Path) -> str:
-        return plain(path.relative_to(self.root).as_posix()[:200])
+        return plain(cut(path.relative_to(self.root).as_posix(), 200))
 
     def label(self, path: Path) -> str:
         if path == self.root:
-            return plain(path.name[:80])
+            return plain(cut(path.name))
         return self.where(path)
 
     def folder(self, path: Path) -> None:
@@ -398,7 +398,7 @@ class _Reading:
                 for entry in entries:
                     if allowed is not None and entry.name not in allowed:
                         raise refuse(
-                            f"{self.where(path / entry.name[:80])}: not an expected "
+                            f"{self.where(path / cut(entry.name))}: not an expected "
                             "file or folder of the report"
                         )
                     names.append(entry.name)
@@ -420,10 +420,7 @@ class _Reading:
     def data(self, path: Path) -> object:
         where = self.where(path)
         try:
-            try:
-                find_file(path, True)
-            except ValueError as e:
-                raise refuse(f"{where}: {str(e).split(': ', 1)[1]}") from None
+            find_file(path, True, where)
             raw = read_limited(path, MAX_BYTES)
             self.total += len(raw)
             if self.total > MAX_TOTAL:
@@ -518,7 +515,7 @@ def read_report(root: Path) -> Report:
     if differ:
         raise refuse(
             "definition/pages/pages.json: pageOrder differs from the page folders "
-            f"at {ascii(differ[0][:80])}"
+            f"at {ascii(cut(differ[0]))}"
         )
     found = tuple(_page_folder(reading, pages / name) for name in order)
     _unique([v.name for p in found for v in p.visuals], "visual name")
@@ -538,7 +535,7 @@ def read_report(root: Path) -> Report:
 
 def _check_field(field: Field, tables: dict[str, Table], where: str) -> None:
     table = tables.get(fold(field.table))
-    shown = ascii(f"{field.table}[{field.name}]"[:80])
+    shown = ascii(cut(f"{field.table}[{field.name}]"))
     if table is None:
         raise refuse(f"{where}: table of {shown} is not in the model")
     if table.group is not None or is_field(table):

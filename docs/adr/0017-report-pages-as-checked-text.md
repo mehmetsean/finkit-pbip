@@ -26,7 +26,7 @@ Left out:
 
 Consequences:
 
-- With `--contract` or `--report`, `finkit check` reads the report, fails on a table, column or measure that the model does not have or hides, and with `--contract` compares the pages, visuals, positions, titles, alt text and field bindings with contract/report.json. Without both options it prints `report: not checked`, so a report saved in a form the reader refuses does not stop the model file check. Every report failure message says that the report was not opened, and a cut difference line still ends with those words. Tests: tests/test_pbirread.py and tests/test_pbircontract.py.
+- With `--contract` or `--report`, `finkit check` reads the report, fails on a table, column or measure that the model does not have or hides, and with `--contract` compares the pages, visuals, positions, titles, alt text and field bindings with contract/report.json. With neither option it prints `report: not checked`, so a report saved in a form the reader refuses does not stop the model file check. Every report failure message says that the report was not opened, and a cut difference line still ends with those words. Tests: tests/test_pbirread.py and tests/test_pbircontract.py.
 - A form that Power BI writes and the reader does not know (a sort, a filter on a visual, formatting) is refused until the reader and its tests grow in the same change. A file saved by Power BI Desktop is not expected to pass as it is.
 - The names `tableEx`, `clusteredColumnChart`, `slicer`, `Values`, `Category` and `Y` are free text in the schemas, so nothing here shows that they are right.
 - definition.pbism holds the two required keys of its schema. The reader pins it. No program of Microsoft has read it here.

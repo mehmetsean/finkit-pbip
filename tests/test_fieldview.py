@@ -275,11 +275,15 @@ def test_every_shipped_label_has_a_series() -> None:
         ("FactGL", "Actual", "table 'FactGL' is not a field parameter in the model"),
         ("MetricSelector", "actual", "label 'actual' is not in 'MetricSelector'"),
         ("MetricSelector", "", "label '' is not in 'MetricSelector'"),
-        ("x" * 100, "a", f"table '{'x' * 80}' is not a field parameter in the model"),
+        (
+            "x" * 100,
+            "a",
+            f"table '{'x' * 76} ...' is not a field parameter in the model",
+        ),
         (
             "MetricSelector",
             "\x1b" + "y" * 100,
-            f"label '\\x1b{'y' * 79}' is not in 'MetricSelector'",
+            f"label '\\x1b{'y' * 75} ...' is not in 'MetricSelector'",
         ),
     ],
 )

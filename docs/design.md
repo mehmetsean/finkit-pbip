@@ -123,7 +123,7 @@ Options: no group; any DAX with only a hash; an engine in CI; or a small grammar
 Chosen design:
 
 - `src/finkit/calcgroup.py` holds the grammar: `parse_calculation` turns the text into a first term, an optional subtracted term and an optional divisor, and refuses everything else; `check_format_string` accepts a fixed list. It imports nothing from the rest of the package.
-- `src/finkit/tmdlread.py` reads the `calculationGroup` block of a table into CalcGroup and CalcItem values and runs both checks with the file name and line number. `check_calc_groups` checks the columns of the group table, the precedence values, the `discourageImplicitMeasures` line and every column that an item names.
+- `src/finkit/tmdlread.py` reads the `calculationGroup` block of a table into CalcGroup and CalcItem values and runs both checks with the file path and line number. `check_calc_groups` checks the columns of the group table, the precedence values, the `discourageImplicitMeasures` line and every column that an item names.
 - `src/finkit/contract.py` adds one line for the group and one for each item to contract/model.json, and one hash for each item and each format string to contract/dax_snapshot.json.
 - `src/finkit/calcview.py` has `apply_item`, which parses the text of the model again and applies it to a series keyed by month.
 

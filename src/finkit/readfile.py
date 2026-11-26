@@ -18,6 +18,12 @@ def plain(text: str) -> str:
     return "".join(keep)
 
 
+def cut(text: str, limit: int = 80) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: limit - 4] + " ..."
+
+
 def kind_of(path: Path, follow: bool = False) -> str:
     try:
         mode = path.stat().st_mode if follow else path.lstat().st_mode
@@ -36,11 +42,11 @@ def kind_of(path: Path, follow: bool = False) -> str:
 
 def refuse_link(path: Path) -> None:
     if kind_of(path) == "link":
-        raise ValueError(f"{plain(path.name[:80])}: is a symbolic link, not read")
+        raise ValueError(f"{plain(cut(path.name))}: is a symbolic link, not read")
 
 
-def find_file(path: Path, required: bool) -> Path | None:
-    shown = plain(path.name)
+def find_file(path: Path, required: bool, label: str = "") -> Path | None:
+    shown = label or plain(path.name)
     kind = kind_of(path)
     if kind == "link":
         raise ValueError(f"{shown}: is a symbolic link, not read")

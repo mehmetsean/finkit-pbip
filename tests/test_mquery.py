@@ -231,14 +231,14 @@ def test_the_text_length_and_step_limits_sit_at_the_edge() -> None:
 
 def test_a_hostile_name_in_an_error_is_cut_and_escaped() -> None:
     hostile = "a\u202e\x07" + "b" * 200
-    shown = ascii(hostile[:80])
+    shown = ascii(hostile[:76] + " ...")
     assert "\\u202e" in shown and "\\x07" in shown
     with fails(f"query {shown}: the name is not accepted"):
         check_queries((Query(hostile, GOOD),), ())
 
 
 def test_a_hostile_word_in_the_text_is_cut_and_escaped() -> None:
-    with fails(f"query 'Q': step 'A': {ascii('X' * 80)} is not defined"):
+    with fails(f"query 'Q': step 'A': {ascii('X' * 76 + ' ...')} is not defined"):
         check("let A = " + "X" * 300 + " in A")
     with fails("query 'Q': character '\\u202e' is not accepted"):
         check("let A = 1\u202e in A")
