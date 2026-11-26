@@ -33,7 +33,7 @@ TEXT = """role Clerk
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def test_parse_role_by_hand() -> None:
@@ -64,7 +64,7 @@ BAD_FILTER = "x.tmdl: line 3: filter is outside the grammar: "
         ("role 'My Role'\n", "x.tmdl: line 1: expected a role line"),
         ("role 1R\n", "x.tmdl: line 1: expected a role line"),
         ("role R \n", "x.tmdl: line 1: expected a role line"),
-        ("﻿role R\n", "x.tmdl: line 1: expected a role line"),
+        ("\ufeffrole R\n", "x.tmdl: line 1: expected a role line"),
         ("role R", "x.tmdl: line 2: expected modelPermission: read"),
         ("role R\n", "x.tmdl: line 2: expected modelPermission: read"),
         ("role R\n\n", "x.tmdl: line 2: expected modelPermission: read"),
@@ -335,13 +335,11 @@ def test_check_roles_on_models_built_in_code() -> None:
 
 
 def test_hostile_names_are_cut_and_escaped() -> None:
-    name = "\x1b‮" + "N" * 200
+    name = "\x1b\u202e" + "N" * 200
     role = Role(name, (Permission(name, "FALSE()"),))
-    with fails(": table ") as caught:
-        check_roles(Model((T,), (), roles=(role,)))
-    message = str(caught.value)
     shown = "'\\x1b\\u202e" + "N" * 78 + "'"
-    assert message == f"role {shown}: table {shown} is not in the model"
+    with fails(f"role {shown}: table {shown} is not in the model"):
+        check_roles(Model((T,), (), roles=(role,)))
 
 
 @settings(max_examples=40)

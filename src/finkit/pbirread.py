@@ -19,6 +19,7 @@ MAX_NAME = 100
 MAX_TITLE = 80
 MAX_ALT = 250
 MAX_SIDE = 4000
+MAX_MESSAGE = 1000
 
 SCHEMAS = "https://developer.microsoft.com/json-schemas/fabric/item/report/"
 PBIR_SCHEMA = SCHEMAS + "definitionProperties/2.0.0/schema.json"
@@ -27,7 +28,12 @@ REPORT_SCHEMA = SCHEMAS + "definition/report/3.3.0/schema.json"
 PAGES_SCHEMA = SCHEMAS + "definition/pagesMetadata/1.1.0/schema.json"
 PAGE_SCHEMA = SCHEMAS + "definition/page/2.1.0/schema.json"
 VISUAL_SCHEMA = SCHEMAS + "definition/visualContainer/2.13.0/schema.json"
+PBISM_SCHEMA = (
+    "https://developer.microsoft.com/json-schemas/fabric/item/semanticModel/"
+    "definitionProperties/1.0.0/schema.json"
+)
 PBIR_VERSION = "4.0"
+PBISM_VERSION = "4.0"
 DEFINITION_VERSION = "2.0.0"
 
 NAME_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,49}")
@@ -87,7 +93,7 @@ class Report:
 
 
 def refuse(message: str) -> ValueError:
-    return ValueError(f"{message}. {NOTE}")
+    return ValueError(f"{message[:MAX_MESSAGE]}. {NOTE}")
 
 
 def _cut(value: object) -> str:
@@ -190,6 +196,7 @@ def _roles(
     )
     found = []
     refs: set[tuple[str, str]] = set()
+    used: dict[str, set[str]] = {"queryRef": set(), "nativeQueryRef": set()}
     for role, kinds, most in rules:
         at = f"{where}: role {role}"
         items = _object(state[role], at, ("projections",))["projections"]
@@ -202,6 +209,13 @@ def _roles(
                 shown = ascii(f"{field.table}[{field.name}]"[:80])
                 raise refuse(f"{at}: field {shown} appears twice")
             refs.add(ref)
+            for key, value in (
+                ("queryRef", f"{field.table}.{field.name}"),
+                ("nativeQueryRef", field.name),
+            ):
+                if value.lower() in used[key]:
+                    raise refuse(f"{at}: {key} {_cut(value)} appears twice")
+                used[key].add(value.lower())
         found.append((role, fields))
     return tuple(found)
 
@@ -362,38 +376,43 @@ class _Reading:
     def where(self, path: Path) -> str:
         return plain(path.relative_to(self.root).as_posix()[:200])
 
+    def label(self, path: Path) -> str:
+        if path == self.root:
+            return plain(path.name[:80])
+        return self.where(path)
+
     def folder(self, path: Path) -> None:
         kind = kind_of(path)
         if kind == "link":
-            raise refuse(f"{plain(path.name[:80])}: is a symbolic link, not read")
+            raise refuse(f"{self.label(path)}: is a symbolic link, not read")
         if kind != "folder":
-            raise refuse(f"{plain(path.name[:80])}: report folder not found")
+            raise refuse(f"{self.label(path)}: report folder not found")
 
-    def names(self, path: Path, limit: int) -> list[str]:
+    def names(
+        self, path: Path, limit: int, allowed: tuple[str, ...] | None = None
+    ) -> list[str]:
         self.folder(path)
         try:
             with os.scandir(path) as entries:
                 names = []
                 for entry in entries:
+                    if allowed is not None and entry.name not in allowed:
+                        raise refuse(
+                            f"{self.where(path / entry.name[:80])}: not an expected "
+                            "file or folder of the report"
+                        )
                     names.append(entry.name)
                     if len(names) > limit:
-                        raise refuse(
-                            f"{plain(path.name[:80])}: more than {limit} entries"
-                        )
+                        raise refuse(f"{self.label(path)}: more than {limit} entries")
         except OSError as e:
             raise refuse(
-                f"{plain(path.name[:80])}: could not list the folder ({e.strerror})"
+                f"{self.label(path)}: could not list the folder ({e.strerror})"
             ) from None
         return sorted(names)
 
     def exact(self, path: Path, wanted: tuple[str, ...], optional: str = "") -> None:
-        names = self.names(path, len(wanted) + 1)
-        for name in names:
-            if name not in wanted and name != optional:
-                raise refuse(
-                    f"{self.where(path / name[:80])}: not an expected file or "
-                    "folder of the report"
-                )
+        allowed = (*wanted, optional) if optional else wanted
+        names = self.names(path, len(allowed), allowed)
         for name in wanted:
             if name not in names:
                 raise refuse(f"{self.where(path / name)}: is missing")
@@ -401,7 +420,11 @@ class _Reading:
     def data(self, path: Path) -> object:
         where = self.where(path)
         try:
-            raw = read_limited(find_file(path, True) or path, MAX_BYTES)
+            try:
+                find_file(path, True)
+            except ValueError as e:
+                raise refuse(f"{where}: {str(e).split(': ', 1)[1]}") from None
+            raw = read_limited(path, MAX_BYTES)
             self.total += len(raw)
             if self.total > MAX_TOTAL:
                 raise refuse(f"report: more than {MAX_TOTAL} bytes in total")
@@ -416,6 +439,13 @@ class _Reading:
             if str(e).endswith(NOTE):
                 raise
             raise refuse(str(e)) from None
+
+
+def read_pbism(model: Path) -> None:
+    where = "definition.pbism"
+    top = _object(_Reading(model).data(model / where), where, ("$schema", "version"))
+    _same(top["$schema"], PBISM_SCHEMA, f"{where}: $schema")
+    _same(top["version"], PBISM_VERSION, f"{where}: version")
 
 
 def _page_folder(reading: _Reading, folder: Path) -> Page:
@@ -457,33 +487,39 @@ def read_report(root: Path) -> Report:
     reading.exact(definition, ("pages", "report.json", "version.json"))
     version = _object(
         reading.data(definition / "version.json"),
-        "version.json",
+        "definition/version.json",
         ("$schema", "version"),
     )
-    _same(version["$schema"], VERSION_SCHEMA, "version.json: $schema")
-    _same(version["version"], DEFINITION_VERSION, "version.json: version")
+    _same(version["$schema"], VERSION_SCHEMA, "definition/version.json: $schema")
+    _same(version["version"], DEFINITION_VERSION, "definition/version.json: version")
     body = _object(
         reading.data(definition / "report.json"),
-        "report.json",
+        "definition/report.json",
         ("$schema", "themeCollection"),
     )
-    _same(body["$schema"], REPORT_SCHEMA, "report.json: $schema")
-    _object(body["themeCollection"], "report.json: themeCollection", ())
+    _same(body["$schema"], REPORT_SCHEMA, "definition/report.json: $schema")
+    _object(body["themeCollection"], "definition/report.json: themeCollection", ())
     pages = definition / "pages"
     names = reading.names(pages, MAX_PAGES + 1)
     meta = _object(
         reading.data(pages / "pages.json"),
-        "pages.json",
+        "definition/pages/pages.json",
         ("$schema", "pageOrder", "activePageName"),
     )
-    _same(meta["$schema"], PAGES_SCHEMA, "pages.json: $schema")
+    _same(meta["$schema"], PAGES_SCHEMA, "definition/pages/pages.json: $schema")
     order = [
-        _name(x, "pages.json: pageOrder")
-        for x in _list(meta["pageOrder"], "pages.json: pageOrder", 1, MAX_PAGES)
+        _name(x, "definition/pages/pages.json: pageOrder")
+        for x in _list(
+            meta["pageOrder"], "definition/pages/pages.json: pageOrder", 1, MAX_PAGES
+        )
     ]
     _unique(order, "page")
-    if sorted([*order, "pages.json"]) != names:
-        raise refuse("pages.json: pageOrder differs from the page folders")
+    differ = sorted({*order, "pages.json"} ^ set(names))
+    if differ:
+        raise refuse(
+            "definition/pages/pages.json: pageOrder differs from the page folders "
+            f"at {ascii(differ[0][:80])}"
+        )
     found = tuple(_page_folder(reading, pages / name) for name in order)
     _unique([v.name for p in found for v in p.visuals], "visual name")
     _unique([p.title for p in found], "page title")
@@ -494,7 +530,8 @@ def read_report(root: Path) -> Report:
     active = meta["activePageName"]
     if not any(p.name == active and p.drill is None for p in found):
         raise refuse(
-            "pages.json: activePageName must name a page that is not a drillthrough"
+            "definition/pages/pages.json: activePageName must name a page that "
+            "is not a drillthrough"
         )
     return Report(model_path, str(active), found)
 
@@ -536,4 +573,7 @@ def check_bindings(report: Report, model: Model) -> None:
         field = page.drill.field
         _check_field(field, tables, where)
         if (fold(field.table), fold(field.name)) not in used:
-            raise refuse(f"{where}: no visual on another page uses its column")
+            raise refuse(
+                f"{where}: no visual on a page that is not a drillthrough page "
+                "uses its column"
+            )

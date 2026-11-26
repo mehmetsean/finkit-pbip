@@ -8,8 +8,16 @@ from pathlib import Path
 from finkit.cli import month_argument, path_argument
 from finkit.compare import Files, Values, expected_values, load_expected
 from finkit.fieldview import series_of
-from finkit.pbircontract import report_folder
-from finkit.pbirread import NOTE, Field, Report, check_bindings, read_report
+from finkit.notice import DISCLAIMER
+from finkit.pbircontract import check_target, report_folder
+from finkit.pbirread import (
+    NOTE,
+    Field,
+    Report,
+    check_bindings,
+    read_pbism,
+    read_report,
+)
 from finkit.readfile import plain
 from finkit.tmdlread import Model, read_model
 
@@ -89,9 +97,12 @@ def main(argv: list[str] | None = None) -> int:
         folder = report_folder(args.model)
         if folder is None:
             raise ValueError("the model folder name must end in .SemanticModel")
+        report = read_report(folder)
+        check_target(report, folder, args.model)
+        read_pbism(args.model)
         found = view(
             read_model(args.model / "definition"),
-            read_report(folder),
+            report,
             load_expected(args.reference),
             args.fiscal_start_month,
         )
@@ -104,6 +115,7 @@ def main(argv: list[str] | None = None) -> int:
         "The values are each measure's whole series from the reference output, not "
         f"filtered the way a visual filters. {NOTE}"
     )
+    print(DISCLAIMER)
     return 0
 
 

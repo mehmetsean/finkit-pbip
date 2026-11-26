@@ -40,11 +40,16 @@ def table_after(text: str, header: str) -> list[list[str]]:
 def test_table_after_refuses_malformed_rows() -> None:
     good = "| A | B |\n| --- | --- |\n| 1 | 2 |\n\n"
     assert table_after(good, "| A | B |") == [["1", "2"]]
-    with pytest.raises(ValueError, match=re.escape("bad table row: | 1 | 2")):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("bad table row: | 1 | 2") + "$"
+    ):
         table_after(good.replace("| 2 |", "| 2"), "| A | B |")
-    with pytest.raises(ValueError, match=re.escape("bad table rule line")):
+    with pytest.raises(ValueError, match="^" + re.escape("bad table rule line") + "$"):
         table_after(good.replace("| --- | --- |", "| 0 | 0 |"), "| A | B |")
-    with pytest.raises(ValueError, match=re.escape("wrong number of cells")):
+    with pytest.raises(
+        ValueError,
+        match="^" + re.escape("a table row has the wrong number of cells") + "$",
+    ):
         table_after(good.replace("| 1 | 2 |", "| 1 |"), "| A | B |")
 
 

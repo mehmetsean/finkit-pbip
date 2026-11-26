@@ -54,7 +54,7 @@ TEXT = """table 'My Table'
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def test_parse_table_reads_measures_and_columns() -> None:
@@ -200,7 +200,7 @@ def copy_model(tmp_path: Path) -> Path:
 
 
 def test_read_model_needs_the_tables_folder(tmp_path: Path) -> None:
-    with fails("tables: could not list the folder"):
+    with fails("tables: could not list the folder (No such file or directory)"):
         read_model(tmp_path)
 
 
@@ -234,7 +234,7 @@ def test_read_model_rejects_a_large_file(
 ) -> None:
     target = copy_model(tmp_path)
     monkeypatch.setattr(tmdlread, "MAX_BYTES", 100)
-    with fails("larger than 100 bytes"):
+    with fails("BridgeLeaf.tmdl: file is larger than 100 bytes"):
         read_model(target)
 
 
@@ -276,7 +276,7 @@ def test_read_model_rejects_a_folder_named_like_a_table(tmp_path: Path) -> None:
 
 def test_long_names_are_cut_in_messages() -> None:
     name = "N" * 100
-    with fails(f"measure '{'N' * 80}' is empty"):
+    with fails(f"x.tmdl: measure '{'N' * 80}' is empty"):
         parse_table(f"table T\n\n\tmeasure {name} =\n\t\tformatString: 0\n", "x.tmdl")
 
 
@@ -388,7 +388,8 @@ def test_a_lone_carriage_return_is_refused(tmp_path: Path) -> None:
     path = target / "tables" / "DimVendor.tmdl"
     path.write_bytes(path.read_bytes().replace(b"\n", b"\r\r\n", 1))
     with pytest.raises(
-        ValueError, match="DimVendor.tmdl: line 1: expected a table line"
+        ValueError,
+        match="^" + re.escape("DimVendor.tmdl: line 1: expected a table line") + "$",
     ):
         read_model(target)
 
@@ -420,7 +421,9 @@ def test_read_model_refuses_a_repeated_relationship(tmp_path: Path) -> None:
     path.write_text(
         text + block.replace("relationship ", "relationship Again_"), encoding="utf-8"
     )
-    with fails("appears twice"):
+    with fails(
+        "model: relationship 'FactGL.account_id -> DimAccount.account_id' appears twice"
+    ):
         read_model(target)
 
 
@@ -483,7 +486,7 @@ def test_parameters_pin_the_meta_and_not_the_value() -> None:
             HEAD + "\tmeasure M =\n\t\t\tA\n\n\t\t\tB\n",
             "x.tmdl: line 6: unexpected text",
         ),
-        ("﻿" + HEAD, "x.tmdl: line 1: expected a table line"),
+        ("\ufeff" + HEAD, "x.tmdl: line 1: expected a table line"),
     ],
 )
 def test_forms_outside_the_accepted_tmdl_form_are_refused(

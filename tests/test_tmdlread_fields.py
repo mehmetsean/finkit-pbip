@@ -491,13 +491,24 @@ def test_blank_lines_are_accepted_exactly_where_the_record_says() -> None:
     metadata = lines.index("\t\textendedProperty ParameterMetadata =")
     source = lines.index("\t\tsource =")
     inside_metadata = range(metadata, lines.index("\t\t\t\t}", metadata))
-    inside_rows = range(source, len(lines) - 1)
     under_related = lines.index("\t\trelatedColumnDetails")
-    refused_after = {under_related, *inside_metadata, *inside_rows}
+    refused = {
+        place: f"f: line {place + 3}: unexpected text"
+        for place in (under_related, *inside_metadata)
+    }
+    grammar = "field parameter row {} is outside the grammar: ''"
+    rows = [
+        "field parameter rows must start with { and end with }",
+        *(grammar.format(n) for n in range(1, 5)),
+        "field parameter row 4 needs a comma at the end",
+    ]
+    assert len(lines) - 1 - source == len(rows)
+    for offset, message in enumerate(rows):
+        refused[source + offset] = f"f: {message}. {NOTE}"
     for place in range(len(lines)):
         text = "\n".join([*lines[: place + 1], "", *lines[place + 1 :]])
-        if place in refused_after:
-            with pytest.raises(ValueError, match="^f"):
+        if place in refused:
+            with fails(refused[place]):
                 parse_table(text, "f")
         else:
             parse_table(text, "f")

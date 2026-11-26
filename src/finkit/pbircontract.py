@@ -7,7 +7,7 @@ from finkit.contract import (
     MAX_BYTES,
     MAX_ITEMS,
     MAX_TEXT,
-    cut_line,
+    first_lines,
     read_contract_file,
     to_text,
 )
@@ -16,9 +16,11 @@ from finkit.pbirread import (
     DEFINITION_VERSION,
     NOTE,
     PBIR_VERSION,
+    PBISM_VERSION,
     Field,
     Report,
     check_bindings,
+    read_pbism,
     read_report,
     refuse,
 )
@@ -26,6 +28,7 @@ from finkit.readfile import kind_of, plain, refuse_link
 from finkit.tmdlread import read_model
 
 REPORT_FILE = "report.json"
+LABEL = f"contract/{REPORT_FILE}"
 SECTION = "report"
 
 
@@ -38,6 +41,7 @@ def report_lines(report: Report) -> list[str]:
         f"definition | pbir {PBIR_VERSION} | version {DEFINITION_VERSION} | "
         f"model {report.model_path}",
         f"active page {report.active}",
+        f"semantic model | pbism {PBISM_VERSION}",
     ]
     for position, page in enumerate(report.pages):
         drill = page.drill
@@ -68,44 +72,44 @@ def report_lines(report: Report) -> list[str]:
 
 
 def parse_report_contract(text: str) -> list[str]:
-    data = parse_json(text, REPORT_FILE)
+    data = parse_json(text, LABEL)
     if not isinstance(data, dict) or list(data) != [SECTION]:
-        raise ValueError(f"{REPORT_FILE}: needs one key, {SECTION}")
+        raise ValueError(f"{LABEL}: needs one key, {SECTION}")
     items = data[SECTION]
     if not isinstance(items, list) or len(items) > MAX_ITEMS:
         raise ValueError(
-            f"{REPORT_FILE}: {SECTION} must be a list of at most {MAX_ITEMS} items"
+            f"{LABEL}: {SECTION} must be a list of at most {MAX_ITEMS} items"
         )
     for item in items:
         if not isinstance(item, str) or not item.strip() or len(item) > MAX_TEXT:
             raise ValueError(
-                f"{REPORT_FILE}: {SECTION} must hold non-empty text of at most "
+                f"{LABEL}: {SECTION} must hold non-empty text of at most "
                 f"{MAX_TEXT} characters"
             )
     if len(set(items)) != len(items):
-        raise ValueError(f"{REPORT_FILE}: {SECTION} has a repeated item")
+        raise ValueError(f"{LABEL}: {SECTION} has a repeated item")
     return [str(x) for x in items]
 
 
 def report_text(report: Report) -> str:
     text = to_text({SECTION: report_lines(report)})
     if len(text.encode("utf-8")) > MAX_BYTES:
-        raise ValueError(f"{REPORT_FILE}: file is larger than {MAX_BYTES} bytes")
+        raise ValueError(f"{LABEL}: file is larger than {MAX_BYTES} bytes")
     parse_report_contract(text)
     return text
 
 
 def report_folder(model: Path) -> Path | None:
-    full = Path(os.path.abspath(model))
+    full = Path(os.path.realpath(model))
     stem = full.name.removesuffix(".SemanticModel")
     if stem == full.name or not stem:
         return None
     return full.parent / f"{stem}.Report"
 
 
-def _check_target(report: Report, folder: Path, model: Path) -> None:
-    full = Path(os.path.abspath(model))
-    parent = Path(os.path.abspath(folder)).parent
+def check_target(report: Report, folder: Path, model: Path) -> None:
+    full = Path(os.path.realpath(model))
+    parent = Path(os.path.realpath(folder)).parent
     try:
         beside = os.path.samefile(parent, full.parent)
     except OSError:
@@ -120,6 +124,8 @@ def _check_target(report: Report, folder: Path, model: Path) -> None:
 def check_report(
     model: Path, folder: Path | None = None, contract: Path | None = None
 ) -> list[str] | None:
+    if folder is None and contract is None:
+        return None
     try:
         wanted = False
         if contract is not None:
@@ -135,22 +141,27 @@ def check_report(
             )
             raise refuse(f"{plain(shown[:80])}: report folder not found")
         report = read_report(found)
-        _check_target(report, found, model)
+        check_target(report, found, model)
+        read_pbism(model)
         check_bindings(report, read_model(model / "definition"))
         if contract is None:
             return []
-        pinned = parse_report_contract(read_contract_file(contract / REPORT_FILE))
+        try:
+            text = read_contract_file(contract / REPORT_FILE)
+        except ValueError as e:
+            raise refuse(f"contract/{e}") from None
+        pinned = parse_report_contract(text)
     except ValueError as e:
         if str(e).endswith(NOTE):
             raise
         raise refuse(str(e)) from None
     now = report_lines(report)
     problems = [
-        f"report: in the contract, not in the report: {x}. {NOTE}"
+        f"report: in the contract, not in the report: {x}"
         for x in sorted(set(pinned) - set(now))
     ]
     problems += [
-        f"report: in the report, not in the contract: {x}. {NOTE}"
+        f"report: in the report, not in the contract: {x}"
         for x in sorted(set(now) - set(pinned))
     ]
-    return [cut_line(plain(p)) for p in problems]
+    return first_lines(problems, "report", f". {NOTE}")

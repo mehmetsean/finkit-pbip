@@ -10,7 +10,7 @@ from pathlib import Path
 from finkit import __version__
 from finkit.build import build_data
 from finkit.compare import run_compare
-from finkit.contract import check_contract
+from finkit.contract import MAX_SHOWN, check_contract
 from finkit.files import check_folder
 from finkit.io import parse_date
 from finkit.notice import DISCLAIMER
@@ -100,8 +100,10 @@ def run_compare_command(args: argparse.Namespace) -> int:
     except ValueError as e:
         print(printable(f"Error: {e}"), file=sys.stderr)
         return 1
-    for line in problems:
+    for line in problems[:MAX_SHOWN]:
         print(printable(line))
+    if len(problems) > MAX_SHOWN:
+        print(f"compare: {len(problems) - MAX_SHOWN} more differences not shown")
     if absent:
         print(f"compare: no rows in the results for: {', '.join(absent)}")
     if absent and not args.allow_partial:
@@ -126,9 +128,11 @@ def run_site(args: argparse.Namespace) -> int:
 
 def run_check(args: argparse.Namespace) -> int:
     problems = check_folder(args.model)
-    for problem in problems:
+    for problem in problems[:MAX_SHOWN]:
         line = f"{problem.path}: {problem.message}"
         print(printable(line))
+    if len(problems) > MAX_SHOWN:
+        print(f"files: {len(problems) - MAX_SHOWN} more problems not shown")
     if problems:
         return 1
     print("files: PASS")
@@ -145,6 +149,10 @@ def run_check(args: argparse.Namespace) -> int:
         print(printable(f"Error: {e}"), file=sys.stderr)
         return 1
     if report is None:
+        why = "give --contract or --report"
+        if args.contract is not None:
+            why = "no .Report folder next to the model and no report.json to match"
+        print(f"report: not checked ({why})")
         return 0
     for line in report:
         print(printable(line))

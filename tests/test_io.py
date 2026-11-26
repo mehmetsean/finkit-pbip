@@ -1,3 +1,4 @@
+import errno
 import os
 import re
 from datetime import date
@@ -39,7 +40,7 @@ def edit(text: str, old: str, new: str) -> str:
 
 def fail(tmp_path: Path, message: str, **replace: str | None) -> None:
     folder = write_source(tmp_path / "src", **replace)
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_inputs(folder)
 
 
@@ -97,13 +98,16 @@ def test_required_missing(tmp_path: Path) -> None:
 
 
 def test_folder_not_found(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match=re.escape("folder not found: ")):
+    with pytest.raises(
+        ValueError,
+        match="^" + re.escape("folder not found: " + str(tmp_path / "nope")) + "$",
+    ):
         load_inputs(tmp_path / "nope")
 
 
 def test_folder_name_is_plain(tmp_path: Path) -> None:
     message = f"folder not found: {tmp_path}/a\\x1bb"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_inputs(tmp_path / "a\x1bb")
 
 
@@ -113,7 +117,8 @@ def test_symlink_not_read(tmp_path: Path) -> None:
     target.write_text(CUSTOMERS, encoding="utf-8")
     (folder / "customers.csv").symlink_to(target)
     with pytest.raises(
-        ValueError, match=re.escape("customers.csv: is a symbolic link, not read")
+        ValueError,
+        match="^" + re.escape("customers.csv: is a symbolic link, not read") + "$",
     ):
         load_inputs(folder)
 
@@ -122,7 +127,7 @@ def test_folder_in_place_of_file(tmp_path: Path) -> None:
     folder = write_source(tmp_path / "src", customers=None)
     (folder / "customers.csv").mkdir()
     with pytest.raises(
-        ValueError, match=re.escape("customers.csv: not a regular file")
+        ValueError, match="^" + re.escape("customers.csv: not a regular file") + "$"
     ):
         load_inputs(folder)
 
@@ -133,7 +138,7 @@ def test_unreadable_file(tmp_path: Path) -> None:
     os.chmod(path, 0)
     try:
         message = "vendors.csv: could not read the file (Permission denied)"
-        with pytest.raises(ValueError, match=re.escape(message)):
+        with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
             load_inputs(folder)
     finally:
         os.chmod(path, 0o644)
@@ -201,7 +206,9 @@ def test_wrong_field_count(tmp_path: Path) -> None:
 def test_not_utf8(tmp_path: Path) -> None:
     folder = write_source(tmp_path / "src")
     (folder / "vendors.csv").write_bytes(b"vendor_id,vendor_name\nV-1,Ced\xffar\n")
-    with pytest.raises(ValueError, match=re.escape("vendors.csv: not valid UTF-8")):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("vendors.csv: not valid UTF-8") + "$"
+    ):
         load_inputs(folder)
 
 
@@ -288,11 +295,11 @@ def test_date_limits() -> None:
     assert parse_date("0001-01-01") == date(1, 1, 1)
     assert parse_date("9999-12-31") == date(9999, 12, 31)
     assert parse_date("2024-02-29") == date(2024, 2, 29)
-    with pytest.raises(ValueError, match=re.escape("not a date")):
+    with pytest.raises(ValueError, match="^" + re.escape("not a date") + "$"):
         parse_date("2025-02-29")
-    with pytest.raises(ValueError, match=re.escape("not a date")):
+    with pytest.raises(ValueError, match="^" + re.escape("not a date") + "$"):
         parse_date("0000-01-01")
-    with pytest.raises(ValueError, match=re.escape("not a date")):
+    with pytest.raises(ValueError, match="^" + re.escape("not a date") + "$"):
         parse_date("2025-2-9")
 
 
@@ -506,11 +513,11 @@ def test_column_map_names_source_column_in_errors(tmp_path: Path) -> None:
     text = "line_id,je_id,posting_date,account_id,Dr,Cr\nA1,E1,2025-03-01,1000,x,0\n"
     folder = write_source(tmp_path / "a", journal_lines=text)
     message = "journal_lines.csv: line 2: column Dr: not an integer in cents: 'x'"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_inputs(folder, cmap)
     folder = write_source(tmp_path / "b")
     message = "journal_lines.csv: missing required column 'Dr'"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_inputs(folder, cmap)
 
 
@@ -521,7 +528,7 @@ def test_column_map_names_source_column_in_duplicate_error(tmp_path: Path) -> No
     message = (
         "vendors.csv: line 3: column VID: duplicate value 'V-1', first seen on line 2"
     )
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_inputs(folder, cmap)
 
 
@@ -534,13 +541,13 @@ def test_column_map_names_source_column_in_cross_checks(tmp_path: Path) -> None:
     inv = edit(inv, "INV-2,C-2", "INV-2,C-9")
     folder = write_source(tmp_path / "a", ar_invoices=inv)
     message = "ar_invoices.csv: line 3: column Cust: party not found: 'C-9'"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_inputs(folder, cmap)
     rec = edit(AR_RECEIPTS, "invoice_id", "Inv")
     rec = edit(rec, "R-2,C-1,INV-1", "R-2,C-1,INV-9")
     folder = write_source(tmp_path / "b", ar_receipts=rec)
     message = "ar_receipts.csv: line 3: column Inv: invoice not found: 'INV-9'"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_inputs(folder, {"ar_receipts": {"invoice_id": "Inv"}})
 
 
@@ -598,7 +605,7 @@ def test_unreadable_folder(tmp_path: Path) -> None:
     os.chmod(folder, 0)
     try:
         message = "chart_of_accounts.csv: could not read the file"
-        with pytest.raises(ValueError, match=re.escape(message)):
+        with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
             load_inputs(folder)
     finally:
         os.chmod(folder, 0o755)
@@ -608,7 +615,7 @@ def test_fifo_is_not_a_regular_file(tmp_path: Path) -> None:
     folder = write_source(tmp_path / "src", customers=None)
     os.mkfifo(folder / "customers.csv")
     with pytest.raises(
-        ValueError, match=re.escape("customers.csv: not a regular file")
+        ValueError, match="^" + re.escape("customers.csv: not a regular file") + "$"
     ):
         load_inputs(folder)
 
@@ -618,11 +625,22 @@ def test_open_regular_refuses_symlink_and_fifo(tmp_path: Path) -> None:
     real.write_text("x", encoding="utf-8")
     link = tmp_path / "link.csv"
     link.symlink_to(real)
-    with pytest.raises(OSError, match=re.escape("Too many levels of symbolic links")):
+    with pytest.raises(
+        OSError,
+        match="^"
+        + re.escape(
+            f"[Errno {errno.ELOOP}] Too many levels of symbolic links: "
+            + repr(str(link))
+        )
+        + "$",
+    ):
         open_regular(link)
     fifo = tmp_path / "pipe.csv"
     os.mkfifo(fifo)
-    with pytest.raises(OSError, match=re.escape("not a regular file")):
+    with pytest.raises(
+        OSError,
+        match="^" + re.escape(f"[Errno {errno.EINVAL}] not a regular file") + "$",
+    ):
         open_regular(fifo)
     with open_regular(real) as f:
         assert f.read() == b"x"
@@ -632,7 +650,9 @@ def test_read_limited_counts_what_it_reads(tmp_path: Path) -> None:
     path = tmp_path / "a.bin"
     path.write_bytes(b"abcd")
     assert read_limited(path, 4) == b"abcd"
-    with pytest.raises(FileTooLarge, match=re.escape("larger than 3 bytes")):
+    with pytest.raises(
+        FileTooLarge, match="^" + re.escape("larger than 3 bytes") + "$"
+    ):
         read_limited(path, 3)
 
 
@@ -642,6 +662,7 @@ def test_error_after_a_multi_line_account_name_names_the_right_line(
     chart = CHART.replace("Cash,", '"Ca\nsh",').replace("Rent,EXPENSE", "Rent,EXPENS")
     fail(
         tmp_path,
-        "chart_of_accounts.csv: line 7: column account_type: not an allowed value",
+        "chart_of_accounts.csv: line 7: column account_type: not an allowed value: "
+        "'EXPENS'",
         chart_of_accounts=chart,
     )

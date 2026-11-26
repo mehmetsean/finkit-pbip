@@ -384,11 +384,11 @@ def test_a_long_run_of_one_character_is_fast() -> None:
         ("let A = " + '"' * 5001, "query 'Q': text in double quotes is not closed"),
         ("let " + "A" * 5000, "query 'Q': the text has no in"),
     ]
-    start = time.monotonic()
+    start = time.process_time()
     for text, message in cases:
         with fails(message):
             check(text)
-    assert time.monotonic() - start < 5
+    assert time.process_time() - start < 5
 
 
 def test_the_number_of_queries_is_capped() -> None:
@@ -421,9 +421,9 @@ def test_a_maximum_size_query_is_checked_fast() -> None:
     steps = ["S0 = 1"] + [f"S{i} = S{i - 1} + 1" for i in range(1, MAX_STEPS)]
     text = "let " + ", ".join(steps) + f" in S{MAX_STEPS - 1}"
     assert len(text) < MAX_TEXT
-    start = time.monotonic()
+    start = time.process_time()
     assert check(text) == frozenset()
-    assert time.monotonic() - start < 5
+    assert time.process_time() - start < 5
 
 
 def test_the_text_length_limit_is_exact() -> None:

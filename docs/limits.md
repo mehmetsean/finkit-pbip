@@ -101,10 +101,11 @@ The folder model/FinKit.Report was written as text. It was not opened in Power B
 
 Not checked:
 
-- That Power BI opens the report. The semantic model folder has no definition.pbism file, which Microsoft Learn lists as required, so Power BI Desktop is not expected to open the pair as it is.
+- That Power BI opens the report or the model. definition.pbism, which Microsoft Learn lists as required, was written from its published schema, and no program of Microsoft has read it here.
 - The visual type names and query role names, the empty `themeCollection` and the way titles and alt text are written.
 - That a screen reader reads the alt text, that the tab key follows the tab order and that the drillthrough works.
-- That a table is readable: its total row adds statement lines up, which has no meaning, the lines are not sorted by sort_order, and amounts show as integer cents.
+- What the total rows show. By the DAX text, Actual and Budget are blank unless every statement line in the filter is a profit and loss line, so in the budget table the balance sheet rows and the total row are expected to be blank. By the same text, the total row of the amounts table adds statement lines up, which has no meaning.
+- That a table is readable: the lines are not sorted by sort_order, and amounts show as integer cents.
 - Which rows a visual shows. The Python view prints whole series, not what a slicer or a drillthrough leaves.
 - A slicer on the field parameter and a bookmark are not built.
 - No check in this repo validates the files against the published JSON schemas.

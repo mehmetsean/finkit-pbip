@@ -140,12 +140,13 @@ def test_long_hostile_text_is_fast() -> None:
         "CALCULATE(SELECTEDMEASURE(), DATEADD(" + "a" * 900,
         "CALCULATE(SELECTEDMEASURE(), DATESYTD(a[" + "a" * 900,
     ]
-    start = time.perf_counter()
+    places = [8, 30, 30, 30]
+    start = time.process_time()
     for _ in range(200):
-        for text in texts:
-            with pytest.raises(ValueError, match="^calculation expression is "):
+        for text, at in zip(texts, places, strict=True):
+            with outside(at, ascii(text[at - 1 : at + 39])):
                 parse_calculation(text)
-    assert time.perf_counter() - start < 5
+    assert time.process_time() - start < 5
 
 
 def test_columns_of_lists_every_time_column() -> None:
@@ -224,8 +225,14 @@ def test_any_cut_of_a_valid_expression_is_refused(
 ) -> None:
     text = term[0]
     cut = data.draw(st.integers(0, len(text) - 1))
-    with pytest.raises(ValueError, match="^calculation expression is outside "):
-        parse_calculation(text[:cut])
+    short = text[:cut]
+    with pytest.raises(ValueError) as caught:
+        parse_calculation(short)
+    shown = str(caught.value)
+    head = "calculation expression is outside the grammar at position "
+    assert shown.startswith(head)
+    at = int(shown.removeprefix(head).split(":")[0])
+    assert shown == f"{head}{at}: {ascii(short[at - 1 : at + 39])}"
 
 
 TIME = r"[A-Za-z_][A-Za-z0-9_]*\[[A-Za-z_][A-Za-z0-9_]*\]"

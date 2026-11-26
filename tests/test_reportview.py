@@ -71,7 +71,13 @@ def test_the_command_prints_the_view(
     out = capsys.readouterr().out.splitlines()
     assert out[0] == "visual statements.periodSlicer (slicer): Period"
     assert sum(x.startswith("visual ") for x in out) == 7
-    assert out[-1].endswith(NOTE)
+    assert out[-2].endswith(NOTE)
+    assert out[-1] == (
+        "Decision support only. Not legal, tax, accounting or assurance advice. No "
+        "guarantee of compliance or that the statements are correct for your "
+        "business. Statements are an analysis of your ledger, not audited, reviewed "
+        "or compiled financial statements."
+    )
 
 
 def test_the_command_prints_one_error_line(
@@ -107,3 +113,41 @@ def test_an_empty_key_and_a_dash_key_print_differently() -> None:
         "    key '' period '2025-01' value 1",
         "    key '-' period '2025-01' value blank",
     ]
+
+
+@pytest.mark.parametrize(
+    ("file", "old", "new", "message"),
+    [
+        (
+            "FinKit.Report/definition.pbir",
+            "../FinKit.SemanticModel",
+            "../Other.SemanticModel",
+            "definition.pbir: path '../Other.SemanticModel' does not point to the "
+            "checked model folder",
+        ),
+        (
+            "FinKit.SemanticModel/definition.pbism",
+            '"4.0"',
+            '"1.0"',
+            "definition.pbism: version: must be '4.0', found '1.0'",
+        ),
+    ],
+)
+def test_the_command_checks_the_target_like_the_check(
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    file: str,
+    old: str,
+    new: str,
+    message: str,
+) -> None:
+    shutil.copytree(ROOT / "model", tmp_path / "model")
+    path = tmp_path / "model" / file
+    text = path.read_text("utf-8")
+    assert text.count(old) == 1
+    path.write_text(text.replace(old, new), "utf-8")
+    model = str(tmp_path / "model" / "FinKit.SemanticModel")
+    assert main([str(GOLDEN), "--model", model]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == f"Error: {message}. {NOTE}\n"

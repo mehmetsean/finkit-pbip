@@ -22,7 +22,7 @@ def leaf(account: str, line_id: str, statement: str = "PL") -> MapRow:
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def test_order_puts_children_first_and_breaks_ties_by_line_id() -> None:
@@ -46,7 +46,10 @@ def test_layout_keeps_lines_and_edges() -> None:
     layout = build_layout([line("A")], [], [leaf("1", "A")])
     assert layout.lines == (line("A"),)
     assert layout.edges == ()
-    with pytest.raises(FrozenInstanceError, match=re.escape("cannot assign")):
+    with pytest.raises(
+        FrozenInstanceError,
+        match="^" + re.escape("cannot assign to field 'order'") + "$",
+    ):
         layout.order = ()  # type: ignore[misc]
 
 
@@ -162,7 +165,9 @@ def test_every_planted_cycle_is_rejected(
     ring, edges, leaves = case
     lines = [line(i) for i in ring + leaves]
     rows = [leaf(f"acc-{i}", i) for i in leaves]
-    with pytest.raises(ValueError, match=r"^layout: cycle: ") as caught:
+    with pytest.raises(
+        ValueError, match=r"^layout: cycle: '[A-Z0-9]+'( -> '[A-Z0-9]+')+$"
+    ) as caught:
         build_layout(lines, edges, rows)
     named = re.findall(r"'([A-Z0-9]+)'", str(caught.value))
     assert len(named) >= 2

@@ -19,7 +19,7 @@ Model (text only, under model/FinKit.SemanticModel/definition/):
 - Cash flow, indirect method, from a cf_class column in statement_map.csv (operating working capital, non-cash, investing, financing, cash).
 - queries/*.dax: one EVALUATE query for each public measure (built), so anyone with a DAX engine can run them and compare with `finkit compare` (built).
 
-Python (3.11 or newer, standard library plus duckdb). Built commands: `finkit build-data`, `finkit reference` (with `--engine python` or `--engine sql`) and `finkit check` (files, and the contract with `--contract`) and `finkit compare`. `finkit mutate` is planned and not built.
+Python (3.11 or newer, standard library plus duckdb). Built commands: `finkit build-data`, `finkit reference` (with `--engine python` or `--engine sql`) and `finkit check` (files, the report with `--contract` or `--report`, and the contract with `--contract`) and `finkit compare`. `finkit mutate` is planned and not built.
 
 Check layers:
 1. Files (built): UTF-8 without BOM, no PBIX or PBIT binaries, expected folder layout.

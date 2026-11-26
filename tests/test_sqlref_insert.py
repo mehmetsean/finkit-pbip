@@ -76,6 +76,7 @@ def test_no_rows_adds_nothing() -> None:
 def test_a_short_row_is_an_error() -> None:
     con = connect()
     with pytest.raises(
-        ValueError, match=re.escape("zip() argument 2 is shorter than argument 1")
+        ValueError,
+        match="^" + re.escape("zip() argument 2 is shorter than argument 1") + "$",
     ):
         _insert(con, "cutoff", [(date(2025, 1, 1),), ()])

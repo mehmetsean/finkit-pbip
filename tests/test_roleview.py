@@ -45,7 +45,7 @@ KEYS = {
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def small_tables(small: Small) -> Tables:
@@ -517,10 +517,10 @@ def test_a_long_chain_of_tables_listed_backwards_is_fast() -> None:
     model = Model(tables, links, roles=(role,))
     rows: list[Row] = [(f"k{i}",) for i in range(size)]
     data: Tables = {t.name: (("k",), rows) for t in tables}
-    start = time.perf_counter()
+    start = time.process_time()
     seen = visible(model, data, ("R",))
     state = reach(model, "R")
-    assert time.perf_counter() - start < 5
+    assert time.process_time() - start < 5
     assert all(seen[t.name] == [("k1",)] for t in tables)
     assert state["T0"] == "filter" and state[f"T{count - 1}"] == "relationship"
 

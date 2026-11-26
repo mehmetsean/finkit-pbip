@@ -109,9 +109,9 @@ def test_map_row_for_unknown_account(small: Small) -> None:
     inputs, rows, _ = small
     with pytest.raises(
         ValueError,
-        match=re.escape(
-            "statement map: account '9999' is not in the chart of accounts"
-        ),
+        match="^"
+        + re.escape("statement map: account '9999' is not in the chart of accounts")
+        + "$",
     ):
         check_map(inputs, (*rows, MapRow("9999", "PL", "REVENUE", "")))
 
@@ -121,6 +121,7 @@ def test_chart_account_without_map_row(small: Small) -> None:
     extra = Account("7000", "Other", "EXPENSE", "DEBIT", "")
     more = replace(inputs, accounts=(*inputs.accounts, extra))
     with pytest.raises(
-        ValueError, match=re.escape("statement map: no row for chart account '7000'")
+        ValueError,
+        match="^" + re.escape("statement map: no row for chart account '7000'") + "$",
     ):
         check_map(more, rows)

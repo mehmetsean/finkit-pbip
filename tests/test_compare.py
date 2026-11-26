@@ -10,7 +10,7 @@ from hypothesis import strategies as st
 from synthbiz.generate import Params, generate
 from synthbiz.io import write_dataset
 
-from finkit import compare
+from finkit import cli, compare
 from finkit.cli import main
 from finkit.compare import (
     FILES,
@@ -22,6 +22,7 @@ from finkit.compare import (
     parse_results,
     statement_values,
 )
+from finkit.contract import MAX_SHOWN
 from finkit.daxspec import BUCKETS, COLUMNS, QUERIES
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -37,7 +38,7 @@ TOTAL_BUCKETS = (
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def golden() -> dict[str, dict[str, list[list[str]]]]:
@@ -270,7 +271,7 @@ def test_a_long_key_is_cut_in_the_message() -> None:
     text = csv_text([["Nope" + "x" * 200, "A", "2025-01", "1"]])
     cut = "Nope" + "x" * 76
     with pytest.raises(
-        ValueError, match=re.escape(f"x: line 2: unknown measure {cut}") + "$"
+        ValueError, match="^" + re.escape(f"x: line 2: unknown measure {cut}") + "$"
     ):
         parse_results(text, "x")
 
@@ -433,7 +434,10 @@ def test_a_failed_identity_cannot_give_expected_values() -> None:
     rows = files["identities.csv"]["rows"]
     for name in (compare.BALANCE_IDENTITY, compare.CASH_IDENTITY):
         changed = [[r[0], "FAIL" if r[0] == name else r[1], r[2]] for r in rows]
-        with fails(f"identities.csv: the identity {name} failed in the reference"):
+        with fails(
+            f"identities.csv: the identity {name} failed in the reference, "
+            "so no expected value can be derived"
+        ):
             expected_values(with_rows("identities.csv", "identities.csv", changed), 1)
 
 
@@ -512,7 +516,11 @@ def test_a_real_run_with_an_earlier_as_of_is_refused(tmp_path: Path) -> None:
         )
         files = load_expected(out)
         assert files["as_of.csv"][1] == [["2025-06-30", "2025-12-31"]]
-        with fails("as_of.csv: the reference used the as-of date 2025-06-30"):
+        with fails(
+            "as_of.csv: the reference used the as-of date 2025-06-30 but the DAX "
+            "measures use the last posting date 2025-12-31, run the reference "
+            "without --as-of"
+        ):
             expected_values(files, 1)
 
 
@@ -782,7 +790,7 @@ def test_duplicate_and_mixed_expected_rows_are_refused() -> None:
     def twice_party(rows: list[list[str]]) -> None:
         rows.append(list(rows[0]))
 
-    with fails("aging_ar.csv: a second row for AR Current"):
+    with fails("aging_ar.csv: a second row for AR Current C-0001 -"):
         expected_values(edit_rows("aging_ar.csv", twice_party), 1)
 
     def twice_total(rows: list[list[str]]) -> None:
@@ -797,3 +805,19 @@ def test_duplicate_and_mixed_expected_rows_are_refused() -> None:
 
     with fails("aging_ar.csv: a second row for AR Current - -"):
         expected_values(edit_rows("aging_ar.csv", empty_party), 1)
+
+
+@pytest.mark.parametrize("extra", [0, 1, 40])
+def test_the_command_prints_a_capped_list_of_differences(
+    extra: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = [f"d{n}" for n in range(MAX_SHOWN + extra)]
+    monkeypatch.setattr(cli, "run_compare", lambda *a: (found, 7, []))
+    assert main(["compare", "x", "y"]) == 1
+    out = capsys.readouterr().out.splitlines()
+    tail = [f"compare: {extra} more differences not shown"] if extra else []
+    assert out == [
+        *found[:MAX_SHOWN],
+        *tail,
+        f"compare: FAIL: {MAX_SHOWN + extra} differences, 7 values expected",
+    ]

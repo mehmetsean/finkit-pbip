@@ -26,12 +26,12 @@ def write(tmp_path: Path, name: str, text: str) -> Path:
 
 
 def fail_layout(tmp_path: Path, text: str, message: str) -> None:
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_layout(write(tmp_path, "layout.csv", text))
 
 
 def fail_bridge(tmp_path: Path, text: str, message: str) -> None:
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_bridge(write(tmp_path, "bridge.csv", text))
 
 
@@ -99,11 +99,11 @@ def test_bridge_wrong_field_count(tmp_path: Path) -> None:
 
 def test_missing_files(tmp_path: Path) -> None:
     with pytest.raises(
-        ValueError, match=re.escape("layout.csv: required file not found")
+        ValueError, match="^" + re.escape("layout.csv: required file not found") + "$"
     ):
         load_layout(tmp_path / "layout.csv")
     with pytest.raises(
-        ValueError, match=re.escape("bridge.csv: required file not found")
+        ValueError, match="^" + re.escape("bridge.csv: required file not found") + "$"
     ):
         load_bridge(tmp_path / "bridge.csv")
 
@@ -113,11 +113,13 @@ def test_symlink_is_not_read(tmp_path: Path) -> None:
     link = tmp_path / "layout.csv"
     link.symlink_to(real)
     with pytest.raises(
-        ValueError, match=re.escape("layout.csv: is a symbolic link, not read")
+        ValueError,
+        match="^" + re.escape("layout.csv: is a symbolic link, not read") + "$",
     ):
         load_layout(link)
     with pytest.raises(
-        ValueError, match=re.escape("layout.csv: is a symbolic link, not read")
+        ValueError,
+        match="^" + re.escape("layout.csv: is a symbolic link, not read") + "$",
     ):
         load_bridge(link)
 
@@ -173,7 +175,9 @@ def test_layout_error_after_a_multi_line_label_names_the_right_line(
 ) -> None:
     text = 'line_id,statement,label,order\nA,PL,"Al\npha",10\nB,IS,Beta,5\n'
     fail_layout(
-        tmp_path, text, "layout.csv: line 4: column statement: not an allowed value"
+        tmp_path,
+        text,
+        "layout.csv: line 4: column statement: not an allowed value: 'IS'",
     )
 
 
@@ -182,13 +186,17 @@ def test_layout_error_inside_a_multi_line_row_names_its_first_line(
 ) -> None:
     text = 'line_id,statement,label,order\nA,PL,ok,1\nB,IS,"Be\nta\nx",5\n'
     fail_layout(
-        tmp_path, text, "layout.csv: line 3: column statement: not an allowed value"
+        tmp_path,
+        text,
+        "layout.csv: line 3: column statement: not an allowed value: 'IS'",
     )
 
 
 def test_line_numbers_count_blank_lines(tmp_path: Path) -> None:
     text = "line_id,statement,label,order\nA,PL,ok,1\n\n\nB,PL,x,two\n"
-    fail_layout(tmp_path, text, "layout.csv: line 5: column order: not an integer")
+    fail_layout(
+        tmp_path, text, "layout.csv: line 5: column order: not an integer: 'two'"
+    )
 
 
 def test_bridge_error_after_a_multi_line_id_names_the_right_line(

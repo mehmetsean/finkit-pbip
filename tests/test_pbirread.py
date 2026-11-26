@@ -15,6 +15,7 @@ from finkit import pbirread
 from finkit.pbirread import (
     MAX_ALT,
     MAX_BYTES,
+    MAX_MESSAGE,
     MAX_PAGES,
     MAX_TITLE,
     MAX_VISUALS,
@@ -130,7 +131,7 @@ VISUAL_CASES: list[tuple[Change, str]] = [
     (put(*ALT, value="''"), f"{AT}: alt text: " + TEXT_RULE.format(MAX_ALT)),
     (put(*ALT, value="' x'"), f"{AT}: alt text: " + TEXT_RULE.format(MAX_ALT)),
     (put(*ALT, value="'a'b'"), f"{AT}: alt text: " + TEXT_RULE.format(MAX_ALT)),
-    (put(*ALT, value="'a‮b'"), f"{AT}: alt text: " + TEXT_RULE.format(MAX_ALT)),
+    (put(*ALT, value="'a\u202eb'"), f"{AT}: alt text: " + TEXT_RULE.format(MAX_ALT)),
     (put(*ALT, value="'a|b'"), f"{AT}: alt text: " + TEXT_RULE.format(MAX_ALT)),
     (
         put(*ALT, value="'" + "a" * (MAX_ALT + 1) + "'"),
@@ -353,12 +354,12 @@ PAGE_CASES: list[tuple[str, Change, str]] = [
     (
         f"{PAGES}/pages.json",
         put("activePageName", value="lineDetail"),
-        "pages.json: activePageName must name a page that is not a drillthrough",
+        "definition/pages/pages.json: activePageName must name a page that is not a drillthrough",
     ),
     (
         f"{PAGES}/pages.json",
         put("pageOrder", value=["statements", "aging"]),
-        "pages.json: pageOrder differs from the page folders",
+        "definition/pages/pages.json: pageOrder differs from the page folders at 'lineDetail'",
     ),
     (
         f"{PAGES}/pages.json",
@@ -368,7 +369,7 @@ PAGE_CASES: list[tuple[str, Change, str]] = [
     (
         f"{PAGES}/pages.json",
         put("pageOrder", value=[]),
-        f"pages.json: pageOrder: must be a list of 1 to {MAX_PAGES} items",
+        f"definition/pages/pages.json: pageOrder: must be a list of 1 to {MAX_PAGES} items",
     ),
     (
         "definition.pbir",
@@ -393,17 +394,17 @@ PAGE_CASES: list[tuple[str, Change, str]] = [
     (
         "definition/version.json",
         put("version", value="1.0.0"),
-        "version.json: version: must be '2.0.0', found '1.0.0'",
+        "definition/version.json: version: must be '2.0.0', found '1.0.0'",
     ),
     (
         "definition/report.json",
         put("themeCollection", value={"baseTheme": {}}),
-        "report.json: themeCollection: unknown key 'baseTheme'",
+        "definition/report.json: themeCollection: unknown key 'baseTheme'",
     ),
     (
         "definition/report.json",
         put("settings", value={}),
-        "report.json: unknown key 'settings'",
+        "definition/report.json: unknown key 'settings'",
     ),
 ]
 
@@ -441,18 +442,35 @@ def test_visual_names_are_unique_across_pages_without_case(folder: Path) -> None
     [
         ".DS_Store",
         "definition/bookmarks",
-        "definition/pages/.DS_Store",
         "definition/pages/aging/page.json.bak",
         "definition/pages/aging/visuals/payables/mobile.json",
         "StaticResources",
         "definition-live.pbir",
     ],
 )
-def test_an_unexpected_file_or_folder_is_refused(folder: Path, extra: str) -> None:
+def test_an_unexpected_file_or_folder_is_named(folder: Path, extra: str) -> None:
     (folder / extra).write_text("{}", encoding="utf-8")
-    with pytest.raises(ValueError, match=f"{re.escape(NOTE)}$") as error:
+    refused(folder, f"{extra}: not an expected file or folder of the report")
+
+
+def test_two_unexpected_entries_still_name_one(folder: Path) -> None:
+    for name in ("x1", "x2", "x3"):
+        (folder / name).write_text("", encoding="utf-8")
+    with pytest.raises(ValueError) as error:
         read_report(folder)
-    assert re.search("not an expected|more than|differs", str(error.value))
+    assert str(error.value) in {
+        f"{name}: not an expected file or folder of the report. {NOTE}"
+        for name in ("x1", "x2", "x3")
+    }
+
+
+def test_a_stray_file_among_the_pages_is_named(folder: Path) -> None:
+    (folder / PAGES / ".DS_Store").write_text("", encoding="utf-8")
+    refused(
+        folder,
+        "definition/pages/pages.json: pageOrder differs from the page folders at "
+        "'.DS_Store'",
+    )
 
 
 def test_an_unexpected_name_is_named_in_the_error(folder: Path) -> None:
@@ -489,40 +507,53 @@ def test_a_page_without_visuals_is_refused(folder: Path) -> None:
 def test_too_many_visuals_are_refused(folder: Path) -> None:
     for number in range(MAX_VISUALS):
         (folder / PAGES / "aging" / "visuals" / f"v{number}").mkdir()
-    refused(folder, f"visuals: more than {MAX_VISUALS} entries")
+    refused(
+        folder,
+        f"definition/pages/aging/visuals: more than {MAX_VISUALS} entries",
+    )
+
+
+LINKED = "is a symbolic link, not read"
 
 
 @pytest.mark.parametrize(
-    "target",
+    ("target", "message"),
     [
-        "",
-        "definition",
-        "definition.pbir",
-        "NOTICE.txt",
-        "definition/pages",
-        "definition/pages/aging",
-        "definition/pages/aging/visuals",
-        "definition/pages/aging/visuals/payables",
-        "definition/pages/aging/visuals/payables/visual.json",
+        ("", f"FinKit.Report: {LINKED}"),
+        ("definition", f"definition: {LINKED}"),
+        ("definition.pbir", f"definition.pbir: {LINKED}"),
+        ("NOTICE.txt", "NOTICE.txt: not a regular file"),
+        ("definition/pages", f"definition/pages: {LINKED}"),
+        ("definition/pages/aging", f"definition/pages/aging: {LINKED}"),
+        (
+            "definition/pages/aging/visuals",
+            f"definition/pages/aging/visuals: {LINKED}",
+        ),
+        (
+            "definition/pages/aging/visuals/payables",
+            f"definition/pages/aging/visuals/payables: {LINKED}",
+        ),
+        (
+            "definition/pages/aging/visuals/payables/visual.json",
+            f"definition/pages/aging/visuals/payables/visual.json: {LINKED}",
+        ),
     ],
 )
 def test_a_symbolic_link_is_refused_at_every_level(
-    folder: Path, tmp_path: Path, target: str
+    folder: Path, tmp_path: Path, target: str, message: str
 ) -> None:
     path = folder / target
     moved = tmp_path / "moved"
     path.rename(moved)
     path.symlink_to(moved)
-    with pytest.raises(ValueError, match=f"{re.escape(NOTE)}$") as error:
-        read_report(folder)
-    assert re.search("symbolic link|not a regular file", str(error.value))
+    refused(folder, message)
 
 
 def test_a_pipe_in_place_of_a_file_is_refused(folder: Path) -> None:
     path = folder / "definition" / "version.json"
     path.unlink()
     os.mkfifo(path)
-    refused(folder, "version.json: not a regular file")
+    refused(folder, "definition/version.json: not a regular file")
 
 
 @pytest.mark.parametrize(
@@ -538,7 +569,7 @@ def test_a_pipe_in_place_of_a_file_is_refused(folder: Path) -> None:
             b'{"a": 1, "a": 2}',
             "definition/version.json: not valid JSON, duplicate key 'a'",
         ),
-        (b"[]", "version.json: must be an object"),
+        (b"[]", "definition/version.json: must be an object"),
         (b"[" * 40_000, "definition/version.json: not valid JSON, nested too deep"),
     ],
 )
@@ -582,11 +613,14 @@ def test_an_unreadable_file_and_folder_are_clean_errors(
 
 
 def test_a_long_hostile_value_is_cut_and_escaped(folder: Path) -> None:
-    edit(folder, AMOUNTS, put("visual", "visualType", value="‮\n" * 5000))
-    with pytest.raises(ValueError) as error:
-        read_report(folder)
-    text = str(error.value)
-    assert len(text) < 700 and text.isascii() and "\n" not in text
+    value = "\u202e\n" * 5000
+    edit(folder, AMOUNTS, put("visual", "visualType", value=value))
+    refused(folder, f"{AT}: visual type {ascii(value[:80])} is not accepted")
+
+
+def test_a_long_message_is_cut_before_the_note() -> None:
+    made = str(pbirread.refuse("x" * 5000))
+    assert made == "x" * MAX_MESSAGE + f". {NOTE}"
 
 
 JSON = st.recursive(
@@ -729,8 +763,8 @@ def test_a_drillthrough_nobody_can_reach_is_refused() -> None:
         report, pages=(*report.pages[:2], replace(report.pages[2], drill=other))
     )
     message = (
-        "page 'lineDetail': drillthrough: no visual on another page uses its "
-        f"column. {NOTE}"
+        "page 'lineDetail': drillthrough: no visual on a page that is not a "
+        f"drillthrough page uses its column. {NOTE}"
     )
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
         check_bindings(made, MODEL)
@@ -773,7 +807,7 @@ def test_the_page_and_visual_limits_are_reached_exactly(folder: Path) -> None:
     report = read_report(folder)
     assert sum(len(p.visuals) for p in report.pages) == MAX_PAGES * MAX_VISUALS
     (pages / "p99").mkdir()
-    refused(folder, f"pages: more than {MAX_PAGES + 1} entries")
+    refused(folder, f"definition/pages: more than {MAX_PAGES + 1} entries")
 
 
 def test_the_longest_alt_text_and_title_are_read(folder: Path) -> None:
@@ -814,6 +848,178 @@ def test_the_field_limit_of_a_role(
     edit(folder, file, many(most + 1))
     with pytest.raises(
         ValueError,
-        match=re.escape(f"role {role}: must be a list of 1 to {most} items. {NOTE}"),
+        match="^"
+        + re.escape(
+            f"page '{file.split('/')[2]}': visual '{file.split('/')[4]}': role "
+            f"{role}: must be a list of 1 to {most} items. {NOTE}"
+        )
+        + "$",
     ):
         read_report(folder)
+
+
+def two_drills() -> Report:
+    report = read_report(SHIPPED)
+    page = report.pages[2]
+    assert page.drill is not None
+    drill = replace(page.drill, filter_name="f2", binding="b2", parameter="p2")
+    visuals = tuple(replace(v, name=f"{v.name}2") for v in page.visuals)
+    more = replace(page, name="more", title="More", drill=drill, visuals=visuals)
+    return replace(report, pages=(*report.pages, more))
+
+
+def second_drill_page(folder: Path, **names: str) -> None:
+    pages = folder / PAGES
+    shutil.copytree(pages / "lineDetail", pages / "more")
+    for old in ("trend", "history"):
+        visual = pages / "more" / "visuals" / old
+        made = visual.rename(visual.with_name(f"{old}2"))
+        edit(made, "visual.json", put("name", value=made.name))
+
+    def change(data: Any) -> None:
+        data["name"], data["displayName"] = "more", "More"
+        one = data["filterConfig"]["filters"][0]
+        binding = data["pageBinding"]
+        parameter = binding["parameters"][0]
+        one["name"] = names.get("filter_name", "f2")
+        parameter["boundFilter"] = one["name"]
+        binding["name"] = names.get("binding", "b2")
+        parameter["name"] = names.get("parameter", "p2")
+
+    edit(folder, f"{PAGES}/more/page.json", change)
+    order = ["statements", "aging", "lineDetail", "more"]
+    edit(folder, f"{PAGES}/pages.json", put("pageOrder", value=order))
+
+
+def test_two_drillthrough_pages_with_their_own_names_are_read(folder: Path) -> None:
+    second_drill_page(folder)
+    assert read_report(folder) == two_drills()
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "what"),
+    [
+        ("filter_name", "LineFilter", "filter name 'LineFilter'"),
+        ("binding", "lineBinding", "binding name 'lineBinding'"),
+        ("parameter", "lineParameter", "parameter name 'lineParameter'"),
+    ],
+)
+def test_a_repeated_drillthrough_name_is_refused(
+    folder: Path, key: str, value: str, what: str
+) -> None:
+    second_drill_page(folder, **{key: value})
+    refused(folder, f"report: {what} appears twice")
+
+
+def test_a_column_used_only_by_drillthrough_pages_is_not_enough() -> None:
+    report = two_drills()
+    field = Field("column", "DimDate", "period")
+    pages = []
+    for page in report.pages:
+        if page.drill is not None:
+            page = replace(page, drill=replace(page.drill, field=field))
+        else:
+            visuals = tuple(
+                v
+                for v in page.visuals
+                if all(field not in items for _, items in v.roles)
+            )
+            page = replace(page, visuals=visuals)
+        pages.append(page)
+    assert any(field in items for v in pages[2].visuals for _, items in v.roles)
+    assert any(field in items for v in pages[3].visuals for _, items in v.roles)
+    message = (
+        "page 'lineDetail': drillthrough: no visual on a page that is not a "
+        f"drillthrough page uses its column. {NOTE}"
+    )
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        check_bindings(replace(report, pages=tuple(pages)), MODEL)
+
+
+NAME_RULE = (
+    "a name is an ASCII letter and then at most 49 letters, digits or underscores"
+)
+
+
+@pytest.mark.parametrize("letter", ["\u00e9", "\u017f", "\uff41", "\u212a"])
+@pytest.mark.parametrize(
+    ("file", "path", "start", "rule"),
+    [
+        (AMOUNTS, TITLE, f"{AT}: title", TEXT_RULE.format(MAX_TITLE)),
+        (AMOUNTS, ALT, f"{AT}: alt text", TEXT_RULE.format(MAX_ALT)),
+        (DETAIL, ("displayName",), f"{DRILL}: page title", TEXT_RULE.format(MAX_TITLE)),
+        (AMOUNTS, ("name",), f"{AT}: name", NAME_RULE),
+        (DETAIL, ("name",), f"{DRILL}: name", NAME_RULE),
+        (
+            DETAIL,
+            ("filterConfig", "filters", 0, "name"),
+            f"{DRILL}: filterConfig: name",
+            NAME_RULE,
+        ),
+    ],
+)
+def test_a_letter_outside_ascii_is_refused(
+    folder: Path,
+    letter: str,
+    file: str,
+    path: tuple[str | int, ...],
+    start: str,
+    rule: str,
+) -> None:
+    quoted = path[-1] == "Value"
+    value = f"'a{letter}'" if quoted else f"a{letter}"
+    edit(folder, file, put(*path, value=value))
+    found = f", found {ascii(value)}" if rule == NAME_RULE else ""
+    refused(folder, f"{start}: {rule}{found}")
+
+
+@pytest.mark.parametrize(
+    ("first", "second", "message"),
+    [
+        (("A.B", "c"), ("A", "B.c"), "queryRef 'A.B.c' appears twice"),
+        (
+            ("DimDate", "period"),
+            ("FactBudget", "period"),
+            "nativeQueryRef 'period' appears twice",
+        ),
+        (
+            ("DimDate", "period"),
+            ("FactBudget", "PERIOD"),
+            "nativeQueryRef 'PERIOD' appears twice",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    ("file", "roles"),
+    [
+        (AMOUNTS, ("Values", "Values")),
+        (f"{PAGES}/lineDetail/visuals/trend/visual.json", ("Category", "Y")),
+    ],
+)
+def test_a_repeated_reference_name_in_one_visual_is_refused(
+    folder: Path,
+    file: str,
+    roles: tuple[str, str],
+    first: tuple[str, str],
+    second: tuple[str, str],
+    message: str,
+) -> None:
+    def projection(kind: str, table: str, name: str) -> dict[str, object]:
+        body = {"Expression": {"SourceRef": {"Entity": table}}, "Property": name}
+        return {
+            "field": {kind: body},
+            "queryRef": f"{table}.{name}",
+            "nativeQueryRef": name,
+        }
+
+    chart = roles[0] != roles[1]
+    one = projection("Column", *first)
+    two = projection("Measure" if chart else "Column", *second)
+    state = (
+        {roles[0]: {"projections": [one]}, roles[1]: {"projections": [two]}}
+        if chart
+        else {roles[0]: {"projections": [one, two]}}
+    )
+    edit(folder, file, put("visual", "query", "queryState", value=state))
+    where = AT if not chart else "page 'lineDetail': visual 'trend'"
+    refused(folder, f"{where}: role {roles[1]}: {message}")

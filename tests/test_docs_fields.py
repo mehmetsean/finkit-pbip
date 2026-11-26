@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from finkit.compare import load_expected
-from finkit.fieldparam import MAX_LABEL, MAX_LINE, MAX_ROWS, parse_rows
+from finkit.fieldparam import MAX_LABEL, MAX_LINE, MAX_ROWS, NOTE, parse_rows
 from finkit.fieldview import DERIVED_MEASURES, NONE, choose
 from finkit.mutants import catalogue
 from finkit.tmdlread import MAX_FIELDS, MAX_FILES, is_field, read_model
@@ -116,7 +116,9 @@ def test_the_limits_in_the_docs_are_the_code_ones() -> None:
     for good in (0, 999):
         assert parse_rows(row.format(good))[0].order == good
     for bad in ("-1", "1000", "01"):
-        with pytest.raises(ValueError, match="^field parameter row 1 is outside "):
+        line = row.format(bad).split("\n")[1]
+        message = f"field parameter row 1 is outside the grammar: {ascii(line)}. {NOTE}"
+        with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
             parse_rows(row.format(bad))
     design = section(text("docs", "design.md"), "Field parameters")
     assert f"at most {MAX_ROWS} lines of at most {MAX_LINE} characters" in design

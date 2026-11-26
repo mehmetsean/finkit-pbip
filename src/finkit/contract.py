@@ -57,6 +57,7 @@ MAX_BYTES = 1_000_000
 MAX_ITEMS = 10_000
 MAX_TEXT = 2000
 MAX_PROBLEM = 4000
+MAX_SHOWN = 100
 HASH_RE = re.compile(r"[0-9a-f]{64}")
 
 Contract = dict[str, list[str]]
@@ -263,6 +264,14 @@ def cut_line(text: str) -> str:
     return text[: MAX_PROBLEM - 4] + " ..."
 
 
+def first_lines(lines: list[str], label: str, end: str = "") -> list[str]:
+    found = [cut_line(plain(x)) + end for x in lines[:MAX_SHOWN]]
+    if len(lines) > MAX_SHOWN:
+        more = len(lines) - MAX_SHOWN
+        found.append(f"{label}: {more} more differences not shown{end}")
+    return found
+
+
 def _object(data: object, name: str, keys: tuple[str, ...]) -> dict[str, object]:
     if not isinstance(data, dict):
         raise ValueError(f"{name}: top level must be an object")
@@ -349,15 +358,16 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
     now = snapshots_of(model)
     for part, label in SNAPSHOT_PARTS:
         for name in sorted(set(snapshot[part]) | set(now[part])):
+            shown = plain(name)[:MAX_TEXT]
             if name not in now[part]:
-                problems.append(f"snapshot: {label} {name} is not in the model")
+                problems.append(f"snapshot: {label} {shown} is not in the model")
             elif name not in snapshot[part]:
-                problems.append(f"snapshot: {label} {name} has no hash")
+                problems.append(f"snapshot: {label} {shown} has no hash")
             elif snapshot[part][name] != now[part][name]:
                 engine = NOT_RUN if part in ENGINE_PARTS else ""
                 problems.append(
-                    f"snapshot: {label} {name} expression changed. {engine}"
+                    f"snapshot: {label} {shown} expression changed. {engine}"
                     f"It is not verified on an engine until {SNAPSHOT_FILE} "
                     "changes in the same change"
                 )
-    return [cut_line(plain(p)) for p in problems]
+    return first_lines(problems, "contract")

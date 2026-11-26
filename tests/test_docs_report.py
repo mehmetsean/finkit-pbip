@@ -1,8 +1,10 @@
 import json
 import re
+import unicodedata
 from pathlib import Path
 
 from finkit import pbirread
+from finkit.contract import MAX_SHOWN
 from finkit.pbirread import read_report
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -62,7 +64,7 @@ def test_the_record_names_the_schema_versions_the_reader_pins() -> None:
     addresses = [
         value for name, value in vars(pbirread).items() if name.endswith("_SCHEMA")
     ]
-    assert len(addresses) == 6
+    assert len(addresses) == 7
     for address in addresses:
         kind, version = address.split("/")[-3:-1]
         assert f"{kind} {version}" in record
@@ -83,9 +85,50 @@ def test_every_page_says_the_report_was_not_opened() -> None:
         assert ADR in text(name)
 
 
-def test_the_semantic_model_has_no_pbism_file_as_the_docs_say() -> None:
-    assert not (ROOT / "model" / "FinKit.SemanticModel" / "definition.pbism").exists()
-    assert "has no definition.pbism file" in text("docs/limits.md")
+def test_the_docs_describe_the_pbism_file_and_the_check_scope() -> None:
+    assert (ROOT / "model" / "FinKit.SemanticModel" / "definition.pbism").exists()
+    for name in ("README.md", "docs/limits.md", "docs/mapping.md", ADR):
+        assert "definition.pbism" in text(name), name
+        assert "no definition.pbism" not in text(name), name
+    for name in ("README.md", "docs/mapping.md", "CHANGELOG.md"):
+        assert "report: not checked" in text(name), name
+    assert "python -m finkit.reportview tests/golden/seed-42.json" in text(
+        "CHANGELOG.md"
+    )
+
+
+def test_the_docs_say_what_is_written_about_totals() -> None:
+    limits = section(text("docs/limits.md"), TITLE)
+    assert "blank unless every statement line in the filter" in limits
+    budget = REPORT.pages[0].visuals[2]
+    assert "written to be blank, not checked on an engine" in budget.alt
+
+
+def test_the_ci_test_job_has_thirty_minutes() -> None:
+    job = text(".github/workflows/ci.yml").split("  tmdl:")[0]
+    assert "timeout-minutes: 30\n" in job
+
+
+def test_no_hidden_character_is_written_literally_in_a_tracked_file() -> None:
+    paths = [ROOT / "README.md", ROOT / "CHANGELOG.md", ROOT / "pyproject.toml"]
+    for folder in ("src", "tests", "scripts", "benchmarks", "docs", "model"):
+        paths += [
+            p
+            for p in (ROOT / folder).rglob("*")
+            if p.suffix
+            in (".py", ".md", ".json", ".tmdl", ".js", ".css", ".csv", ".dax", ".pbir")
+        ]
+    hidden = ("Cc", "Cf", "Cs", "Co", "Zl", "Zp")
+    bad = [
+        path.name
+        for path in paths
+        if any(
+            unicodedata.category(c) in hidden and c not in "\n\t\r"
+            for c in path.read_text("utf-8")
+        )
+    ]
+    assert bad == []
+    assert len(paths) > 100
 
 
 def test_the_report_has_no_bookmark_and_no_field_parameter() -> None:
@@ -94,3 +137,11 @@ def test_the_report_has_no_bookmark_and_no_field_parameter() -> None:
     for path in files:
         body = json.dumps(json.loads(path.read_text("utf-8")))
         assert not re.search("bookmark|MetricSelector|fieldParameters", body)
+
+
+def test_the_shown_line_cap_in_the_guide_is_the_code_one() -> None:
+    guide = text("docs/mapping.md")
+    assert f"After {MAX_SHOWN} difference lines" in guide
+    assert f"at most {MAX_SHOWN} and then the number of the rest" in guide
+    assert f"At most {MAX_SHOWN} difference lines are printed" in guide
+    assert f"at most {MAX_SHOWN} problem or difference lines" in text("CHANGELOG.md")

@@ -74,7 +74,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Table of statement lines with the statement amount in cents. The total row adds lines up and has no meaning.'"
+                  "Value": "'Table of statement lines with the statement amount in cents. The total row is written to add lines up, which has no meaning; not checked on an engine.'"
                 }
               }
             }

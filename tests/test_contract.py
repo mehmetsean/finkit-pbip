@@ -12,6 +12,8 @@ from hypothesis import strategies as st
 from finkit import contract
 from finkit.cli import main
 from finkit.contract import (
+    MAX_PROBLEM,
+    MAX_SHOWN,
     check_contract,
     contract_of,
     expression_hash,
@@ -28,7 +30,7 @@ HASH = "a" * 64
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def script() -> ModuleType:
@@ -285,7 +287,7 @@ def test_repeated_names_are_refused_not_hidden(work: tuple[Path, Path]) -> None:
     with fails("DimStatementLine.tmdl: measure 'Actual' appears twice"):
         check_contract(model, folder)
     with pytest.raises(
-        ValueError, match=re.escape("model: measure 'Actual' appears twice")
+        ValueError, match="^" + re.escape("model: measure 'Actual' appears twice") + "$"
     ):
         snapshot_of(
             Model(
@@ -297,7 +299,7 @@ def test_repeated_names_are_refused_not_hidden(work: tuple[Path, Path]) -> None:
             )
         )
     with pytest.raises(
-        ValueError, match=re.escape("model: measure 'Actual' appears twice")
+        ValueError, match="^" + re.escape("model: measure 'Actual' appears twice") + "$"
     ):
         contract_of(
             Model(
@@ -634,6 +636,12 @@ def test_cli_check_with_the_contract(capsys: pytest.CaptureFixture[str]) -> None
     assert main(["check", str(root)]) == 0
     assert capsys.readouterr().out.splitlines() == [
         "files: PASS",
+        "report: not checked (give --contract or --report)",
+    ]
+    report = str(root.parent / "FinKit.Report")
+    assert main(["check", str(root), "--report", report]) == 0
+    assert capsys.readouterr().out.splitlines() == [
+        "files: PASS",
         f"{passed} (no contract). {closing}",
     ]
 
@@ -688,3 +696,35 @@ def test_contract_of_is_sorted_and_snapshot_is_sorted() -> None:
     assert all(v == sorted(v) for v in found.values())
     names = list(snapshot_of(model))
     assert names == sorted(names)
+
+
+def test_the_model_differences_are_capped(work: tuple[Path, Path]) -> None:
+    model, folder = work
+    path = folder / "model.json"
+    data = json.loads(path.read_text("utf-8"))
+    data["tables"] += [f"x{n:04d}" for n in range(MAX_SHOWN + 2)]
+    path.write_text(json.dumps(data), encoding="utf-8")
+    found = check_contract(model, folder)
+    assert len(found) == MAX_SHOWN + 1
+    assert found[-1] == "contract: 2 more differences not shown"
+
+
+@pytest.mark.parametrize(
+    ("part", "end"),
+    [
+        ("measures", " is not in the model"),
+        ("calc_items", " is not in the model"),
+    ],
+)
+def test_a_long_snapshot_name_keeps_the_end_of_the_line(
+    work: tuple[Path, Path], part: str, end: str
+) -> None:
+    model, folder = work
+    path = folder / "dax_snapshot.json"
+    data = json.loads(path.read_text("utf-8"))
+    data[part]["\x01" * 3000] = "0" * 64
+    path.write_text(json.dumps(data), encoding="utf-8")
+    found = check_contract(model, folder)
+    assert len(found) == 1
+    assert found[0].endswith(end)
+    assert len(found[0]) < MAX_PROBLEM

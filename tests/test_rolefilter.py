@@ -8,7 +8,7 @@ from finkit.rolefilter import Filter, matches, parse_filter
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def test_one_term() -> None:
@@ -83,8 +83,8 @@ def test_text_outside_the_grammar_is_refused(text: str) -> None:
 
 
 def test_a_long_or_hostile_text_is_cut_and_escaped_in_the_message() -> None:
-    text = "\x1b‮" + "x" * 200
-    with fails("filter is outside the grammar: ") as caught:
+    text = "\x1b\u202e" + "x" * 200
+    with fails(f"filter is outside the grammar: {ascii(text[:80])}") as caught:
         parse_filter(text)
     message = str(caught.value)
     assert message == "filter is outside the grammar: '\\x1b\\u202e" + "x" * 78 + "'"
