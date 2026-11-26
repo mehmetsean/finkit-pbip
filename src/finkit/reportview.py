@@ -18,6 +18,7 @@ from finkit.pbirread import (
     read_pbism,
     read_report,
 )
+from finkit.pipe import guarded
 from finkit.readfile import plain
 from finkit.tmdlread import Model, read_model
 
@@ -88,6 +89,10 @@ def lines(views: tuple[VisualView, ...]) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
+    return guarded(lambda: _main(argv))
+
+
+def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="python -m finkit.reportview")
     parser.add_argument("reference", type=path_argument)
     parser.add_argument("--model", type=path_argument, default=MODEL)

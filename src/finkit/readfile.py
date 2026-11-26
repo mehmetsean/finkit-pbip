@@ -24,6 +24,13 @@ def cut(text: str, limit: int = 80) -> str:
     return text[: limit - 4] + " ..."
 
 
+def cut_sentence(text: str, limit: int, end: str) -> str:
+    shown = cut(text, limit)
+    if shown != text and end.startswith(". "):
+        return shown + end[1:]
+    return shown + end
+
+
 def kind_of(path: Path, follow: bool = False) -> str:
     try:
         mode = path.stat().st_mode if follow else path.lstat().st_mode

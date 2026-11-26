@@ -5,7 +5,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 
 from finkit import calcgroup, fieldparam, rolefilter
-from finkit.readfile import cut
+from finkit.readfile import cut, cut_sentence
 
 LOCAL = [calcgroup._cut, fieldparam._cut, rolefilter._cut]
 
@@ -37,3 +37,18 @@ def test_the_grammar_modules_cut_the_same_way(
 ) -> None:
     assert local(text, limit) == cut(text, limit)
     assert len(cut(text, limit)) <= limit
+
+
+@pytest.mark.parametrize(
+    ("text", "end", "shown"),
+    [
+        ("abcdefgh", ". Note", "abcdefgh. Note"),
+        ("abcdefghi", ". Note", "abcd ... Note"),
+        ("abcdefghi", "", "abcd ..."),
+        ("abcdefghi", "!", "abcd ...!"),
+    ],
+)
+def test_a_cut_sentence_has_no_full_stop_after_the_mark(
+    text: str, end: str, shown: str
+) -> None:
+    assert cut_sentence(text, 8, end) == shown

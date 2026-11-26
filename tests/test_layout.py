@@ -65,6 +65,15 @@ def test_duplicate_line() -> None:
         build_layout([line("A"), line("A")], [], [leaf("1", "A")])
 
 
+@pytest.mark.parametrize("label", ["Alpha", "ALPHA", "alpha"])
+def test_two_lines_with_one_label(label: str) -> None:
+    lines = [LayoutLine("A", "PL", "Alpha", 0), LayoutLine("B", "BS", label, 0)]
+    rows = [leaf("1", "A"), leaf("2", "B", "BS")]
+    message = f"layout: lines 'A' and 'B' have the same label {label!r}, "
+    with fails(message + "without letter case"):
+        build_layout(lines, [], rows)
+
+
 def test_unknown_parent_in_edge() -> None:
     with fails("layout: edge 'Z' -> 'A': unknown line 'Z'"):
         build_layout([line("A")], [Edge("Z", "A", 1)], [leaf("1", "A")])

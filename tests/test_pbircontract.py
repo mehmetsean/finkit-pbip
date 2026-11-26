@@ -272,8 +272,11 @@ def test_a_long_difference_line_is_cut_and_keeps_the_note(work: Work) -> None:
     (work[2] / "report.json").write_text(json.dumps({"report": items}), "utf-8")
     found = check_report(work[0], None, work[2])
     assert found is not None
-    assert all(x.isprintable() and x.endswith(f". {NOTE}") for x in found)
-    assert max(len(x) for x in found) == MAX_PROBLEM + len(f". {NOTE}")
+    assert all(x.isprintable() and x.endswith(f" {NOTE}") for x in found)
+    longest = max(found, key=len)
+    assert len(longest) == MAX_PROBLEM + len(f" {NOTE}")
+    assert longest.endswith(f" ... {NOTE}")
+    assert all(x.endswith(f". {NOTE}") for x in found if x != longest)
 
 
 @pytest.mark.parametrize("extra", [0, 1, 500])

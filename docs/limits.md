@@ -106,6 +106,9 @@ Not checked:
 - That a screen reader reads the alt text, that the tab key follows the tab order and that the drillthrough works.
 - What the total rows show. By the DAX text, Actual and Budget are blank unless every statement line in the filter is a profit and loss line, so in the budget table the balance sheet rows and the total row are expected to be blank. By the same text, the total row of the amounts table adds statement lines up, which has no meaning.
 - That a table is readable: the lines are not sorted by sort_order, and amounts show as integer cents.
+- Which rows a table leaves out. A table visual normally leaves out a row where every measure is blank, so in the budget table the balance sheet rows may not appear.
+- The aging rows. build-data writes every customer to DimCustomer and every vendor to DimVendor, and each bucket measure ends in `+ 0`, so by the DAX text a customer or vendor with nothing open is expected to show a row of zeros, not to be left out.
+- Rows of one name. The aging tables group by DimCustomer[customer_name] and DimVendor[vendor_name]. Names need not be unique in the input, so two customers or two vendors with one name are expected to show as one row with their amounts added. Statement labels cannot repeat: the layout check refuses two lines with one label, without letter case, because the statement tables and the drillthrough use DimStatementLine[label].
 - Which rows a visual shows. The Python view prints whole series, not what a slicer or a drillthrough leaves.
 - A slicer on the field parameter and a bookmark are not built.
 - No check in this repo validates the files against the published JSON schemas.

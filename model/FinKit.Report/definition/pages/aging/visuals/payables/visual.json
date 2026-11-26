@@ -130,7 +130,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Table of vendors with open payables in cents in five age buckets by days past due at the last posting date.'"
+                  "Value": "'Table of every vendor in cents in five age buckets of open payables by days past due at the last posting date. A vendor with nothing open is expected to show zeros, not checked on an engine.'"
                 }
               }
             }

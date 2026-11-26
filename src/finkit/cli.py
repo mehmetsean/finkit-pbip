@@ -16,6 +16,7 @@ from finkit.io import parse_date
 from finkit.notice import DISCLAIMER
 from finkit.pbircontract import check_report
 from finkit.pbirread import NOTE as REPORT_NOTE
+from finkit.pipe import guarded
 from finkit.refout import ENGINES, REFERENCE_FILES, run_reference
 from finkit.site import build_site
 from finkit.sitedata import DEFAULT_SEED, SEEDS
@@ -164,6 +165,10 @@ def run_check(args: argparse.Namespace) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    return guarded(lambda: _main(argv))
+
+
+def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="finkit")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)

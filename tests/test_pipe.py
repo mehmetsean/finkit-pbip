@@ -1,0 +1,66 @@
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from finkit.pipe import guarded
+
+ROOT = Path(__file__).resolve().parent.parent
+MODEL = str(ROOT / "model" / "FinKit.SemanticModel")
+GOLDEN = str(ROOT / "tests" / "golden" / "seed-42.json")
+
+
+def closed_pipe_run(command: list[str]) -> subprocess.CompletedProcess[str]:
+    read_end, write_end = os.pipe()
+    os.close(read_end)
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+    try:
+        return subprocess.run(
+            [sys.executable, *command],
+            stdout=write_end,
+            stderr=subprocess.PIPE,
+            text=True,
+            timeout=120,
+            env=env,
+            cwd=ROOT,
+        )
+    finally:
+        os.close(write_end)
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["-m", "finkit.reportview", GOLDEN],
+        ["-m", "finkit.cli", "check", MODEL, "--contract", str(ROOT / "contract")],
+    ],
+)
+def test_a_closed_pipe_ends_without_a_traceback(command: list[str]) -> None:
+    result = closed_pipe_run(command)
+    assert result.stderr == ""
+    assert result.returncode == 1
+
+
+class ClosedOut:
+    def __init__(self, fd: int) -> None:
+        self.fd = fd
+
+    def flush(self) -> None:
+        raise BrokenPipeError(32, "Broken pipe")
+
+    def fileno(self) -> int:
+        return self.fd
+
+
+def test_guarded_turns_a_closed_pipe_into_status_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with (tmp_path / "out.txt").open("w", encoding="utf-8") as out:
+        monkeypatch.setattr(sys, "stdout", ClosedOut(out.fileno()))
+        assert guarded(lambda: 0) == 1
+
+
+def test_guarded_passes_the_status_through() -> None:
+    assert guarded(lambda: 3) == 3

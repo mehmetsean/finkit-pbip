@@ -7,7 +7,15 @@ from pathlib import Path
 from typing import Any
 
 from finkit.jsonread import parse_json
-from finkit.readfile import FileTooLarge, cut, find_file, kind_of, plain, read_limited
+from finkit.readfile import (
+    FileTooLarge,
+    cut,
+    cut_sentence,
+    find_file,
+    kind_of,
+    plain,
+    read_limited,
+)
 from finkit.tmdlread import Model, Table, fold, is_field
 
 NOTE = "The report was not opened in Power BI Desktop or the service"
@@ -93,7 +101,7 @@ class Report:
 
 
 def refuse(message: str) -> ValueError:
-    return ValueError(f"{cut(message, MAX_MESSAGE)}. {NOTE}")
+    return ValueError(cut_sentence(message, MAX_MESSAGE, f". {NOTE}"))
 
 
 def _cut(value: object) -> str:

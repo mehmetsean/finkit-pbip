@@ -116,7 +116,7 @@
             "altText": {
               "expr": {
                 "Literal": {
-                  "Value": "'Table of statement lines with actual, budget and variance in cents and variance in basis points. Balance sheet rows and the total are written to be blank, not checked on an engine.'"
+                  "Value": "'Table of statement lines with actual, budget and variance in cents and variance in basis points. Balance sheet rows and the total are written to be blank, and a row that is blank in all four may not appear; not checked on an engine.'"
                 }
               }
             }

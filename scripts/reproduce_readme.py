@@ -7,6 +7,7 @@ import tempfile
 from pathlib import Path
 
 from finkit import benchtext
+from finkit.pipe import guarded
 
 ROOT = Path(__file__).resolve().parent.parent
 STORED = ROOT / "benchmarks" / "results"
@@ -84,4 +85,4 @@ def main(argv: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(guarded(lambda: main(sys.argv)))

@@ -105,7 +105,7 @@ Columns of bridge.csv: parent_id, child_id, sign.
 
 - line_id: any text you choose. It matches the line_id column of the statement map for leaf lines.
 - statement: PL or BS. A PL line cannot have a BS child.
-- label: text for the output files.
+- label: text for the output files and the report. Two lines cannot have one label, without letter case, because the report groups statement lines by label.
 - order: an integer that sorts the lines inside one statement in the output.
 - sign: 1 adds the child to the parent, -1 subtracts it. Any other value is an error.
 
@@ -120,7 +120,7 @@ A small example (indented, not a file):
     GROSS_PROFIT,REVENUE,1
     GROSS_PROFIT,COST_OF_GOODS,-1
 
-The layout fails for: a duplicate line, an edge with an unknown line, a sign that is not 1 or -1, a duplicate edge, a map account whose line is not in the layout, a line whose statement differs from the statement map, a line that has map accounts and also children, a line with no map account and no children, a PL line with a BS child, and a cycle (the message names the lines on it). Every message names the line. Each one has a test in tests/test_layout.py, and the file errors are in tests/test_layout_files.py.
+The layout fails for: a duplicate line, two lines with one label (without letter case), an edge with an unknown line, a sign that is not 1 or -1, a duplicate edge, a map account whose line is not in the layout, a line whose statement differs from the statement map, a line that has map accounts and also children, a line with no map account and no children, a PL line with a BS child, and a cycle (the message names the lines on it). Every message names the line. Each one has a test in tests/test_layout.py, and the file errors are in tests/test_layout_files.py.
 
 mapping/layout.csv and mapping/bridge.csv are defaults for the synthbiz 0.3.0 chart: REVENUE to NET_INCOME on the P&L, and TOTAL_ASSETS, TOTAL_LIABILITIES, CURRENT_EARNINGS, TOTAL_EQUITY and TOTAL_LIABILITIES_AND_EQUITY on the balance sheet. They fit that chart only.
 
@@ -378,7 +378,7 @@ The page lineDetail is a drillthrough page on DimStatementLine[label], hidden in
 
 The reader (src/finkit/pbirread.py) accepts these forms only. It refuses:
 
-- A file or folder it does not expect, in any letter case, a symbolic link, a file that is not a regular file, a file over 50000 bytes, more than 500000 bytes in total, more than 10 pages and more than 20 visuals on a page.
+- A file or folder it does not expect, in any letter case (a .DS_Store file that macOS Finder writes counts, in the report folder and in the model folder, so delete it before the check), a symbolic link, a file that is not a regular file, a file over 50000 bytes, more than 500000 bytes in total, more than 10 pages and more than 20 visuals on a page.
 - A JSON key it does not know or a missing one, a repeated key, a number that is not a whole number where one is expected, and another schema address or version.
 - A page or visual name that is not an ASCII letter followed by at most 49 letters, digits or underscores, a folder name that differs from the name, and a page name, visual name (over all pages), page title, filter name, binding name or parameter name that appears twice, without letter case.
 - A visual of another type, a visual without a title or alt text, a title over 80 characters or alt text over 250, and a title or alt text that is not printable ASCII or holds a quote or `|`.
@@ -386,7 +386,7 @@ The reader (src/finkit/pbirread.py) accepts these forms only. It refuses:
 - A table role with more than 20 fields, a chart without exactly one category column or with more than 5 measures, a page with no visual, a `themeCollection` that is not empty, a slicer without exactly one column, a field repeated in one role and a queryRef or nativeQueryRef that appears twice in one visual, without letter case.
 - A table, column or measure that the model does not have (names are compared without letter case, as the model reader does), a hidden column or measure, and a field parameter or calculation group table.
 - A drillthrough page whose column is used by no visual on a page that is not a drillthrough page, and an active page that is a drillthrough page.
-- A definition.pbir path that is not `../` and the name of the checked model folder, a report folder that is not beside that folder (both paths are resolved through links first), and a definition.pbism that is missing or has another key, schema address or version.
+- A definition.pbir path that is not `../` and the name of the checked model folder, and a model folder name that is not 1 to 81 ASCII letters, digits, underscores or hyphens (starting with a letter or digit) followed by `.SemanticModel`, a report folder that is not beside that folder (both paths are resolved through links first), and a definition.pbism that is missing or has another key, schema address or version.
 
 The report is checked only with `--contract` or `--report`. With neither option, `finkit check` prints `report: not checked`. With `--contract`, it reads the folder that has the same name as the model folder with `.Report` in place of `.SemanticModel`; `--report DIR` names another folder. contract/report.json must match: one line for the definition, the active page, the semantic model file, each page, each visual, each alt text and each field. `python scripts/make_contract.py` writes it. The check fails when contract/report.json is there and the report folder is not. When neither the folder nor the file is there, or the model folder name has another ending and the contract has no report.json, it prints `report: not checked`. At most 100 difference lines are printed, then the number of the rest; a long line is cut and still says that the report was not opened.
 

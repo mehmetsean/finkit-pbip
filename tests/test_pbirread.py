@@ -620,7 +620,12 @@ def test_a_long_hostile_value_is_cut_and_escaped(folder: Path) -> None:
 
 def test_a_long_message_is_cut_before_the_note() -> None:
     made = str(pbirread.refuse("x" * 5000))
-    assert made == "x" * (MAX_MESSAGE - 4) + f" .... {NOTE}"
+    assert made == "x" * (MAX_MESSAGE - 4) + f" ... {NOTE}"
+
+
+def test_a_message_at_the_limit_keeps_its_full_stop() -> None:
+    made = str(pbirread.refuse("x" * MAX_MESSAGE))
+    assert made == "x" * MAX_MESSAGE + f". {NOTE}"
 
 
 JSON = st.recursive(

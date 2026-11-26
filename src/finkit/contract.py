@@ -10,6 +10,7 @@ from finkit.jsonread import parse_json
 from finkit.readfile import (
     FileTooLarge,
     cut,
+    cut_sentence,
     find_file,
     plain,
     read_limited,
@@ -260,7 +261,7 @@ def contract_texts(model: Model) -> dict[str, str]:
 
 
 def first_lines(lines: list[str], label: str, end: str = "") -> list[str]:
-    found = [cut(plain(x), MAX_PROBLEM) + end for x in lines[:MAX_SHOWN]]
+    found = [cut_sentence(plain(x), MAX_PROBLEM, end) for x in lines[:MAX_SHOWN]]
     if len(lines) > MAX_SHOWN:
         more = len(lines) - MAX_SHOWN
         found.append(f"{label}: {more} more differences not shown{end}")

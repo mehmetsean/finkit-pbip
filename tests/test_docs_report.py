@@ -6,6 +6,7 @@ from pathlib import Path
 from finkit import pbirread
 from finkit.contract import MAX_SHOWN
 from finkit.pbirread import read_report
+from finkit.tmdlread import read_model
 
 ROOT = Path(__file__).resolve().parent.parent
 REPORT = read_report(ROOT / "model" / "FinKit.Report")
@@ -101,7 +102,22 @@ def test_the_docs_say_what_is_written_about_totals() -> None:
     limits = section(text("docs/limits.md"), TITLE)
     assert "blank unless every statement line in the filter" in limits
     budget = REPORT.pages[0].visuals[2]
-    assert "written to be blank, not checked on an engine" in budget.alt
+    assert "a row that is blank in all four may not appear" in budget.alt
+    assert "not checked on an engine" in budget.alt
+
+
+def test_the_aging_alt_text_says_a_party_with_nothing_open_shows_zeros() -> None:
+    model = read_model(ROOT / "model" / "FinKit.SemanticModel" / "definition")
+    measures = {m.name: m for t in model.tables for m in t.measures}
+    aging = next(p for p in REPORT.pages if p.name == "aging")
+    for visual in aging.visuals:
+        party = {"receivables": "customer", "payables": "vendor"}[visual.name]
+        assert f"every {party} in cents" in visual.alt
+        assert f"A {party} with nothing open is expected to show zeros" in visual.alt
+        used = [f.name for _, items in visual.roles for f in items[1:]]
+        assert len(used) == 5
+        for name in used:
+            assert measures[name].expression.rstrip().endswith(") + 0"), name
 
 
 def test_the_ci_test_job_has_thirty_minutes() -> None:
