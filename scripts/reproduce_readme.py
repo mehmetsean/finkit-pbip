@@ -1,7 +1,4 @@
-"""Print every benchmark number.
-
-Usage: python scripts/reproduce_readme.py OUT_DIR [--check] [--timing]
-"""
+"""Benchmark numbers."""
 
 import importlib.util
 import subprocess

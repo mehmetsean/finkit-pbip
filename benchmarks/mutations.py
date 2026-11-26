@@ -1,4 +1,4 @@
-"""Run the planted defects. Usage: python benchmarks/mutations.py OUT.json"""
+"""Mutation run."""
 
 import sys
 import tempfile

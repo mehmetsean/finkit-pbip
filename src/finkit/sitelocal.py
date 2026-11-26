@@ -1,4 +1,4 @@
-"""The local check page and its Python bundle."""
+"""Local page."""
 
 from pathlib import Path
 

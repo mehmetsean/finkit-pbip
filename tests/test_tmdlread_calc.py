@@ -255,7 +255,7 @@ def test_a_repeated_head_line_is_refused(
 @pytest.mark.parametrize(
     ("key", "shown"),
     [
-        ("k" * 200, "k" * 80),
+        ("k" * 100, "k" * 80),
         ("\u00e9" * 100, "\\xe9" * 80),
     ],
 )

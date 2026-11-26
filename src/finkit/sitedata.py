@@ -1,4 +1,4 @@
-"""Data the static site shows."""
+"""Site data."""
 
 from dataclasses import dataclass
 from pathlib import Path

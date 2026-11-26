@@ -1,3 +1,3 @@
-"""Finance semantic model as TMDL text, with a Python reference."""
+"""Finance model."""
 
 __version__ = "0.1.0"

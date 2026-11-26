@@ -141,7 +141,7 @@ def test_two_relationship_names_are_accepted() -> None:
 
 
 def test_a_long_repeated_relationship_name_is_cut() -> None:
-    name = "r" * 200
+    name = "r" * 100
     shown = "r" * 80
     with fails(f"r.tmdl: line 5: relationship '{shown}' appears twice"):
         parse_relationships(relation(name, "a") + relation(name, "b"), "r.tmdl")

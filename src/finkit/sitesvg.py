@@ -1,4 +1,4 @@
-"""Relationship diagram as SVG text."""
+"""Relationship diagram."""
 
 from finkit.sitefmt import esc
 from finkit.tmdlread import Relationship, split_end

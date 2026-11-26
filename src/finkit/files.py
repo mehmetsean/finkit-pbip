@@ -1,4 +1,4 @@
-"""Layer 1 checks: file rules for a PBIP model folder."""
+"""File checks."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""HTML pieces for the static site."""
+"""HTML pieces."""
 
 from html import escape
 

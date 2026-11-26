@@ -66,15 +66,15 @@ def test_the_contract_lines_by_hand() -> None:
         "MetricSelector row Variance percent | position 2 | measure "
         "DimStatementLine.Variance Percent | order 2",
         "MetricSelector | field parameter",
-        "column MetricSelector.MetricSelector Fields | no type | format none | "
-        f"summarize none | source [Value2] | hidden | not key | {order} | group by "
-        "none | metadata ParameterMetadata version 3 kind 2",
+        "column MetricSelector.MetricSelector Fields | no type | no format | "
+        f"summarize none | source [Value2] | hidden | not key | {order} | no group "
+        "by | metadata ParameterMetadata version 3 kind 2",
         "column MetricSelector.MetricSelector Order | no type | format 0 | "
-        "summarize sum | source [Value3] | hidden | not key | group by none | "
-        "metadata none",
-        "column MetricSelector.MetricSelector | no type | format none | summarize "
+        "summarize sum | source [Value3] | hidden | not key | no group by | no "
+        "metadata",
+        "column MetricSelector.MetricSelector | no type | no format | summarize "
         f"none | source [Value1] | visible | not key | {order} | group by "
-        "MetricSelector Fields | metadata none",
+        "MetricSelector Fields | no metadata",
     ]
 
 

@@ -1,4 +1,4 @@
-"""Field parameter rows."""
+"""Field rows."""
 
 import re
 from dataclasses import dataclass
@@ -10,7 +10,7 @@ NOTE = "The field parameter was not run on an engine"
 METADATA = ("{", '  "version": 3,', '  "kind": 2', "}")
 ROW_RE = re.compile(
     r"    \(\"([A-Za-z][A-Za-z0-9]*(?: [A-Za-z0-9]+)*)\", "
-    r"NAMEOF\('([^'\[\]]+)'\[([^\[\]'\"]+)\]\), "
+    r"NAMEOF\('((?:(?![\[\]'|])[ -~])+)'\[((?:(?![\[\]'\"|])[ -~])+)\]\), "
     r"(0|[1-9][0-9]{0,2})\)(,?)"
 )
 
@@ -67,15 +67,15 @@ def parse_rows(text: str) -> tuple[FieldRow, ...]:
     targets: set[tuple[str, str]] = set()
     for number, line in enumerate(body, start=1):
         row = _row(line, number, number == len(body))
-        target = (row.table.casefold(), row.measure.casefold())
-        if row.label.casefold() in labels:
+        target = (row.table.lower(), row.measure.lower())
+        if row.label.lower() in labels:
             raise refuse(f"field parameter label {ascii(row.label)} appears twice")
         if row.order in orders:
             raise refuse(f"field parameter order {row.order} appears twice")
         if target in targets:
             shown = shown_target(row.table, row.measure)
             raise refuse(f"field parameter measure {shown} appears twice")
-        labels.add(row.label.casefold())
+        labels.add(row.label.lower())
         orders.add(row.order)
         targets.add(target)
         rows.append(row)

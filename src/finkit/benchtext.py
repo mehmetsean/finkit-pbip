@@ -1,4 +1,4 @@
-"""Tables for docs/benchmark.md."""
+"""Benchmark tables."""
 
 import json
 from pathlib import Path

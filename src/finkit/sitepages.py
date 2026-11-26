@@ -1,4 +1,4 @@
-"""Page bodies for the static site."""
+"""Page bodies."""
 
 from finkit.sitedata import Grid, SiteData
 from finkit.siteentries import ENTRIES, PYTHON, python_source

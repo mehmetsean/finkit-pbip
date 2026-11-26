@@ -1,4 +1,4 @@
-"""Command line entry point."""
+"""Command line."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Date table rows."""
+"""Date rows."""
 
 from collections.abc import Iterable
 from datetime import date, timedelta

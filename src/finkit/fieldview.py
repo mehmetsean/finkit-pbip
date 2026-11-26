@@ -4,7 +4,13 @@ from dataclasses import dataclass
 
 from finkit.compare import Files, expected_values
 from finkit.fieldparam import parse_rows
-from finkit.tmdlread import Model, check_field_parameters, check_unique, is_field
+from finkit.tmdlread import (
+    Model,
+    check_field_parameters,
+    check_unique,
+    fold,
+    is_field,
+)
 
 STORED = "stored in the reference output"
 DERIVED = "derived from the reference output"
@@ -45,7 +51,7 @@ def choose(
         (t.name, m.name)
         for t in model.tables
         for m in t.measures
-        if m.name.casefold() == chosen[0].measure.casefold()
+        if fold(m.name) == fold(chosen[0].measure)
     )
     values = expected_values(files, start_month).get(measure)
     if values is None:

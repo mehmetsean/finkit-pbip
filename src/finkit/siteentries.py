@@ -1,4 +1,4 @@
-"""Which measure, Python function and checks stand behind each number."""
+"""Number sources."""
 
 import importlib
 import inspect

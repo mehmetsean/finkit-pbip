@@ -1,4 +1,4 @@
-"""Local check run, used by the browser page."""
+"""Browser check."""
 
 import json
 import tempfile

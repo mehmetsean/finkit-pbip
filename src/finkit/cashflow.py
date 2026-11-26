@@ -1,4 +1,4 @@
-"""Indirect cash flow."""
+"""Cash flow."""
 
 from dataclasses import dataclass
 

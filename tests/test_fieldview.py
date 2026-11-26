@@ -1,3 +1,4 @@
+import csv
 import json
 import re
 from dataclasses import replace
@@ -6,7 +7,10 @@ from pathlib import Path
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
+from synthbiz.generate import Params, generate
+from synthbiz.io import write_dataset
 
+from finkit.cli import main
 from finkit.compare import Files, load_expected
 from finkit.daxspec import QUERIES
 from finkit.fieldparam import NOTE, FieldRow, row_text
@@ -169,15 +173,92 @@ def test_the_stored_series_are_the_golden_columns(label: str, column: str) -> No
     assert found.series == wanted
 
 
-def test_the_golden_prior_year_is_the_amount_of_the_year_before() -> None:
-    data = json.loads(GOLDEN.read_text("utf-8"))["files"]["statements.csv"]
-    found = pick("Prior year", load_expected(GOLDEN)).series
-    assert found is not None
-    income = [r for r in data["rows"] if r[0] == "PL"]
-    assert len(income) > 20
-    for row in income:
-        assert found[(row[1], row[3])] == 0
-    assert len(found) == len(data["rows"])
+def test_prior_year_of_two_years_with_a_balance_sheet_by_hand() -> None:
+    rows = [
+        ["PL", "REV", "2024-01", "100"],
+        ["PL", "REV", "2024-02", "40"],
+        ["PL", "REV", "2025-01", "130"],
+        ["PL", "REV", "2025-02", "7"],
+        ["BS", "CASH", "2024-01", "500"],
+        ["BS", "CASH", "2024-03", "800"],
+        ["BS", "CASH", "2025-02", "900"],
+        ["BS", "CASH", "2025-03", "950"],
+    ]
+    files = {**SMALL, "statements.csv": (SMALL["statements.csv"][0], rows)}
+    assert pick("Prior year", files).series == {
+        ("REV", "2024-01"): 0,
+        ("REV", "2024-02"): 0,
+        ("REV", "2025-01"): 100,
+        ("REV", "2025-02"): 40,
+        ("CASH", "2024-01"): 0,
+        ("CASH", "2024-03"): 0,
+        ("CASH", "2025-02"): 500,
+        ("CASH", "2025-03"): 800,
+    }
+
+
+def test_the_prior_year_of_a_two_year_ledger(tmp_path: Path) -> None:
+    source = tmp_path / "source"
+    source.mkdir()
+    write_dataset(
+        generate(Params(seed=42, months=24, budget_and_cash_flow=True)), source
+    )
+    out = tmp_path / "out"
+    mapping = ROOT / "mapping"
+    args = ["reference", str(source), "--map", str(mapping / "statement_map.csv")]
+    args += ["--layout", str(mapping / "layout.csv")]
+    args += ["--bridge", str(mapping / "bridge.csv"), "--out", str(out)]
+    assert main(args) == 0
+    with (out / "statements.csv").open(newline="", encoding="utf-8") as f:
+        raw = list(csv.DictReader(f))
+    amounts = {(r["line_id"], r["period"]): int(r["amount_cents"]) for r in raw}
+    found = pick("Prior year", load_expected(out)).series
+    assert found is not None and len(found) == len(amounts)
+    nonzero = {"PL": 0, "BS": 0}
+    for row in raw:
+        line, period = row["line_id"], row["period"]
+        before = f"{int(period[:4]) - 1}{period[4:]}"
+        wanted = amounts.get((line, before), 0)
+        assert found[(line, period)] == wanted, (line, period)
+        nonzero[row["statement"]] += wanted != 0
+    assert nonzero["PL"] > 12 and nonzero["BS"] > 12
+
+
+SOURCES = {
+    "Statement Amount": "stored",
+    "YTD": "derived",
+    "Prior Year": "derived",
+    "Actual": "stored",
+    "Budget": "stored",
+    "Variance": "stored",
+    "Variance Percent": "stored",
+    "Balance Check": "derived",
+    "Cash Flow Net Change": "stored",
+    "Cash Tie Check": "derived",
+    "AR Current": "stored",
+    "AR 1 to 30": "stored",
+    "AR 31 to 60": "stored",
+    "AR 61 to 90": "stored",
+    "AR Over 90": "stored",
+    "AP Current": "stored",
+    "AP 1 to 30": "stored",
+    "AP 31 to 60": "stored",
+    "AP 61 to 90": "stored",
+    "AP Over 90": "stored",
+}
+
+
+def test_the_source_list_covers_every_public_measure() -> None:
+    public = {m.name for t in MODEL.tables for m in t.measures if not m.hidden}
+    assert set(SOURCES) == public and len(public) == 20
+
+
+@pytest.mark.parametrize(("measure", "word"), SOURCES.items())
+def test_the_source_word_of_every_public_measure(measure: str, word: str) -> None:
+    table = next(t.name for t in MODEL.tables for m in t.measures if m.name == measure)
+    model = with_rows(FieldRow("L", table, measure, 0))
+    found = choose(model, "MetricSelector", "L", SMALL)
+    assert found.source == {"stored": STORED, "derived": DERIVED}[word]
 
 
 def test_every_shipped_label_has_a_series() -> None:
