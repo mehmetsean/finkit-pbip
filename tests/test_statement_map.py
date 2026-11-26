@@ -18,7 +18,7 @@ def write(tmp_path: Path, text: str) -> Path:
 
 
 def fail(tmp_path: Path, text: str, message: str) -> None:
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_statement_map(write(tmp_path, text))
 
 
@@ -100,7 +100,8 @@ def test_empty_file(tmp_path: Path) -> None:
 
 def test_missing_file(tmp_path: Path) -> None:
     with pytest.raises(
-        ValueError, match=re.escape("statement_map.csv: required file not found")
+        ValueError,
+        match="^" + re.escape("statement_map.csv: required file not found") + "$",
     ):
         load_statement_map(tmp_path / "statement_map.csv")
 
@@ -108,7 +109,7 @@ def test_missing_file(tmp_path: Path) -> None:
 def test_directory(tmp_path: Path) -> None:
     (tmp_path / "statement_map.csv").mkdir()
     message = "statement_map.csv: not a regular file"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_statement_map(tmp_path / "statement_map.csv")
 
 
@@ -117,10 +118,14 @@ def test_symlink(tmp_path: Path) -> None:
     link = tmp_path / "link.csv"
     link.symlink_to(real)
     message = "link.csv: is a symbolic link, not read"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_statement_map(link)
 
 
 def test_error_after_a_multi_line_id_names_the_right_line(tmp_path: Path) -> None:
     text = 'account_id,statement,line_id,cf_class\n"1\n0",PL,REVENUE,\n2000,BS,AP,\n'
-    fail(tmp_path, text, "statement_map.csv: line 4: column cf_class: a BS row needs")
+    fail(
+        tmp_path,
+        text,
+        "statement_map.csv: line 4: column cf_class: a BS row needs a cf_class",
+    )

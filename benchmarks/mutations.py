@@ -8,6 +8,8 @@ from synthbiz.generate import Params, generate
 from synthbiz.io import write_dataset
 
 from finkit.mutants import Outcome, catalogue, results_text, run_mutant
+from finkit.pipe import guarded
+from finkit.readfile import cut
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED = 42
@@ -41,10 +43,10 @@ def main(argv: list[str]) -> int:
     with tempfile.TemporaryDirectory() as folder:
         outcomes = run_all(Path(folder))
     for o in outcomes:
-        print(f"{o.mutant_id}: {o.layer or 'NOT CAUGHT'}: {o.detail[:90]}")
+        print(f"{o.mutant_id}: {o.layer or 'NOT CAUGHT'}: {cut(o.detail, 90)}")
     Path(argv[1]).write_text(results_text(outcomes), encoding="utf-8")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(guarded(lambda: main(sys.argv)))

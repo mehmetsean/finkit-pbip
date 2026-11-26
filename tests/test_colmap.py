@@ -19,7 +19,7 @@ def write(tmp_path: Path, data: bytes) -> Path:
 
 
 def fail(text: str, message: str) -> None:
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         parse_column_map(text, "cm.json")
 
 
@@ -37,20 +37,22 @@ def test_empty_object_is_valid() -> None:
 
 
 def test_not_utf8(tmp_path: Path) -> None:
-    with pytest.raises(ValueError, match=re.escape("cm.json: not valid UTF-8")):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("cm.json: not valid UTF-8") + "$"
+    ):
         load_column_map(write(tmp_path, b"\xff\xfe{}"))
 
 
 def test_missing_file(tmp_path: Path) -> None:
     message = "cm.json: required file not found"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_column_map(tmp_path / "cm.json")
 
 
 def test_file_too_large(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(colmap, "MAX_BYTES", 5)
     message = "cm.json: file is larger than 5 bytes"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_column_map(write(tmp_path, b'{"a": 1}'))
 
 
@@ -59,20 +61,24 @@ def test_symlink_not_read(tmp_path: Path) -> None:
     link = tmp_path / "link.json"
     link.symlink_to(real)
     message = "link.json: is a symbolic link, not read"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_column_map(link)
 
 
 def test_fifo_not_read(tmp_path: Path) -> None:
     path = tmp_path / "cm.json"
     os.mkfifo(path)
-    with pytest.raises(ValueError, match=re.escape("cm.json: not a regular file")):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("cm.json: not a regular file") + "$"
+    ):
         load_column_map(path)
 
 
 def test_folder_not_read(tmp_path: Path) -> None:
     (tmp_path / "cm.json").mkdir()
-    with pytest.raises(ValueError, match=re.escape("cm.json: not a regular file")):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("cm.json: not a regular file") + "$"
+    ):
         load_column_map(tmp_path / "cm.json")
 
 
@@ -81,11 +87,14 @@ def test_size_limit_applies_to_what_is_read(
 ) -> None:
     monkeypatch.setattr(colmap, "MAX_BYTES", 8)
     ok = write(tmp_path, b'{"a":  1}'[:8].ljust(8, b" "))
-    with pytest.raises(ValueError, match=re.escape("cm.json: not valid JSON")):
+    with pytest.raises(
+        ValueError,
+        match="^" + re.escape("cm.json: not valid JSON, Expecting ',' delimiter") + "$",
+    ):
         load_column_map(ok)
     write(tmp_path, b" " * 9)
     message = "cm.json: file is larger than 8 bytes"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         load_column_map(tmp_path / "cm.json")
 
 

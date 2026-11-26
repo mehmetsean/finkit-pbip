@@ -19,6 +19,7 @@ from finkit.tmdlread import (
     parse_relationships,
     parse_table,
     read_model,
+    split_end,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -53,7 +54,7 @@ TEXT = """table 'My Table'
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def test_parse_table_reads_measures_and_columns() -> None:
@@ -199,7 +200,7 @@ def copy_model(tmp_path: Path) -> Path:
 
 
 def test_read_model_needs_the_tables_folder(tmp_path: Path) -> None:
-    with fails("tables: could not list the folder"):
+    with fails("tables: could not list the folder (No such file or directory)"):
         read_model(tmp_path)
 
 
@@ -217,14 +218,14 @@ def test_read_model_checks_the_table_name_against_the_file(tmp_path: Path) -> No
         path.read_text(encoding="utf-8").replace("table FactGL", "table X", 1),
         encoding="utf-8",
     )
-    with fails("FactGL.tmdl: table name 'X' differs"):
+    with fails("tables/FactGL.tmdl: table name 'X' differs"):
         read_model(target)
 
 
 def test_read_model_rejects_bad_bytes(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     (target / "tables" / "FactGL.tmdl").write_bytes(b"table FactGL\n\xff\n")
-    with fails("FactGL.tmdl: not valid UTF-8"):
+    with fails("tables/FactGL.tmdl: not valid UTF-8"):
         read_model(target)
 
 
@@ -233,7 +234,7 @@ def test_read_model_rejects_a_large_file(
 ) -> None:
     target = copy_model(tmp_path)
     monkeypatch.setattr(tmdlread, "MAX_BYTES", 100)
-    with fails("larger than 100 bytes"):
+    with fails("tables/BridgeLeaf.tmdl: file is larger than 100 bytes"):
         read_model(target)
 
 
@@ -269,13 +270,13 @@ def test_read_model_never_raises_other_errors_with_random_modes(
 def test_read_model_rejects_a_folder_named_like_a_table(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     (target / "tables" / "Extra.tmdl").mkdir()
-    with fails("Extra.tmdl: not a regular file"):
+    with fails("tables/Extra.tmdl: not a regular file"):
         read_model(target)
 
 
 def test_long_names_are_cut_in_messages() -> None:
     name = "N" * 100
-    with fails(f"measure '{'N' * 80}' is empty"):
+    with fails(f"x.tmdl: measure '{'N' * 76} ...' is empty"):
         parse_table(f"table T\n\n\tmeasure {name} =\n\t\tformatString: 0\n", "x.tmdl")
 
 
@@ -387,7 +388,10 @@ def test_a_lone_carriage_return_is_refused(tmp_path: Path) -> None:
     path = target / "tables" / "DimVendor.tmdl"
     path.write_bytes(path.read_bytes().replace(b"\n", b"\r\r\n", 1))
     with pytest.raises(
-        ValueError, match="DimVendor.tmdl: line 1: expected a table line"
+        ValueError,
+        match="^"
+        + re.escape("tables/DimVendor.tmdl: line 1: expected a table line")
+        + "$",
     ):
         read_model(target)
 
@@ -419,7 +423,9 @@ def test_read_model_refuses_a_repeated_relationship(tmp_path: Path) -> None:
     path.write_text(
         text + block.replace("relationship ", "relationship Again_"), encoding="utf-8"
     )
-    with fails("appears twice"):
+    with fails(
+        "model: relationship 'FactGL.account_id -> DimAccount.account_id' appears twice"
+    ):
         read_model(target)
 
 
@@ -482,7 +488,7 @@ def test_parameters_pin_the_meta_and_not_the_value() -> None:
             HEAD + "\tmeasure M =\n\t\t\tA\n\n\t\t\tB\n",
             "x.tmdl: line 6: unexpected text",
         ),
-        ("﻿" + HEAD, "x.tmdl: line 1: expected a table line"),
+        ("\ufeff" + HEAD, "x.tmdl: line 1: expected a table line"),
     ],
 )
 def test_forms_outside_the_accepted_tmdl_form_are_refused(
@@ -496,10 +502,31 @@ def test_a_bom_in_a_file_is_refused_with_a_line_number(tmp_path: Path) -> None:
     target = copy_model(tmp_path)
     path = target / "tables" / "DimVendor.tmdl"
     path.write_bytes(b"\xef\xbb\xbf" + path.read_bytes())
-    with fails("DimVendor.tmdl: line 1: expected a table line"):
+    with fails("tables/DimVendor.tmdl: line 1: expected a table line"):
         read_model(target)
 
 
 def test_a_table_description_line_is_accepted_and_ignored() -> None:
     table = parse_table(HEAD + "\t/// note\n\tcolumn a\n", "x.tmdl")
     assert [c.name for c in table.columns] == ["a"]
+
+
+@pytest.mark.parametrize(
+    "end", ["'Dim Date'.Date", "Fact.'Posting Date'", "'Dim Date'.'The Date'"]
+)
+def test_a_quoted_relationship_end_with_a_space_is_accepted(end: str) -> None:
+    text = f"relationship a\n\tfromColumn: {end}\n\ttoColumn: T.c\n"
+    found = parse_relationships(text, "relationships.tmdl")
+    assert found[0].from_column == end
+    table, column = split_end(end)
+    assert " " in table + column
+
+
+@pytest.mark.parametrize(
+    "value", ["Dim Date.Date", "'Dim Date.Date", "'Dim Date'.Date ", "T.c extra"]
+)
+def test_a_space_outside_quotes_in_an_end_is_refused(value: str) -> None:
+    text = f"relationship a\n\tfromColumn: {value}\n\ttoColumn: T.c\n"
+    message = "relationships.tmdl: line 2: unexpected text"
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        parse_relationships(text, "relationships.tmdl")

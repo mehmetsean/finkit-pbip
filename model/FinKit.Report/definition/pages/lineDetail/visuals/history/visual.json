@@ -1,0 +1,114 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "history",
+  "position": {
+    "x": 20,
+    "y": 370,
+    "z": 1,
+    "width": 1240,
+    "height": 330,
+    "tabOrder": 1
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimDate"
+                    }
+                  },
+                  "Property": "period"
+                }
+              },
+              "queryRef": "DimDate.period",
+              "nativeQueryRef": "period"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "Statement Amount"
+                }
+              },
+              "queryRef": "DimStatementLine.Statement Amount",
+              "nativeQueryRef": "Statement Amount"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "YTD"
+                }
+              },
+              "queryRef": "DimStatementLine.YTD",
+              "nativeQueryRef": "YTD"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "Prior Year"
+                }
+              },
+              "queryRef": "DimStatementLine.Prior Year",
+              "nativeQueryRef": "Prior Year"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Month, year to date and prior year in cents'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "general": [
+        {
+          "properties": {
+            "altText": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Table by month of the statement amount, the fiscal year to date and the prior year value in cents for the picked line.'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

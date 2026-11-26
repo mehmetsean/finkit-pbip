@@ -255,8 +255,8 @@ def test_a_repeated_head_line_is_refused(
 @pytest.mark.parametrize(
     ("key", "shown"),
     [
-        ("k" * 100, "k" * 80),
-        ("\u00e9" * 100, "\\xe9" * 80),
+        ("k" * 100, "k" * 76 + " ..."),
+        ("\u00e9" * 100, "\\xe9" * 76 + " ..."),
     ],
 )
 def test_a_long_or_non_ascii_repeated_key_is_cut_and_escaped(
@@ -282,7 +282,10 @@ def test_a_repeated_database_line_is_refused() -> None:
 )
 def test_a_repeated_line_stops_the_reader(tmp_path: Path, line: str, key: str) -> None:
     target = copy_model(tmp_path, "model.tmdl", line, line + line)
-    with pytest.raises(ValueError, match=f"^model.tmdl: line [0-9]+: '{key}' appears"):
+    text = (target / "model.tmdl").read_text("utf-8").split("\n")
+    second = [n for n, x in enumerate(text, start=1) if x + "\n" == line][1]
+    message = f"model.tmdl: line {second}: '{key}' appears twice"
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
         read_model(target)
 
 
@@ -595,9 +598,9 @@ def test_many_columns_and_the_most_items_are_checked_fast() -> None:
     items = tuple(CalcItem(f"A{i}", PY) for i in range(MAX_ITEMS))
     groups = [group_table(f"G{i}", i, *items) for i in range(MAX_GROUPS)]
     model = Model((wide, *groups), (), ("model discourageImplicitMeasures",))
-    start = time.perf_counter()
+    start = time.process_time()
     check_calc_groups(model)
-    assert time.perf_counter() - start < 5
+    assert time.process_time() - start < 5
 
 
 @pytest.mark.parametrize(

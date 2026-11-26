@@ -87,13 +87,33 @@ Not checked on an engine:
 
 - That `NAMEOF` and the calculated table evaluate, and which data types the three columns get. The file states no data type.
 - That the extended property, the group by column and the sort by columns make a report use the table as a field parameter.
-- Slicers, visuals, saved selections and reports. This repo has no report pages.
+- Slicers, visuals, saved selections and reports. No visual of the report in this repo uses the field parameter.
 - What a picked measure shows. The series of the reference is what the Python reference states for that measure, not a result of the field parameter.
 - Column references. The grammar accepts measures only.
 
 The TMDL round trip: `bash scripts/tmdl_check_docker.sh` printed `tmdl: PASS` with the MetricSelector table present (run locally on 2026-11-25 in a copy of tools, model and scripts, not in CI, no log stored). It shows that the serializer reads the files and writes the same text, not that an engine runs them.
 
 Check: `pytest --no-cov tests/test_fieldparam.py tests/test_tmdlread_fields.py tests/test_contract_fields.py tests/test_fieldview.py tests/test_docs_fields.py`. In tests/test_fieldview.py, `test_a_measure_without_a_reference_says_so` and `test_prior_year_is_derived_by_hand` pin the rules above. In tests/test_contract_fields.py, `test_a_changed_row_fails_with_the_not_run_line` shows the gate. The round trip needs Docker: `bash scripts/tmdl_check_docker.sh`.
+
+## The report was not opened in Power BI
+
+The folder model/FinKit.Report was written as text. It was not opened in Power BI Desktop or the service. What exists is a strict reader, a check of every name against the model, contract lines and a Python view of the visuals. None of them renders a page or executes DAX.
+
+Not checked:
+
+- That Power BI opens the report or the model. definition.pbism, which Microsoft Learn lists as required, was written from its published schema, and no program of Microsoft has read it here.
+- The visual type names and query role names, the empty `themeCollection` and the way titles and alt text are written.
+- That a screen reader reads the alt text, that the tab key follows the tab order and that the drillthrough works.
+- What the total rows show. By the DAX text, Actual and Budget are blank unless every statement line in the filter is a profit and loss line, so in the budget table the balance sheet rows and the total row are expected to be blank. By the same text, the total row of the amounts table adds statement lines up, which has no meaning.
+- That a table is readable: the lines are not sorted by sort_order, and amounts show as integer cents.
+- Which rows a table leaves out. A table visual normally leaves out a row where every measure is blank, so in the budget table the balance sheet rows may not appear.
+- The aging rows. build-data writes every customer to DimCustomer and every vendor to DimVendor, and each bucket measure ends in `+ 0`, so by the DAX text a customer or vendor with nothing open is expected to show a row of zeros, not to be left out.
+- Rows of one name. The aging tables group by DimCustomer[customer_name] and DimVendor[vendor_name]. Names need not be unique in the input, so two customers or two vendors with one name are expected to show as one row with their amounts added. Statement labels cannot repeat: the layout check refuses two lines with one label, without letter case and outer spaces, because the statement tables and the drillthrough use DimStatementLine[label].
+- Which rows a visual shows. The Python view prints whole series, not what a slicer or a drillthrough leaves.
+- A slicer on the field parameter and a bookmark are not built.
+- No check in this repo validates the files against the published JSON schemas.
+
+Check: `pytest --no-cov tests/test_pbirread.py tests/test_pbircontract.py tests/test_reportview.py tests/test_docs_report.py`. In tests/test_pbircontract.py, `test_a_changed_report_fails_and_says_it_was_not_opened` shows the contract gate and `test_a_broken_reference_fails_the_check` the reference check.
 
 ## No model hygiene analyzer is run in CI
 

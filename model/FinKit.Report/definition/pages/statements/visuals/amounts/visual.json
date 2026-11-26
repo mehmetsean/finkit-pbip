@@ -1,0 +1,86 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "amounts",
+  "position": {
+    "x": 260,
+    "y": 20,
+    "z": 1,
+    "width": 1000,
+    "height": 330,
+    "tabOrder": 1
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "label"
+                }
+              },
+              "queryRef": "DimStatementLine.label",
+              "nativeQueryRef": "label"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "Statement Amount"
+                }
+              },
+              "queryRef": "DimStatementLine.Statement Amount",
+              "nativeQueryRef": "Statement Amount"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Statement amounts in cents'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "general": [
+        {
+          "properties": {
+            "altText": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Table of statement lines with the statement amount in cents. The total row is written to add lines up, which has no meaning; not checked on an engine.'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

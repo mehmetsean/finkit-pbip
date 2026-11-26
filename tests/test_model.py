@@ -48,7 +48,8 @@ def test_amount_is_debit_minus_credit() -> None:
 def test_rows_are_frozen() -> None:
     row = line(date(2025, 1, 5), 1, 0)
     with pytest.raises(
-        FrozenInstanceError, match=re.escape("cannot assign to field 'debit_cents'")
+        FrozenInstanceError,
+        match="^" + re.escape("cannot assign to field 'debit_cents'") + "$",
     ):
         row.debit_cents = 5  # type: ignore[misc]
 

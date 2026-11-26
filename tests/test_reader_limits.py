@@ -65,10 +65,6 @@ def fails(message: str) -> pytest.RaisesExc:
     return pytest.raises(ValueError, match=f"^{re.escape(message)}$")
 
 
-def holds(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
-
-
 def work(tmp_path: Path) -> tuple[Path, Path]:
     model = tmp_path / "definition"
     folder = tmp_path / "contract"
@@ -114,6 +110,7 @@ def test_every_status_line_names_every_shipped_piece(page: str, start: str) -> N
         r"three (row level )?security roles",
         r"one calculation group",
         r"one field parameter table",
+        r"one report in pbir text",
     ):
         assert re.search(pattern, status), pattern
     assert len(MODEL.queries) == 5 and len(MODEL.roles) == 3
@@ -140,7 +137,12 @@ def test_every_comment_has_at_most_two_words() -> None:
 def test_a_long_partition_mode_is_refused() -> None:
     head = "table T\n\n\tpartition T = m\n\t\tmode: "
     parse_table(head + "m" * MAX_VALUE, "T.tmdl")
-    with holds("line 4: 'mode' is longer than 100 characters"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape("T.tmdl: line 4: 'mode' is longer than 100 characters")
+        + "$",
+    ):
         parse_table(head + "m" * (MAX_VALUE + 1), "T.tmdl")
 
 
@@ -220,7 +222,12 @@ def test_a_mode_inside_the_rows_is_refused(tmp_path: Path) -> None:
     path = model / "tables" / "MetricSelector.tmdl"
     edit(path, "\t\tmode: import\n", "")
     edit(path, "\t\t\t\t{\n\t\t\t\t    (", "\t\t\t\t{\n\t\tmode: import\n\t\t\t\t    (")
-    with holds("mode must come before source"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape("tables/MetricSelector.tmdl: line 30: mode must come before source")
+        + "$",
+    ):
         check_contract(model, folder)
 
 
@@ -228,7 +235,16 @@ def test_a_mode_inside_the_rows_is_refused(tmp_path: Path) -> None:
 def test_a_second_mode_in_or_after_the_source_is_refused(place: str) -> None:
     body = "\t\t\t\tlet\n" if place == "inside" else "\t\t\t\tlet\n\n"
     text = "table T\n\n" + M + body + "\t\tmode: import\n"
-    with holds("unexpected text"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape(
+            "T.tmdl: line 7: unexpected text"
+            if place == "inside"
+            else "T.tmdl: line 8: unexpected text"
+        )
+        + "$",
+    ):
         parse_table(text, "T.tmdl")
 
 
@@ -268,20 +284,33 @@ def selector_with(after: str) -> str:
     ],
 )
 def test_a_description_anywhere_else_is_refused(text: str) -> None:
-    with pytest.raises(ValueError, match=f": line [0-9]+: {re.escape(DESCRIBED)}$"):
+    rows = text.split("\n")
+    last = next(n for n, x in enumerate(rows, 1) if x.startswith("\t///"))
+    with fails(f"T.tmdl: line {last}: {DESCRIBED}"):
         parse_table(text, "T.tmdl")
 
 
 def test_a_description_in_the_other_files_is_refused() -> None:
-    with holds("unexpected text"):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("r.tmdl: line 1: unexpected text") + "$"
+    ):
         parse_relationships("\t/// x\n", "r.tmdl")
-    with holds("unexpected text"):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("model.tmdl: line 2: unexpected text") + "$"
+    ):
         parse_head("model Model\n\t/// x\n", "model.tmdl", "model")
-    with holds("unexpected text"):
+    with pytest.raises(
+        ValueError,
+        match="^" + re.escape("database.tmdl: line 2: unexpected text") + "$",
+    ):
         parse_head("database D\n\t/// x\n", "database.tmdl", "database")
-    with holds("unexpected text"):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("e.tmdl: line 1: unexpected text") + "$"
+    ):
         parse_expressions("/// x\n", "e.tmdl")
-    with holds("unexpected text"):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("R.tmdl: line 3: unexpected text") + "$"
+    ):
         parse_role("role R\n\tmodelPermission: read\n\t/// x\n", "R.tmdl")
 
 
@@ -353,7 +382,12 @@ def test_the_top_listing_stops_early(
     wrapped: object = scan
     assert isinstance(scan(model), AbstractContextManager)
     monkeypatch.setattr(os, "scandir", wrapped)
-    with holds("not an expected file or folder"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape("x13: not an expected file or folder of the model definition")
+        + "$",
+    ):
         read_model(model)
     assert len(taken) == 7
 
@@ -432,18 +466,38 @@ def test_a_column_value_cap_and_bar(key: str) -> None:
 def test_the_other_value_caps() -> None:
     category = "table T\n\tdataCategory: "
     parse_table(category + "v" * MAX_VALUE, "T.tmdl")
-    with holds("'dataCategory' is longer than 100 characters"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape("T.tmdl: line 2: 'dataCategory' is longer than 100 characters")
+        + "$",
+    ):
         parse_table(category + "v" * (MAX_VALUE + 1), "T.tmdl")
     head = "model Model\n\tculture: "
     parse_head(head + "v" * MAX_VALUE, "model.tmdl", "model")
-    with holds("'culture' is longer than 100 characters"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape("model.tmdl: line 2: 'culture' is longer than 100 characters")
+        + "$",
+    ):
         parse_head(head + "v" * (MAX_VALUE + 1), "model.tmdl", "model")
     key = "model Model\n\t" + "k" * (MAX_NAME + 1) + ": a\n"
-    with holds("'key' is longer than 100 characters"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape("model.tmdl: line 2: 'key' is longer than 100 characters")
+        + "$",
+    ):
         parse_head(key, "model.tmdl", "model")
     meta = "[" + "m" * (MAX_META - 2) + "]"
     parse_expressions(f"expression P = 1 meta {meta}\n", "e.tmdl")
-    with holds("'meta' is longer than 300 characters"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape("e.tmdl: line 1: 'meta' is longer than 300 characters")
+        + "$",
+    ):
         parse_expressions(f"expression P = 1 meta {meta}x\n", "e.tmdl")
 
 
@@ -480,13 +534,62 @@ def parse(where: str, name: str) -> None:
 
 
 PLACES = sorted(named("x"))
+CAP_LINES = {
+    "table": 1,
+    "column": 3,
+    "measure": 3,
+    "partition": 3,
+    "sort": 4,
+    "relationship": 1,
+    "end": 2,
+    "ref": 3,
+    "permission": 3,
+    "expression": 1,
+    "role": 1,
+    "group": 0,
+}
 
 
 @pytest.mark.parametrize("where", PLACES)
 def test_a_name_cap_on_both_sides(where: str) -> None:
     parse(where, long("n"))
-    with holds("name is longer than 100 characters"):
+    rule = "name is longer than 100 characters"
+    file = {**NAME_FILES, "role": "R"}.get(where, "T") + ".tmdl"
+    message = f"{file}: line {CAP_LINES[where]}: {rule}"
+    if where == "group":
+        message = f"{file}: {rule}. {NOTE}"
+    with fails(message):
         parse(where, long("n", MAX_NAME + 1))
+
+
+NAME_LINES = {
+    "table": 1,
+    "column": 3,
+    "measure": 3,
+    "partition": 3,
+    "sort": 4,
+    "relationship": 1,
+    "end": 2,
+    "ref": 3,
+    "permission": 3,
+    "expression": 1,
+}
+NAME_FILES = {
+    "relationship": "r",
+    "end": "r",
+    "ref": "model",
+    "permission": "R",
+    "expression": "e",
+}
+PRINTABLE = "must be printable ASCII with no | and no space at either end"
+QUOTES = "must be in single quotes"
+
+
+def refusal(where: str, name: str, rule: str) -> str:
+    file = NAME_FILES.get(where, "T") + ".tmdl"
+    if where == "group":
+        return f"{file}: name {ascii(name)} {rule}. {NOTE}"
+    return f"{file}: line {NAME_LINES[where]}: name {ascii(name)} {rule}"
 
 
 @pytest.mark.parametrize("where", [x for x in PLACES if x != "role"])
@@ -494,7 +597,7 @@ def test_a_name_cap_on_both_sides(where: str) -> None:
     "name", ["a|b", "stra\u00dfe", "\u017fum", "\ufb01n", "\u212a", "a\x1bb"]
 )
 def test_a_name_outside_printable_ascii_is_refused(where: str, name: str) -> None:
-    with pytest.raises(ValueError, match="must be |unexpected text"):
+    with fails(refusal(where, name, PRINTABLE)):
         parse(where, name)
 
 
@@ -517,19 +620,33 @@ def test_a_name_outside_printable_ascii_is_refused(where: str, name: str) -> Non
 def test_a_name_that_needs_quotes_is_refused(where: str, name: str) -> None:
     if where == "expression" and name == "a=b":
         name = "a:=b"
-    with pytest.raises(
-        ValueError,
-        match="must be in single quotes|not table.column|unexpected text|quoted expression",
-    ):
+    message = refusal(where, name, QUOTES)
+    if where == "end":
+        shown = ascii(f"{name}.a")
+        message = f"r.tmdl: line 2: relationship end {shown} is not table.column"
+    if where == "permission" and ("=" in name or "'" in name):
+        message = "R.tmdl: line 3: unexpected text"
+    if where == "expression" and name.startswith("'"):
+        message = "e.tmdl: line 1: a quoted expression name is not accepted"
+    with fails(message):
         parse(where, name)
 
 
 @pytest.mark.parametrize(
-    "value", ["MetricSelector Order", "a\tb", "' a'", "'a '", "'   '"]
+    ("value", "name", "rule"),
+    [
+        ("MetricSelector Order", "MetricSelector Order", QUOTES),
+        ("a\tb", "a\tb", QUOTES),
+        ("' a'", " a", PRINTABLE),
+        ("'a '", "a ", PRINTABLE),
+        ("'   '", "   ", PRINTABLE),
+    ],
 )
-def test_an_unquoted_or_padded_sort_column_is_refused(value: str) -> None:
+def test_an_unquoted_or_padded_sort_column_is_refused(
+    value: str, name: str, rule: str
+) -> None:
     text = f"table T\n\n\tcolumn a\n\t\tsortByColumn: {value}\n"
-    with pytest.raises(ValueError, match="^T.tmdl: line 4: name .* must be "):
+    with fails(refusal("sort", name, rule)):
         parse_table(text, "T.tmdl")
 
 
@@ -538,7 +655,14 @@ def test_the_shipped_selector_with_an_unquoted_sort_column(tmp_path: Path) -> No
     path = model / "tables" / "MetricSelector.tmdl"
     old = "sourceColumn: [Value1]\n\t\tsortByColumn: 'MetricSelector Order'"
     edit(path, old, old.replace("'", ""))
-    with holds("name 'MetricSelector Order' must be in single quotes"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape(
+            "tables/MetricSelector.tmdl: line 6: name 'MetricSelector Order' must be in single quotes"
+        )
+        + "$",
+    ):
         check_contract(model, folder)
 
 
@@ -657,7 +781,16 @@ def test_a_lookalike_measure_name_is_not_a_target(name: str, target: str) -> Non
     part = replace(selector.partitions[0], source=source)
     holder = Table("H", (), (Measure(name, "1", "0", False),))
     model = Model((holder, replace(selector, partitions=(part,))), ())
-    with holds("is not a measure of the model"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape(
+            "field parameter 'MetricSelector': "
+            + ascii(f"'H'[{target}]")
+            + " is not a measure of the model. The field parameter was not run on an engine"
+        )
+        + "$",
+    ):
         check_field_parameters(model)
     assert fold(name) == name and fold("ABc") == "abc"
 
@@ -666,7 +799,9 @@ def test_a_lookalike_measure_name_is_not_a_target(name: str, target: str) -> Non
 @pytest.mark.parametrize("row", ["NAMEOF('{}'[m])", "NAMEOF('T'[{}])"])
 def test_a_row_target_must_be_printable_ascii(name: str, row: str) -> None:
     text = '{\n    ("A", ' + row.format(name) + ", 0)\n}"
-    with pytest.raises(ValueError, match=f"outside the grammar.*{re.escape(NOTE)}$"):
+    line = text.split("\n")[1]
+    shown = f"field parameter row 1 is outside the grammar: {ascii(line if len(line) <= 80 else line[:76] + ' ...')}"
+    with fails(f"{shown}. {NOTE}"):
         parse_rows(text)
 
 
@@ -715,7 +850,12 @@ def test_a_field_column_difference_is_shown_to_its_end(tmp_path: Path) -> None:
 
 def test_a_quoted_expression_name_is_refused() -> None:
     line = "expression 'P' = 1 meta [IsParameterQuery=true]\n"
-    with pytest.raises(ValueError, match="quoted expression name"):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape("e.tmdl: line 1: a quoted expression name is not accepted")
+        + "$",
+    ):
         parse_expressions(line, "e.tmdl")
 
 
@@ -730,7 +870,9 @@ def test_the_script_does_not_write_through_a_linked_file(
     target.write_text("keep", encoding="utf-8")
     (folder / name).symlink_to(target)
     made.FOLDER = folder
-    with pytest.raises(ValueError, match="symbolic link"):
+    with pytest.raises(
+        ValueError, match="^" + re.escape(f"{name}: is a symbolic link, not read") + "$"
+    ):
         made.write_all()
     assert target.read_text(encoding="utf-8") == "keep"
     assert [x.name for x in folder.iterdir()] == [name]

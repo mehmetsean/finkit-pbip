@@ -106,7 +106,9 @@ def test_the_row_cap() -> None:
     ],
 )
 def test_a_row_outside_the_grammar(bad: str) -> None:
-    with fails(f"field parameter row 1 is outside the grammar: {ascii(bad[:80])}"):
+    with fails(
+        f"field parameter row 1 is outside the grammar: {ascii(bad if len(bad) <= 80 else bad[:76] + ' ...')}"
+    ):
         parse_rows(block(bad))
 
 
@@ -202,8 +204,11 @@ def test_any_text_gives_rows_or_a_clean_error(text: str) -> None:
     ],
 )
 def test_long_hostile_rows_end_quickly(bad: str) -> None:
-    start = time.perf_counter()
+    row = bad[:MAX_LINE]
+    shown = f"field parameter row 1 is outside the grammar: {ascii(row if len(row) <= 80 else row[:76] + ' ...')}"
+    pattern = "^" + re.escape(shown + NOTE) + "$"
+    start = time.process_time()
     for _ in range(200):
-        with pytest.raises(ValueError, match=f"{re.escape(NOTE)}$"):
-            parse_rows(block(bad[:MAX_LINE]))
-    assert time.perf_counter() - start < 5
+        with pytest.raises(ValueError, match=pattern):
+            parse_rows(block(row))
+    assert time.process_time() - start < 5

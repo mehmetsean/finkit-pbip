@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from finkit.jsonread import parse_json
+from finkit.readfile import cut
 from finkit.tmdlread import Model, read_model
 
 SEEDS = (42, 101, 102)
@@ -112,7 +113,7 @@ def load_mutations(path: Path) -> dict[str, Any]:
         if not ok or not all(
             isinstance(row.get(k), int) for k in ("total", "baseline", "pipeline")
         ):
-            raise ValueError(f"{name}: class {ascii(label[:80])} has the wrong shape")
+            raise ValueError(f"{name}: class {ascii(cut(label))} has the wrong shape")
     result: dict[str, Any] = data
     return result
 

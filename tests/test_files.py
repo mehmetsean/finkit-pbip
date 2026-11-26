@@ -6,7 +6,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from finkit import cli
 from finkit.cli import main
+from finkit.contract import MAX_SHOWN
 from finkit.files import BOM, MAX_BYTES, Problem, check_folder
 
 MODEL = Path(__file__).resolve().parent.parent / "model" / "FinKit.SemanticModel"
@@ -67,7 +69,7 @@ def test_binary_file_is_reported(tmp_path: Path) -> None:
 def test_any_text_without_bom_passes(text: str) -> None:
     with tempfile.TemporaryDirectory() as tmp:
         root = make_model(Path(tmp) / "m")
-        body = text.lstrip("﻿")
+        body = text.lstrip("\ufeff")
         (root / "definition" / "extra.tmdl").write_bytes(body.encode("utf-8"))
         assert check_folder(root) == []
 
@@ -440,3 +442,15 @@ def test_empty_folder_argument_is_refused(
         main(["check", ""])
     assert info.value.code == 2
     assert "the path is empty" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("extra", [0, 3])
+def test_the_check_prints_a_capped_list_of_file_problems(
+    extra: int, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    found = [Problem(f"p{n}", "bad") for n in range(MAX_SHOWN + extra)]
+    monkeypatch.setattr(cli, "check_folder", lambda root: found)
+    assert main(["check", "x"]) == 1
+    out = capsys.readouterr().out.splitlines()
+    tail = [f"files: {extra} more problems not shown"] if extra else []
+    assert out == [*(f"p{n}: bad" for n in range(MAX_SHOWN)), *tail]

@@ -84,8 +84,14 @@ def test_the_limits_in_the_docs_are_the_code_ones() -> None:
     for good in (-999, 999):
         parse_calculation(call.format(good))
     for bad in (-1000, 0, 1000):
-        with pytest.raises(ValueError, match="^calculation expression is outside "):
-            parse_calculation(call.format(bad))
+        made = call.format(bad)
+        at = len("CALCULATE(SELECTEDMEASURE(), ") + 1
+        message = (
+            "calculation expression is outside the grammar at position "
+            f"{at}: {ascii(made[at - 1 : at + 39])}"
+        )
+        with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+            parse_calculation(made)
     assert list(UNIT_MONTHS) == ["MONTH", "QUARTER", "YEAR"]
     assert "UNIT one of MONTH, QUARTER and YEAR" in page
     design = section(text("docs", "design.md"), "Calculation groups")

@@ -3,6 +3,7 @@
 from html import escape
 
 from finkit.notice import DISCLAIMER, LICENSE_LINE, SCOPE
+from finkit.readfile import cut
 
 BANNER = (
     "Synthetic data. The numbers on this page come from the synthbiz generator "
@@ -29,7 +30,9 @@ def money(cents: str) -> str:
     try:
         value = int(cents)
     except ValueError:
-        raise ValueError(f"not a whole number of cents: {ascii(cents[:40])}") from None
+        raise ValueError(
+            f"not a whole number of cents: {ascii(cut(cents, 40))}"
+        ) from None
     sign = "-" if value < 0 else ""
     whole, part = divmod(abs(value), 100)
     return f"{sign}{whole:,}.{part:02d}"

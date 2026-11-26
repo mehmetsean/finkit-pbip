@@ -1,3 +1,4 @@
+import re
 from datetime import date, timedelta
 
 import pytest
@@ -52,7 +53,9 @@ def test_range_of_one_date_in_december() -> None:
 
 
 def test_range_rejects_no_dates() -> None:
-    with pytest.raises(ValueError, match="date table: no dates to cover"):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("date table: no dates to cover") + "$"
+    ):
         date_range([])
 
 
@@ -67,14 +70,23 @@ def test_span_of_100_years_is_allowed_and_101_is_refused() -> None:
         date(2000, 1, 1),
         date(2099, 12, 31),
     )
-    with pytest.raises(ValueError, match="date table: dates span more than 100 years"):
+    with pytest.raises(
+        ValueError,
+        match="^" + re.escape("date table: dates span more than 100 years") + "$",
+    ):
         date_range([date(2000, 5, 1), date(2100, 5, 1)])
-    with pytest.raises(ValueError, match="more than 100 years"):
+    with pytest.raises(
+        ValueError,
+        match="^" + re.escape("date table: dates span more than 100 years") + "$",
+    ):
         date_range([date.min, date.max])
 
 
 def test_reversed_range_is_refused() -> None:
-    with pytest.raises(ValueError, match="date table: first date is after last date"):
+    with pytest.raises(
+        ValueError,
+        match="^" + re.escape("date table: first date is after last date") + "$",
+    ):
         date_rows(date(2025, 1, 2), date(2025, 1, 1))
 
 

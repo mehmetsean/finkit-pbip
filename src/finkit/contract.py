@@ -9,6 +9,8 @@ from finkit.fieldparam import parse_rows, row_text
 from finkit.jsonread import parse_json
 from finkit.readfile import (
     FileTooLarge,
+    cut,
+    cut_sentence,
     find_file,
     plain,
     read_limited,
@@ -57,6 +59,7 @@ MAX_BYTES = 1_000_000
 MAX_ITEMS = 10_000
 MAX_TEXT = 2000
 MAX_PROBLEM = 4000
+MAX_SHOWN = 100
 HASH_RE = re.compile(r"[0-9a-f]{64}")
 
 Contract = dict[str, list[str]]
@@ -257,10 +260,12 @@ def contract_texts(model: Model) -> dict[str, str]:
     return texts
 
 
-def _cut(text: str) -> str:
-    if len(text) <= MAX_PROBLEM:
-        return text
-    return text[: MAX_PROBLEM - 4] + " ..."
+def first_lines(lines: list[str], label: str, end: str = "") -> list[str]:
+    found = [cut_sentence(plain(x), MAX_PROBLEM, end) for x in lines[:MAX_SHOWN]]
+    if len(lines) > MAX_SHOWN:
+        more = len(lines) - MAX_SHOWN
+        found.append(f"{label}: {more} more differences not shown{end}")
+    return found
 
 
 def _object(data: object, name: str, keys: tuple[str, ...]) -> dict[str, object]:
@@ -271,7 +276,7 @@ def _object(data: object, name: str, keys: tuple[str, ...]) -> dict[str, object]
             raise ValueError(f"{name}: missing key {ascii(key)}")
     for key in data:
         if key not in keys:
-            raise ValueError(f"{name}: unknown key {ascii(key[:80])}")
+            raise ValueError(f"{name}: unknown key {ascii(cut(key))}")
     return data
 
 
@@ -309,14 +314,14 @@ def parse_snapshot(text: str, name: str) -> dict[str, dict[str, str]]:
         for key, value in items.items():
             if not isinstance(value, str) or HASH_RE.fullmatch(value) is None:
                 raise ValueError(
-                    f"{name}: {label} {ascii(key[:80])} needs a 64 digit "
+                    f"{name}: {label} {ascii(cut(key))} needs a 64 digit "
                     "lowercase hex hash"
                 )
             result[part][key] = value
     return result
 
 
-def _read(path: Path) -> str:
+def read_contract_file(path: Path) -> str:
     name = plain(path.name)
     try:
         raw = read_limited(find_file(path, True) or path, MAX_BYTES)
@@ -332,8 +337,8 @@ def _read(path: Path) -> str:
 def check_contract(definition: Path, folder: Path) -> list[str]:
     model = read_model(definition)
     refuse_link(folder)
-    contract = parse_contract(_read(folder / MODEL_FILE), MODEL_FILE)
-    snapshot = parse_snapshot(_read(folder / SNAPSHOT_FILE), SNAPSHOT_FILE)
+    contract = parse_contract(read_contract_file(folder / MODEL_FILE), MODEL_FILE)
+    snapshot = parse_snapshot(read_contract_file(folder / SNAPSHOT_FILE), SNAPSHOT_FILE)
     problems = []
     found = contract_of(model)
     for section in SECTIONS:
@@ -349,15 +354,16 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
     now = snapshots_of(model)
     for part, label in SNAPSHOT_PARTS:
         for name in sorted(set(snapshot[part]) | set(now[part])):
+            shown = cut(plain(name), MAX_TEXT)
             if name not in now[part]:
-                problems.append(f"snapshot: {label} {name} is not in the model")
+                problems.append(f"snapshot: {label} {shown} is not in the model")
             elif name not in snapshot[part]:
-                problems.append(f"snapshot: {label} {name} has no hash")
+                problems.append(f"snapshot: {label} {shown} has no hash")
             elif snapshot[part][name] != now[part][name]:
                 engine = NOT_RUN if part in ENGINE_PARTS else ""
                 problems.append(
-                    f"snapshot: {label} {name} expression changed. {engine}"
+                    f"snapshot: {label} {shown} expression changed. {engine}"
                     f"It is not verified on an engine until {SNAPSHOT_FILE} "
                     "changes in the same change"
                 )
-    return [_cut(plain(p)) for p in problems]
+    return first_lines(problems, "contract")

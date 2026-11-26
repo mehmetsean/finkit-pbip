@@ -148,9 +148,9 @@ def test_without_layout_the_seven_files_stay(tmp_path: Path) -> None:
 def test_layout_without_bridge_is_refused(tmp_path: Path) -> None:
     source, map_path, layout, bridge = setup(tmp_path)
     message = "give both the layout file and the bridge file, or neither"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, tmp_path / "o1", layout_path=layout)
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, tmp_path / "o2", bridge_path=bridge)
     assert not (tmp_path / "o1").exists()
 
@@ -158,8 +158,8 @@ def test_layout_without_bridge_is_refused(tmp_path: Path) -> None:
 def test_bad_layout_is_refused_before_writing(tmp_path: Path) -> None:
     source, map_path, layout, bridge = setup(tmp_path)
     bad = _write(tmp_path / "bad.csv", LAYOUT.replace("AR,BS", "AX,BS"))
-    message = "layout: "
-    with pytest.raises(ValueError, match=re.escape(message)):
+    message = "layout: edge 'TOTAL_ASSETS' -> 'AR': unknown line 'AR'"
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(
             source, map_path, tmp_path / "out", layout_path=bad, bridge_path=bridge
         )
@@ -211,7 +211,7 @@ def test_empty_journal_builds_with_layout_and_bridge(tmp_path: Path) -> None:
     out = tmp_path / "out"
     kept = {"layout_path": layout, "bridge_path": bridge}
     message = "no journal lines: give an as-of date"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, out, **kept)
     assert not out.exists()
     counts = build_data(source, map_path, out, as_of=date(2030, 6, 1), **kept)

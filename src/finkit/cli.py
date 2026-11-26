@@ -10,10 +10,13 @@ from pathlib import Path
 from finkit import __version__
 from finkit.build import build_data
 from finkit.compare import run_compare
-from finkit.contract import check_contract
+from finkit.contract import MAX_SHOWN, check_contract
 from finkit.files import check_folder
 from finkit.io import parse_date
 from finkit.notice import DISCLAIMER
+from finkit.pbircontract import check_report
+from finkit.pbirread import NOTE as REPORT_NOTE
+from finkit.pipe import guarded
 from finkit.refout import ENGINES, REFERENCE_FILES, run_reference
 from finkit.site import build_site
 from finkit.sitedata import DEFAULT_SEED, SEEDS
@@ -98,8 +101,10 @@ def run_compare_command(args: argparse.Namespace) -> int:
     except ValueError as e:
         print(printable(f"Error: {e}"), file=sys.stderr)
         return 1
-    for line in problems:
+    for line in problems[:MAX_SHOWN]:
         print(printable(line))
+    if len(problems) > MAX_SHOWN:
+        print(f"compare: {len(problems) - MAX_SHOWN} more differences not shown")
     if absent:
         print(f"compare: no rows in the results for: {', '.join(absent)}")
     if absent and not args.allow_partial:
@@ -124,34 +129,53 @@ def run_site(args: argparse.Namespace) -> int:
 
 def run_check(args: argparse.Namespace) -> int:
     problems = check_folder(args.model)
-    for problem in problems:
+    for problem in problems[:MAX_SHOWN]:
         line = f"{problem.path}: {problem.message}"
         print(printable(line))
+    if len(problems) > MAX_SHOWN:
+        print(f"files: {len(problems) - MAX_SHOWN} more problems not shown")
     if problems:
         return 1
     print("files: PASS")
-    if args.contract is None:
-        return 0
     try:
-        found = check_contract(args.model / "definition", args.contract)
+        if args.contract is not None:
+            found = check_contract(args.model / "definition", args.contract)
+            for line in found:
+                print(printable(line))
+            if found:
+                return 1
+            print("contract: PASS")
+        report = check_report(args.model, args.report, args.contract)
     except ValueError as e:
         print(printable(f"Error: {e}"), file=sys.stderr)
         return 1
-    for line in found:
+    if report is None:
+        why = "give --contract or --report"
+        if args.contract is not None:
+            why = "no .Report folder next to the model and no report.json to match"
+        print(f"report: not checked ({why})")
+        return 0
+    for line in report:
         print(printable(line))
-    if found:
+    if report:
         return 1
-    print("contract: PASS")
+    pinned = "" if args.contract is not None else " (no contract)"
+    print(f"report: PASS{pinned}. {REPORT_NOTE}")
     return 0
 
 
 def main(argv: list[str] | None = None) -> int:
+    return guarded(lambda: _main(argv))
+
+
+def _main(argv: list[str] | None) -> int:
     parser = argparse.ArgumentParser(prog="finkit")
     parser.add_argument("--version", action="version", version=__version__)
     sub = parser.add_subparsers(dest="command", required=True)
     check = sub.add_parser("check", help="check the files of a model folder")
     check.add_argument("model", type=path_argument)
     check.add_argument("--contract", type=path_argument)
+    check.add_argument("--report", type=path_argument)
     build = sub.add_parser("build-data", help="write the model CSV files")
     build.add_argument("source", type=path_argument)
     build.add_argument("--map", required=True, type=path_argument, dest="map_path")

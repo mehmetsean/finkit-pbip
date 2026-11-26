@@ -2,8 +2,9 @@
 
 from dataclasses import dataclass
 
-from finkit.compare import Files, expected_values
+from finkit.compare import Files, Values, expected_values
 from finkit.fieldparam import parse_rows
+from finkit.readfile import cut
 from finkit.tmdlread import (
     Model,
     check_field_parameters,
@@ -28,7 +29,17 @@ class Choice:
 
 
 def _cut(text: str) -> str:
-    return ascii(text[:80])
+    return ascii(cut(text))
+
+
+def series_of(
+    measure: str, expected: dict[str, Values]
+) -> tuple[str, dict[tuple[str, str], int | None] | None]:
+    values = expected.get(measure)
+    if values is None:
+        return NONE, None
+    source = DERIVED if measure in DERIVED_MEASURES else STORED
+    return source, {(key, period): value for (_, key, period), value in values.items()}
 
 
 def choose(
@@ -53,9 +64,5 @@ def choose(
         for m in t.measures
         if fold(m.name) == fold(chosen[0].measure)
     )
-    values = expected_values(files, start_month).get(measure)
-    if values is None:
-        return Choice(label, table, measure, NONE, None)
-    source = DERIVED if measure in DERIVED_MEASURES else STORED
-    series = {(key, period): value for (_, key, period), value in values.items()}
+    source, series = series_of(measure, expected_values(files, start_month))
     return Choice(label, table, measure, source, series)

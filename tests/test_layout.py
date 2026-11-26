@@ -22,7 +22,7 @@ def leaf(account: str, line_id: str, statement: str = "PL") -> MapRow:
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def test_order_puts_children_first_and_breaks_ties_by_line_id() -> None:
@@ -46,7 +46,10 @@ def test_layout_keeps_lines_and_edges() -> None:
     layout = build_layout([line("A")], [], [leaf("1", "A")])
     assert layout.lines == (line("A"),)
     assert layout.edges == ()
-    with pytest.raises(FrozenInstanceError, match=re.escape("cannot assign")):
+    with pytest.raises(
+        FrozenInstanceError,
+        match="^" + re.escape("cannot assign to field 'order'") + "$",
+    ):
         layout.order = ()  # type: ignore[misc]
 
 
@@ -60,6 +63,15 @@ def test_subtotal_may_sit_on_the_other_statement() -> None:
 def test_duplicate_line() -> None:
     with fails("layout: duplicate line 'A'"):
         build_layout([line("A"), line("A")], [], [leaf("1", "A")])
+
+
+@pytest.mark.parametrize("label", ["Alpha", "ALPHA", "alpha", " Alpha "])
+def test_two_lines_with_one_label(label: str) -> None:
+    lines = [LayoutLine("A", "PL", "Alpha", 0), LayoutLine("B", "BS", label, 0)]
+    rows = [leaf("1", "A"), leaf("2", "B", "BS")]
+    message = f"layout: lines 'A' and 'B' have the same label {label!r}, "
+    with fails(message + "without letter case and outer spaces"):
+        build_layout(lines, [], rows)
 
 
 def test_unknown_parent_in_edge() -> None:
@@ -162,7 +174,9 @@ def test_every_planted_cycle_is_rejected(
     ring, edges, leaves = case
     lines = [line(i) for i in ring + leaves]
     rows = [leaf(f"acc-{i}", i) for i in leaves]
-    with pytest.raises(ValueError, match=r"^layout: cycle: ") as caught:
+    with pytest.raises(
+        ValueError, match=r"^layout: cycle: '[A-Z0-9]+'( -> '[A-Z0-9]+')+$"
+    ) as caught:
         build_layout(lines, edges, rows)
     named = re.findall(r"'([A-Z0-9]+)'", str(caught.value))
     assert len(named) >= 2

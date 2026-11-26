@@ -208,7 +208,8 @@ def test_every_patch_target_is_found_exactly_once(tmp_path: Path) -> None:
 def test_a_patch_fails_when_the_text_is_missing(tmp_path: Path) -> None:
     (tmp_path / "a.txt").write_text("one two", encoding="utf-8")
     with pytest.raises(
-        PatchError, match=re.escape("a.txt: expected the text once, found it 0 times")
+        PatchError,
+        match="^" + re.escape("a.txt: expected the text once, found it 0 times") + "$",
     ):
         apply_patch(tmp_path, Patch("model", "a.txt", "three", "x"))
 
@@ -216,7 +217,8 @@ def test_a_patch_fails_when_the_text_is_missing(tmp_path: Path) -> None:
 def test_a_patch_fails_when_the_text_is_found_twice(tmp_path: Path) -> None:
     (tmp_path / "a.txt").write_text("one one", encoding="utf-8")
     with pytest.raises(
-        PatchError, match=re.escape("a.txt: expected the text once, found it 2 times")
+        PatchError,
+        match="^" + re.escape("a.txt: expected the text once, found it 2 times") + "$",
     ):
         apply_patch(tmp_path, Patch("model", "a.txt", "one", "x"))
 
@@ -224,16 +226,25 @@ def test_a_patch_fails_when_the_text_is_found_twice(tmp_path: Path) -> None:
 def test_a_patch_fails_on_empty_text_and_on_a_missing_file(tmp_path: Path) -> None:
     (tmp_path / "a.txt").write_text("one", encoding="utf-8")
     with pytest.raises(
-        PatchError, match=re.escape("a.txt: the text to replace is empty")
+        PatchError, match="^" + re.escape("a.txt: the text to replace is empty") + "$"
     ):
         apply_patch(tmp_path, Patch("model", "a.txt", "", "x"))
-    with pytest.raises(PatchError, match=re.escape("b.txt: could not read the file")):
+    with pytest.raises(
+        PatchError,
+        match="^"
+        + re.escape(
+            "b.txt: could not read the file ([Errno 2] No such file or directory: "
+            + repr(str(tmp_path / "b.txt"))
+            + ")"
+        )
+        + "$",
+    ):
         apply_patch(tmp_path, Patch("model", "b.txt", "one", "x"))
 
 
 def test_a_bom_patch_writes_the_three_bytes(tmp_path: Path) -> None:
     (tmp_path / "a.tmdl").write_text("model M\n", encoding="utf-8")
-    apply_patch(tmp_path, Patch("model", "a.tmdl", "model M\n", "﻿model M\n"))
+    apply_patch(tmp_path, Patch("model", "a.tmdl", "model M\n", "\ufeffmodel M\n"))
     assert (tmp_path / "a.tmdl").read_bytes() == b"\xef\xbb\xbfmodel M\n"
 
 
@@ -542,10 +553,13 @@ def test_the_timing_helpers_scale_a_ledger_and_run_a_call(source: Path) -> None:
         assert len(grown.journal_lines) == start + extra
         added = grown.journal_lines[start:]
         assert sum(x.amount_cents for x in added) == 0
-    with pytest.raises(ValueError, match=re.escape("one extra line cannot balance")):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("one extra line cannot balance") + "$"
+    ):
         TIMING_SCRIPT.scaled(base, start + 1)
     with pytest.raises(
-        ValueError, match=re.escape("the base ledger is larger than the size")
+        ValueError,
+        match="^" + re.escape("the base ledger is larger than the size") + "$",
     ):
         TIMING_SCRIPT.scaled(base, start - 1)
     calls: list[int] = []

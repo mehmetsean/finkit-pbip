@@ -20,7 +20,7 @@ from finkit.model import (
     Settlement,
     Vendor,
 )
-from finkit.readfile import find_file, kind_of, open_regular, plain
+from finkit.readfile import cut, find_file, kind_of, open_regular, plain
 from finkit.tables import (
     BRIDGE_SPEC,
     CENTS,
@@ -95,7 +95,7 @@ class _Counted(io.RawIOBase):
 
 
 def _show(value: str) -> str:
-    return ascii(value[:40])
+    return ascii(cut(value, 40))
 
 
 def _fail(name: str, line: int, column: str, message: str) -> ValueError:

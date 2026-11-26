@@ -301,7 +301,7 @@ def test_a_target_in_another_letter_case_is_accepted(tmp_path: Path) -> None:
 
 def test_a_long_target_is_cut(tmp_path: Path) -> None:
     model = copy_model(tmp_path, "[Budget]), 1)", f"[{'m' * 120}]), 1)")
-    shown = ascii(f"'DimStatementLine'[{'m' * 120}]"[:80])
+    shown = ascii(f"'DimStatementLine'[{'m' * 57} ...")
     with refused(
         f"field parameter 'MetricSelector': {shown} is not a measure of the model"
     ):
@@ -324,7 +324,7 @@ def test_a_relationship_to_the_table_is_refused(
     first = "relationship FactGL_account_id_DimAccount_account_id\n"
     model = copy_model(tmp_path, first, text + first, "relationships.tmdl")
     ends = {column: end, other: "DimDate.date"}
-    shown = ascii(f"{ends['fromColumn']} -> {ends['toColumn']}"[:80])
+    shown = ascii(f"{ends['fromColumn']} -> {ends['toColumn']}")
     with refused(
         f"relationship {shown}: a field parameter table cannot have a relationship"
     ):
@@ -484,3 +484,39 @@ def test_a_damaged_table_reads_or_gives_a_clean_error(
     except ValueError as e:
         event("refused")
         assert str(e).isascii()
+
+
+def test_blank_lines_are_accepted_exactly_where_the_record_says() -> None:
+    lines = SHIPPED.rstrip("\n").split("\n")
+    metadata = lines.index("\t\textendedProperty ParameterMetadata =")
+    source = lines.index("\t\tsource =")
+    inside_metadata = range(metadata, lines.index("\t\t\t\t}", metadata))
+    under_related = lines.index("\t\trelatedColumnDetails")
+    refused = {
+        place: f"f: line {place + 3}: unexpected text"
+        for place in (under_related, *inside_metadata)
+    }
+    grammar = "field parameter row {} is outside the grammar: ''"
+    rows = [
+        "field parameter rows must start with { and end with }",
+        *(grammar.format(n) for n in range(1, 5)),
+        "field parameter row 4 needs a comma at the end",
+    ]
+    assert len(lines) - 1 - source == len(rows)
+    for offset, message in enumerate(rows):
+        refused[source + offset] = f"f: {message}. {NOTE}"
+    for place in range(len(lines)):
+        text = "\n".join([*lines[: place + 1], "", *lines[place + 1 :]])
+        if place in refused:
+            with fails(refused[place]):
+                parse_table(text, "f")
+        else:
+            parse_table(text, "f")
+    described = SHIPPED.replace(
+        "\tcolumn MetricSelector\n", "\t/// a\n\n\tcolumn MetricSelector\n"
+    )
+    assert described != SHIPPED
+    with fails(
+        "f: line 3: a /// line is accepted only directly before a column, measure or partition"
+    ):
+        parse_table(described, "f")

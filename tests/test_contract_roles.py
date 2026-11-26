@@ -26,7 +26,7 @@ GATE = (
 
 
 def fails(message: str) -> pytest.RaisesExc:
-    return pytest.raises(ValueError, match=re.escape(message))
+    return pytest.raises(ValueError, match="^" + re.escape(message) + "$")
 
 
 def sha(text: str) -> str:
@@ -226,7 +226,7 @@ def test_a_filter_outside_the_grammar_stops_the_check(
     model, folder = work
     edit(model / "roles" / "Payables.tmdl", '= "AP_CONTROL"', '=  "AP_CONTROL"')
     with fails(
-        "Payables.tmdl: line 4: filter is outside the grammar: "
+        "roles/Payables.tmdl: line 4: filter is outside the grammar: "
         "'[role] =  \"AP_CONTROL\"'"
     ):
         check_contract(model, folder)
@@ -269,7 +269,7 @@ def test_cli_check_prints_the_role_filter_line(
     captured = capsys.readouterr()
     assert captured.out.splitlines() == ["files: PASS"]
     assert captured.err == (
-        "Error: ProfitAndLoss.tmdl: line 4: filter is outside the grammar: "
+        "Error: roles/ProfitAndLoss.tmdl: line 4: filter is outside the grammar: "
         "'[statement] = PL'\n"
     )
 

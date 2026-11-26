@@ -7,6 +7,7 @@ from finkit.notice import NAME, SAMPLE_TEXT, TEXT
 
 ROOT = Path(__file__).resolve().parent.parent
 FOLDERS = {
+    "model/FinKit.Report": TEXT,
     "model/FinKit.SemanticModel": TEXT,
     "contract": TEXT,
     "queries": TEXT,

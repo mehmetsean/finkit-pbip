@@ -1,5 +1,6 @@
 """Role rows."""
 
+from finkit.readfile import cut
 from finkit.rolefilter import Filter, matches, parse_filter
 from finkit.tmdlread import (
     Model,
@@ -23,7 +24,7 @@ RELATIONSHIP = "relationship"
 
 
 def _cut(text: str) -> str:
-    return ascii(text[:80])
+    return ascii(cut(text))
 
 
 def _data_tables(model: Model) -> list[str]:

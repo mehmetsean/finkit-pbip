@@ -231,14 +231,14 @@ def test_the_text_length_and_step_limits_sit_at_the_edge() -> None:
 
 def test_a_hostile_name_in_an_error_is_cut_and_escaped() -> None:
     hostile = "a\u202e\x07" + "b" * 200
-    shown = ascii(hostile[:80])
+    shown = ascii(hostile[:76] + " ...")
     assert "\\u202e" in shown and "\\x07" in shown
     with fails(f"query {shown}: the name is not accepted"):
         check_queries((Query(hostile, GOOD),), ())
 
 
 def test_a_hostile_word_in_the_text_is_cut_and_escaped() -> None:
-    with fails(f"query 'Q': step 'A': {ascii('X' * 80)} is not defined"):
+    with fails(f"query 'Q': step 'A': {ascii('X' * 76 + ' ...')} is not defined"):
         check("let A = " + "X" * 300 + " in A")
     with fails("query 'Q': character '\\u202e' is not accepted"):
         check("let A = 1\u202e in A")
@@ -384,11 +384,11 @@ def test_a_long_run_of_one_character_is_fast() -> None:
         ("let A = " + '"' * 5001, "query 'Q': text in double quotes is not closed"),
         ("let " + "A" * 5000, "query 'Q': the text has no in"),
     ]
-    start = time.monotonic()
+    start = time.process_time()
     for text, message in cases:
         with fails(message):
             check(text)
-    assert time.monotonic() - start < 5
+    assert time.process_time() - start < 5
 
 
 def test_the_number_of_queries_is_capped() -> None:
@@ -421,9 +421,9 @@ def test_a_maximum_size_query_is_checked_fast() -> None:
     steps = ["S0 = 1"] + [f"S{i} = S{i - 1} + 1" for i in range(1, MAX_STEPS)]
     text = "let " + ", ".join(steps) + f" in S{MAX_STEPS - 1}"
     assert len(text) < MAX_TEXT
-    start = time.monotonic()
+    start = time.process_time()
     assert check(text) == frozenset()
-    assert time.monotonic() - start < 5
+    assert time.process_time() - start < 5
 
 
 def test_the_text_length_limit_is_exact() -> None:

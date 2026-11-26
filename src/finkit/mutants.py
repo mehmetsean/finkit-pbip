@@ -229,7 +229,7 @@ def catalogue() -> tuple[Mutant, ...]:
     for n, (path, old, new) in enumerate(syntax, 1):
         found.append(_model("syntax error", n, path, old, new))
     for n, (path, first) in enumerate(bom, 1):
-        found.append(_model("BOM", n, path, first, "﻿" + first))
+        found.append(_model("BOM", n, path, first, "\ufeff" + first))
     for n, (block, line) in enumerate(relation, 1):
         kind = "relationship direction or cardinality"
         found.append(_model(kind, n, RELATIONSHIPS, block, block + line))

@@ -275,11 +275,15 @@ def test_every_shipped_label_has_a_series() -> None:
         ("FactGL", "Actual", "table 'FactGL' is not a field parameter in the model"),
         ("MetricSelector", "actual", "label 'actual' is not in 'MetricSelector'"),
         ("MetricSelector", "", "label '' is not in 'MetricSelector'"),
-        ("x" * 100, "a", f"table '{'x' * 80}' is not a field parameter in the model"),
+        (
+            "x" * 100,
+            "a",
+            f"table '{'x' * 76} ...' is not a field parameter in the model",
+        ),
         (
             "MetricSelector",
             "\x1b" + "y" * 100,
-            f"label '\\x1b{'y' * 79}' is not in 'MetricSelector'",
+            f"label '\\x1b{'y' * 75} ...' is not in 'MetricSelector'",
         ),
     ],
 )
@@ -344,3 +348,23 @@ def test_the_actual_series_is_the_budget_file(
     assert pick("Actual", files).series == {
         (line, f"2025-{month:02d}"): value for (line, month), value in cells.items()
     }
+
+
+@pytest.mark.parametrize(
+    ("measure", "identity"),
+    [
+        ("Balance Check", "assets equal liabilities plus equity plus current earnings"),
+        ("Cash Tie Check", "cash flow equals the change in cash"),
+    ],
+)
+def test_a_skip_identity_gives_the_empty_series_the_guide_states(
+    measure: str, identity: str
+) -> None:
+    header, rows = SMALL["identities.csv"]
+    skipped = [[name, "SKIP" if name == identity else "PASS"] for name, _ in rows]
+    files = {**SMALL, "identities.csv": (header, skipped)}
+    model = with_rows(FieldRow("Check", "FactGL", measure, 0))
+    found = choose(model, "MetricSelector", "Check", files)
+    assert (found.source, found.series) == (DERIVED, {})
+    guide = (ROOT / "docs" / "mapping.md").read_text("utf-8")
+    assert "is SKIP, that measure has an empty series" in guide

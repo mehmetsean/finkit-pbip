@@ -119,6 +119,16 @@ def build_layout(
         if line.line_id in by_id:
             raise _fail(f"duplicate line {ascii(line.line_id)}")
         by_id[line.line_id] = line
+    labels: dict[str, str] = {}
+    for line in lines:
+        key = line.label.strip().lower()
+        other = labels.get(key)
+        if other is not None:
+            raise _fail(
+                f"lines {ascii(other)} and {ascii(line.line_id)} have the same "
+                f"label {ascii(line.label)}, without letter case and outer spaces"
+            )
+        labels[key] = line.line_id
     children = _check_edges(by_id, edges)
     mapped = _check_map(by_id, list(map_rows))
     for line_id in sorted(by_id):

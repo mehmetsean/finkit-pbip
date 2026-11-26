@@ -204,7 +204,7 @@ def test_map_missing_chart_account(tmp_path: Path) -> None:
     source, map_path = make(tmp_path)
     rows = tuple(r for r in load_statement_map(map_path) if r.account_id != "5000")
     message = "statement map: no row for chart account '5000'"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_tables(load_inputs(source), rows)
 
 
@@ -213,7 +213,7 @@ def test_map_unknown_account(tmp_path: Path) -> None:
     path = tmp_path / "m2.csv"
     path.write_text(MAP + "9999,PL,X,\n", encoding="utf-8")
     message = "statement map: account '9999' is not in the chart of accounts"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_tables(load_inputs(source), load_statement_map(path))
 
 
@@ -223,7 +223,7 @@ def test_no_journal_needs_as_of(tmp_path: Path) -> None:
     inputs = load_inputs(source)
     rows = load_statement_map(map_path)
     with pytest.raises(
-        ValueError, match=re.escape("no journal lines: give an as-of date")
+        ValueError, match="^" + re.escape("no journal lines: give an as-of date") + "$"
     ):
         build_tables(inputs, rows)
     result = build_tables(inputs, rows, date(2025, 3, 1))
@@ -282,7 +282,7 @@ def test_non_empty_folder_needs_force(tmp_path: Path) -> None:
         "the model files and a NOTICE.txt this tool wrote, "
         "other files are left alone)"
     )
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, out)
     assert [p.name for p in out.iterdir()] == ["notes.txt"]
 
@@ -304,7 +304,7 @@ def test_output_path_is_a_file(tmp_path: Path) -> None:
     out = tmp_path / "out"
     out.write_text("x", encoding="utf-8")
     with pytest.raises(
-        ValueError, match=re.escape(f"output path is not a folder: {out}")
+        ValueError, match="^" + re.escape(f"output path is not a folder: {out}") + "$"
     ):
         build_data(source, map_path, out)
 
@@ -313,7 +313,7 @@ def test_output_parent_missing(tmp_path: Path) -> None:
     source, map_path = make(tmp_path)
     out = tmp_path / "a" / "out"
     message = f"output parent folder not found: {out}"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, out)
 
 
@@ -321,7 +321,10 @@ def test_bad_input_writes_nothing(tmp_path: Path) -> None:
     source, map_path = make(tmp_path, vendors="vendor_id\n")
     out = tmp_path / "out"
     with pytest.raises(
-        ValueError, match=re.escape("vendors.csv: missing required column")
+        ValueError,
+        match="^"
+        + re.escape("vendors.csv: missing required column 'vendor_name'")
+        + "$",
     ):
         build_data(source, map_path, out)
     assert not out.exists()
@@ -365,7 +368,7 @@ def test_failure_while_writing_keeps_old_set(
     later, out, before = good_output(tmp_path)
     fail_on_call(monkeypatch, "fb._write_csv", 4)
     message = f"could not write {out}: No space left on device"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         write_tables(out, later, force=True)
     assert {n: (out / n).read_bytes() for n in FILE_NAMES} == before
     assert sorted(p.name for p in tmp_path.iterdir()) == ["map.csv", "out", "src", "x"]
@@ -379,7 +382,12 @@ def test_failure_while_writing_new_folder_leaves_nothing(
     later, _, _ = good_output(tmp_path)
     target = tmp_path / "fresh"
     fail_on_call(monkeypatch, "fb._write_csv", 7)
-    with pytest.raises(ValueError, match=re.escape("No space left on device")):
+    with pytest.raises(
+        ValueError,
+        match="^"
+        + re.escape(f"could not write {target}: No space left on device")
+        + "$",
+    ):
         write_tables(target, later, force=False)
     assert not target.exists()
     assert not any(p.name.startswith(".fresh") for p in tmp_path.iterdir())
@@ -390,7 +398,10 @@ def test_failure_while_replacing_is_clean(
 ) -> None:
     later, out, before = good_output(tmp_path)
     fail_on_call(monkeypatch, "os.replace", 3)
-    with pytest.raises(ValueError, match=re.escape(f"could not write {out}: No space")):
+    with pytest.raises(
+        ValueError,
+        match="^" + re.escape(f"could not write {out}: No space left on device") + "$",
+    ):
         write_tables(out, later, force=True)
     after = {n: (out / n).read_bytes() for n in FILE_NAMES}
     changed = [n for n in FILE_NAMES if after[n] != before[n]]
@@ -406,7 +417,7 @@ def test_unwritable_parent(tmp_path: Path) -> None:
     out = parent / "out"
     try:
         message = f"could not write {out}: Permission denied"
-        with pytest.raises(ValueError, match=re.escape(message)):
+        with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
             write_tables(out, later, force=False)
     finally:
         os.chmod(parent, 0o755)
@@ -429,7 +440,7 @@ def test_force_refuses_directory_named_like_a_model_file(tmp_path: Path) -> None
     (out / "DimVendor.csv").unlink()
     (out / "DimVendor.csv").mkdir()
     message = "output file is not a regular file: DimVendor.csv"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, out, force=True)
     after = {n: (out / n).read_bytes() for n in FILE_NAMES if n != "DimVendor.csv"}
     assert after == {n: b for n, b in before.items() if n != "DimVendor.csv"}
@@ -444,7 +455,7 @@ def test_force_refuses_symlink_named_like_a_model_file(tmp_path: Path) -> None:
     target.write_text("keep", encoding="utf-8")
     (out / "FactGL.csv").symlink_to(target)
     message = "output file is not a regular file: FactGL.csv"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, out, force=True)
     assert target.read_text(encoding="utf-8") == "keep"
 
@@ -456,7 +467,7 @@ def test_output_symlink_to_folder_is_refused(tmp_path: Path) -> None:
     link = tmp_path / "out"
     link.symlink_to(real)
     message = f"output path is a symbolic link: {link}"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, link)
     assert list(real.iterdir()) == []
 
@@ -466,7 +477,7 @@ def test_output_dangling_symlink_is_refused(tmp_path: Path) -> None:
     link = tmp_path / "out"
     link.symlink_to(tmp_path / "nowhere")
     message = f"output path is a symbolic link: {link}"
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, link)
     assert not (tmp_path / "nowhere").exists()
 
@@ -503,7 +514,8 @@ def test_notice_that_is_a_folder_is_refused(tmp_path: Path) -> None:
     out = tmp_path / "out"
     (out / NAME).mkdir(parents=True)
     with pytest.raises(
-        ValueError, match=re.escape("output file is not a regular file: NOTICE.txt")
+        ValueError,
+        match="^" + re.escape("output file is not a regular file: NOTICE.txt") + "$",
     ):
         build_data(source, map_path, out, force=True)
     assert [p.name for p in out.iterdir()] == [NAME]
@@ -530,9 +542,9 @@ def test_a_foreign_notice_is_never_replaced(tmp_path: Path, mine: str) -> None:
         "the model files and a NOTICE.txt this tool wrote, "
         "other files are left alone)"
     )
-    with pytest.raises(ValueError, match=re.escape(message)):
+    with pytest.raises(ValueError, match="^" + re.escape(message) + "$"):
         build_data(source, map_path, out)
-    with pytest.raises(ValueError, match=re.escape(foreign_message(out))):
+    with pytest.raises(ValueError, match="^" + re.escape(foreign_message(out)) + "$"):
         build_data(source, map_path, out, force=True)
     assert (out / NAME).read_text(encoding="utf-8") == mine
     assert (out / "FactGL.csv").read_text(encoding="utf-8") == "old"
@@ -551,7 +563,7 @@ def test_a_notice_that_cannot_be_read_is_not_replaced(
         raise PermissionError(13, "Permission denied")
 
     monkeypatch.setattr(fb, "open_regular", failing)
-    with pytest.raises(ValueError, match=re.escape(foreign_message(out))):
+    with pytest.raises(ValueError, match="^" + re.escape(foreign_message(out)) + "$"):
         build_data(source, map_path, out, force=True)
     assert (out / NAME).read_text(encoding="utf-8") == TEXT
 
@@ -566,7 +578,8 @@ def test_a_linked_notice_is_refused_with_force(tmp_path: Path, dangling: bool) -
         target.write_text(TEXT + "kept\n", encoding="utf-8")
     (out / NAME).symlink_to(target)
     with pytest.raises(
-        ValueError, match=re.escape("output file is not a regular file: NOTICE.txt")
+        ValueError,
+        match="^" + re.escape("output file is not a regular file: NOTICE.txt") + "$",
     ):
         build_data(source, map_path, out, force=True)
     assert [p.name for p in out.iterdir()] == [NAME]
@@ -581,6 +594,9 @@ def test_a_linked_notice_is_refused_with_force(tmp_path: Path, dangling: bool) -
 def test_output_folder_cannot_be_the_source_folder(tmp_path: Path) -> None:
     source, map_path = make(tmp_path)
     before = sorted(p.name for p in source.iterdir())
-    with pytest.raises(ValueError, match="output folder is the source folder"):
+    with pytest.raises(
+        ValueError,
+        match="^" + re.escape(f"output folder is the source folder: {source}") + "$",
+    ):
         build_data(source, map_path, source, force=True)
     assert sorted(p.name for p in source.iterdir()) == before

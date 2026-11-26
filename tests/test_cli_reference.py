@@ -202,7 +202,7 @@ def test_required_options(tmp_path: Path, missing: str) -> None:
     args = setup(tmp_path) + ["--out", str(tmp_path / "out")]
     at = args.index(missing)
     del args[at : at + 2]
-    with pytest.raises(SystemExit, match=re.escape("2")):
+    with pytest.raises(SystemExit, match="^" + re.escape("2") + "$"):
         main(args)
 
 

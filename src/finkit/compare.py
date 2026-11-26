@@ -8,7 +8,7 @@ from pathlib import Path
 from finkit.daxspec import BUCKETS, COLUMNS, QUERIES
 from finkit.io import INT_RE, PERIOD_RE
 from finkit.jsonread import parse_json
-from finkit.readfile import FileTooLarge, find_file, kind_of, plain, read_limited
+from finkit.readfile import FileTooLarge, cut, find_file, kind_of, plain, read_limited
 
 FILES = (
     "statements.csv",
@@ -45,7 +45,7 @@ Period = tuple[int, int]
 
 
 def shown(text: str) -> str:
-    return plain(text[:80])
+    return plain(cut(text))
 
 
 def to_cents(text: str, where: str) -> int:

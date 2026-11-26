@@ -5,6 +5,7 @@ from collections.abc import Mapping
 from fractions import Fraction
 
 from finkit.calcgroup import CURRENT, YTD, Calc, Term, columns_of, parse_calculation
+from finkit.readfile import cut
 from finkit.tmdlread import Model, check_calc_groups, check_unique
 
 Value = int | Fraction | None
@@ -14,7 +15,7 @@ PERIOD_RE = re.compile(r"([0-9]{4})-(0[1-9]|1[0-2])")
 
 
 def _cut(text: str) -> str:
-    return ascii(text[:80])
+    return ascii(cut(text))
 
 
 def _index(period: str) -> int:

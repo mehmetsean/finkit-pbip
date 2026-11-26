@@ -86,7 +86,9 @@ def test_money_has_hand_derived_values() -> None:
 
 
 def test_money_rejects_text_that_is_not_cents() -> None:
-    with pytest.raises(ValueError, match=re.escape("not a whole number of cents: 'x'")):
+    with pytest.raises(
+        ValueError, match="^" + re.escape("not a whole number of cents: 'x'") + "$"
+    ):
         money("x")
 
 
@@ -384,7 +386,7 @@ def test_another_seed_builds_a_different_site(tmp_path: Path) -> None:
 
 
 def test_a_seed_that_is_not_listed_is_refused(tmp_path: Path) -> None:
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit, match="^2$"):
         main(["site", "--out", str(tmp_path / "s"), "--seed", "7"])
 
 
