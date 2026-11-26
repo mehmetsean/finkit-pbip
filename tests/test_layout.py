@@ -65,12 +65,12 @@ def test_duplicate_line() -> None:
         build_layout([line("A"), line("A")], [], [leaf("1", "A")])
 
 
-@pytest.mark.parametrize("label", ["Alpha", "ALPHA", "alpha"])
+@pytest.mark.parametrize("label", ["Alpha", "ALPHA", "alpha", " Alpha "])
 def test_two_lines_with_one_label(label: str) -> None:
     lines = [LayoutLine("A", "PL", "Alpha", 0), LayoutLine("B", "BS", label, 0)]
     rows = [leaf("1", "A"), leaf("2", "B", "BS")]
     message = f"layout: lines 'A' and 'B' have the same label {label!r}, "
-    with fails(message + "without letter case"):
+    with fails(message + "without letter case and outer spaces"):
         build_layout(lines, [], rows)
 
 

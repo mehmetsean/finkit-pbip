@@ -35,6 +35,9 @@ def closed_pipe_run(command: list[str]) -> subprocess.CompletedProcess[str]:
     [
         ["-m", "finkit.reportview", GOLDEN],
         ["-m", "finkit.cli", "check", MODEL, "--contract", str(ROOT / "contract")],
+        ["-m", "finkit.cli", "--help"],
+        ["-m", "finkit.cli", "--version"],
+        ["-m", "finkit.reportview", "--help"],
     ],
 )
 def test_a_closed_pipe_ends_without_a_traceback(command: list[str]) -> None:
@@ -64,3 +67,8 @@ def test_guarded_turns_a_closed_pipe_into_status_1(
 
 def test_guarded_passes_the_status_through() -> None:
     assert guarded(lambda: 3) == 3
+
+
+def test_guarded_works_with_no_standard_output(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(sys, "stdout", None)
+    assert guarded(lambda: 0) == 0

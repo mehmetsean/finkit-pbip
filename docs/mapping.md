@@ -105,7 +105,7 @@ Columns of bridge.csv: parent_id, child_id, sign.
 
 - line_id: any text you choose. It matches the line_id column of the statement map for leaf lines.
 - statement: PL or BS. A PL line cannot have a BS child.
-- label: text for the output files and the report. Two lines cannot have one label, without letter case, because the report groups statement lines by label.
+- label: text for the output files and the report. Two lines cannot have one label, without letter case and outer spaces, because the report groups statement lines by label.
 - order: an integer that sorts the lines inside one statement in the output.
 - sign: 1 adds the child to the parent, -1 subtracts it. Any other value is an error.
 
@@ -120,7 +120,7 @@ A small example (indented, not a file):
     GROSS_PROFIT,REVENUE,1
     GROSS_PROFIT,COST_OF_GOODS,-1
 
-The layout fails for: a duplicate line, two lines with one label (without letter case), an edge with an unknown line, a sign that is not 1 or -1, a duplicate edge, a map account whose line is not in the layout, a line whose statement differs from the statement map, a line that has map accounts and also children, a line with no map account and no children, a PL line with a BS child, and a cycle (the message names the lines on it). Every message names the line. Each one has a test in tests/test_layout.py, and the file errors are in tests/test_layout_files.py.
+The layout fails for: a duplicate line, two lines with one label (without letter case and outer spaces), an edge with an unknown line, a sign that is not 1 or -1, a duplicate edge, a map account whose line is not in the layout, a line whose statement differs from the statement map, a line that has map accounts and also children, a line with no map account and no children, a PL line with a BS child, and a cycle (the message names the lines on it). Every message names the line. Each one has a test in tests/test_layout.py, and the file errors are in tests/test_layout_files.py.
 
 mapping/layout.csv and mapping/bridge.csv are defaults for the synthbiz 0.3.0 chart: REVENUE to NET_INCOME on the P&L, and TOTAL_ASSETS, TOTAL_LIABILITIES, CURRENT_EARNINGS, TOTAL_EQUITY and TOTAL_LIABILITIES_AND_EQUITY on the balance sheet. They fit that chart only.
 
@@ -378,7 +378,7 @@ The page lineDetail is a drillthrough page on DimStatementLine[label], hidden in
 
 The reader (src/finkit/pbirread.py) accepts these forms only. It refuses:
 
-- A file or folder it does not expect, in any letter case (a .DS_Store file that macOS Finder writes counts, in the report folder and in the model folder, so delete it before the check), a symbolic link, a file that is not a regular file, a file over 50000 bytes, more than 500000 bytes in total, more than 10 pages and more than 20 visuals on a page.
+- A file or folder it does not expect, in any letter case (a .DS_Store file that macOS Finder writes counts, in the report folder and under definition/ in the model folder, so delete it before the check), a symbolic link, a file that is not a regular file, a file over 50000 bytes, more than 500000 bytes in total, more than 10 pages and more than 20 visuals on a page.
 - A JSON key it does not know or a missing one, a repeated key, a number that is not a whole number where one is expected, and another schema address or version.
 - A page or visual name that is not an ASCII letter followed by at most 49 letters, digits or underscores, a folder name that differs from the name, and a page name, visual name (over all pages), page title, filter name, binding name or parameter name that appears twice, without letter case.
 - A visual of another type, a visual without a title or alt text, a title over 80 characters or alt text over 250, and a title or alt text that is not printable ASCII or holds a quote or `|`.

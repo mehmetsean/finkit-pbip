@@ -1028,3 +1028,9 @@ def test_a_repeated_reference_name_in_one_visual_is_refused(
     edit(folder, file, put("visual", "query", "queryState", value=state))
     where = AT if not chart else "page 'lineDetail': visual 'trend'"
     refused(folder, f"{where}: role {roles[1]}: {message}")
+
+
+@pytest.mark.parametrize(("length", "accepted"), [(81, True), (82, False)])
+def test_model_folder_name_length(length: int, accepted: bool) -> None:
+    path = "../" + "A" * length + ".SemanticModel"
+    assert (pbirread.MODEL_PATH_RE.fullmatch(path) is not None) is accepted
