@@ -16,7 +16,12 @@ from test_cli_reference import setup
 from test_files import make_model
 
 ROOT = Path(__file__).resolve().parent.parent
-PLAIN = ("model/FinKit.SemanticModel", "contract", "queries")
+PLAIN = (
+    "model/FinKit.Report",
+    "model/FinKit.SemanticModel",
+    "contract",
+    "queries",
+)
 SAMPLE = ("mapping", "tests/golden", "benchmarks/results")
 LICENSE = (
     "All rights reserved by Mehmet Tuzunkan. You may view the code and run it "

@@ -1,0 +1,128 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "budget",
+  "position": {
+    "x": 260,
+    "y": 370,
+    "z": 2,
+    "width": 1000,
+    "height": 330,
+    "tabOrder": 2
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "label"
+                }
+              },
+              "queryRef": "DimStatementLine.label",
+              "nativeQueryRef": "label"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "Actual"
+                }
+              },
+              "queryRef": "DimStatementLine.Actual",
+              "nativeQueryRef": "Actual"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "Budget"
+                }
+              },
+              "queryRef": "DimStatementLine.Budget",
+              "nativeQueryRef": "Budget"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "Variance"
+                }
+              },
+              "queryRef": "DimStatementLine.Variance",
+              "nativeQueryRef": "Variance"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimStatementLine"
+                    }
+                  },
+                  "Property": "Variance Percent"
+                }
+              },
+              "queryRef": "DimStatementLine.Variance Percent",
+              "nativeQueryRef": "Variance Percent"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Actual against budget in cents'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "general": [
+        {
+          "properties": {
+            "altText": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Table of profit and loss lines with actual, budget and variance in cents and variance in basis points. The total row has no meaning.'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
