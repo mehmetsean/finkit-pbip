@@ -9,8 +9,9 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
+from finkit import pbircontract
 from finkit.cli import main
-from finkit.contract import MAX_ITEMS, MAX_TEXT
+from finkit.contract import MAX_ITEMS, MAX_PROBLEM, MAX_TEXT
 from finkit.pbircontract import (
     check_report,
     parse_report_contract,
@@ -66,13 +67,13 @@ def test_the_contract_pins_pages_visuals_and_fields_by_hand() -> None:
         "active page statements",
         "page aging | position 1 | title Aging | size 1280x720 | no drillthrough",
         "page lineDetail | position 2 | title Line detail | size 1280x720 | "
-        "drillthrough on column DimStatementLine [label] | filter lineFilter | "
+        "drillthrough on column 'DimStatementLine'['label'] | filter lineFilter | "
         "binding lineBinding | parameter lineParameter",
         "visual statements.amounts | tableEx | tab 1 | at 260,20 | size 1000x330 | "
         "title Statement amounts in cents",
-        "field statements.amounts | Values 1 | measure DimStatementLine "
-        "[Statement Amount]",
-        "field lineDetail.trend | Category 0 | column DimDate [period]",
+        "field statements.amounts | Values 1 | measure 'DimStatementLine'"
+        "['Statement Amount']",
+        "field lineDetail.trend | Category 0 | column 'DimDate'['period']",
     ):
         assert line in found
     assert sum(x.startswith("page ") for x in found) == 3
@@ -251,3 +252,19 @@ def test_a_parent_that_cannot_be_compared_is_refused(
     monkeypatch.setattr(os.path, "samefile", broken)
     with pytest.raises(ValueError, match="does not point to the checked model"):
         check_report(MODEL, None, CONTRACT)
+
+
+def test_a_long_difference_line_is_cut(work: Work) -> None:
+    items = ["\x01" * MAX_TEXT]
+    (work[2] / "report.json").write_text(json.dumps({"report": items}), "utf-8")
+    found = check_report(work[0], None, work[2])
+    assert found is not None
+    assert max(len(x) for x in found) == MAX_PROBLEM
+    assert all(x.isprintable() for x in found)
+
+
+def test_the_report_contract_has_a_size_limit(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(pbircontract, "MAX_BYTES", 10)
+    message = "report.json: file is larger than 10 bytes"
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        report_text(read_report(REPORT))

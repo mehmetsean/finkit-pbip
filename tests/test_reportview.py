@@ -43,7 +43,7 @@ def test_the_values_are_the_golden_cells() -> None:
     assert amount.series == wanted
     assert wanted[("REVENUE", "2025-01")] == 12509556
     text = lines(found)
-    assert "    REVENUE 2025-01 12509556" in text
+    assert "    key 'REVENUE' period '2025-01' value 12509556" in text
     assert found[1].fields[0].series is None
 
 
@@ -87,3 +87,23 @@ def test_the_command_prints_one_error_line(
     assert capsys.readouterr().err == (
         "Error: the model folder name must end in .SemanticModel\n"
     )
+
+
+@pytest.mark.parametrize("month", ["0", "13", "x"])
+def test_the_command_refuses_a_bad_month(
+    month: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    with pytest.raises(SystemExit, match="^2$"):
+        main([str(GOLDEN), "--fiscal-start-month", month])
+    assert "not a month number from 1 to 12" in capsys.readouterr().err
+
+
+def test_an_empty_key_and_a_dash_key_print_differently() -> None:
+    found = view(MODEL, REPORT, load_expected(GOLDEN))
+    field = found[1].fields[1]
+    made = replace(field, series={("", "2025-01"): 1, ("-", "2025-01"): None})
+    text = lines((replace(found[1], fields=(made,)),))
+    assert text[2:] == [
+        "    key '' period '2025-01' value 1",
+        "    key '-' period '2025-01' value blank",
+    ]

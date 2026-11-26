@@ -252,7 +252,7 @@ def test_a_repeated_field_in_a_visual_is_refused(folder: Path) -> None:
     data = json.loads((folder / AMOUNTS).read_text("utf-8"))
     one = data["visual"]["query"]["queryState"]["Values"]["projections"][0]
     edit(folder, AMOUNTS, put(*VALUES, value=[one, one]))
-    refused(folder, f"{AT}: role Values: field 'dimstatementline.label' appears twice")
+    refused(folder, f"{AT}: role Values: field 'DimStatementLine[label]' appears twice")
 
 
 def test_tab_order_follows_the_reading_order(folder: Path) -> None:

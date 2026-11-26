@@ -189,7 +189,7 @@ def _roles(
         query["queryState"], f"{where}: queryState", tuple(r for r, _, _ in rules)
     )
     found = []
-    refs: set[str] = set()
+    refs: set[tuple[str, str]] = set()
     for role, kinds, most in rules:
         at = f"{where}: role {role}"
         items = _object(state[role], at, ("projections",))["projections"]
@@ -197,9 +197,10 @@ def _roles(
         for field in fields:
             if field.kind not in kinds:
                 raise refuse(f"{at}: a {field.kind} is not accepted here")
-            ref = f"{field.table}.{field.name}".lower()
+            ref = (field.table.lower(), field.name.lower())
             if ref in refs:
-                raise refuse(f"{at}: field {ascii(ref)} appears twice")
+                shown = ascii(f"{field.table}[{field.name}]"[:80])
+                raise refuse(f"{at}: field {shown} appears twice")
             refs.add(ref)
         found.append((role, fields))
     return tuple(found)

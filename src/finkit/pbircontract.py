@@ -4,8 +4,10 @@ import os
 from pathlib import Path
 
 from finkit.contract import (
+    MAX_BYTES,
     MAX_ITEMS,
     MAX_TEXT,
+    cut_line,
     read_contract_file,
     to_text,
 )
@@ -28,7 +30,7 @@ SECTION = "report"
 
 
 def _field(field: Field) -> str:
-    return f"{field.kind} {field.table} [{field.name}]"
+    return f"{field.kind} {field.table!a}[{field.name!a}]"
 
 
 def report_lines(report: Report) -> list[str]:
@@ -87,6 +89,8 @@ def parse_report_contract(text: str) -> list[str]:
 
 def report_text(report: Report) -> str:
     text = to_text({SECTION: report_lines(report)})
+    if len(text.encode("utf-8")) > MAX_BYTES:
+        raise ValueError(f"{REPORT_FILE}: file is larger than {MAX_BYTES} bytes")
     parse_report_contract(text)
     return text
 
@@ -149,4 +153,4 @@ def check_report(
         f"report: in the report, not in the contract: {x}. {NOTE}"
         for x in sorted(set(now) - set(pinned))
     ]
-    return [plain(p) for p in problems]
+    return [cut_line(plain(p)) for p in problems]

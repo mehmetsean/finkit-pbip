@@ -383,7 +383,7 @@ The reader (src/finkit/pbirread.py) accepts these forms only. It refuses:
 - A page or visual name that is not an ASCII letter followed by at most 49 letters, digits or underscores, a folder name that differs from the name, and a page name, visual name (over all pages), page title, filter name, binding name or parameter name that appears twice, without letter case.
 - A visual of another type, a visual without a title or alt text, a title over 80 characters or alt text over 250, and a title or alt text that is not printable ASCII or holds a quote or `|`.
 - A tab order that does not count from 0 from top to bottom and then left to right, a `z` value that differs from it, visuals that overlap and a visual that leaves the page.
-- A table role with more than 20 fields, a chart without exactly one category column or with more than 5 measures, a slicer without exactly one column and a field repeated in one role.
+- A table role with more than 20 fields, a chart without exactly one category column or with more than 5 measures, a page with no visual, a `themeCollection` that is not empty, a slicer without exactly one column and a field repeated in one role.
 - A table, column or measure that the model does not have (names are compared without letter case, as the model reader does), a hidden column or measure, and a field parameter or calculation group table.
 - A drillthrough page whose column no visual on another page uses, and an active page that is a drillthrough page.
 - A definition.pbir path that is not `../` and the name of the checked model folder.

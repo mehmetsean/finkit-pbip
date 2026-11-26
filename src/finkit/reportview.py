@@ -5,6 +5,7 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from finkit.cli import month_argument, path_argument
 from finkit.compare import Files, Values, expected_values, load_expected
 from finkit.fieldview import series_of
 from finkit.pbircontract import report_folder
@@ -74,15 +75,15 @@ def lines(views: tuple[VisualView, ...]) -> list[str]:
             found.append(f"  {f.role}: {name}: {f.source}{count}")
             for (key, period), value in sorted((f.series or {}).items()):
                 shown = "blank" if value is None else str(value)
-                found.append(f"    {key or '-'} {period or '-'} {shown}")
+                found.append(f"    key {key!a} period {period!a} value {shown}")
     return [plain(x) for x in found]
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="python -m finkit.reportview")
-    parser.add_argument("reference", type=Path)
-    parser.add_argument("--model", type=Path, default=MODEL)
-    parser.add_argument("--fiscal-start-month", type=int, default=1)
+    parser.add_argument("reference", type=path_argument)
+    parser.add_argument("--model", type=path_argument, default=MODEL)
+    parser.add_argument("--fiscal-start-month", type=month_argument, default=1)
     args = parser.parse_args(argv)
     try:
         folder = report_folder(args.model)

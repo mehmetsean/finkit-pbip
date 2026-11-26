@@ -257,7 +257,7 @@ def contract_texts(model: Model) -> dict[str, str]:
     return texts
 
 
-def _cut(text: str) -> str:
+def cut_line(text: str) -> str:
     if len(text) <= MAX_PROBLEM:
         return text
     return text[: MAX_PROBLEM - 4] + " ..."
@@ -360,4 +360,4 @@ def check_contract(definition: Path, folder: Path) -> list[str]:
                     f"It is not verified on an engine until {SNAPSHOT_FILE} "
                     "changes in the same change"
                 )
-    return [_cut(plain(p)) for p in problems]
+    return [cut_line(plain(p)) for p in problems]
