@@ -1,0 +1,142 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/visualContainer/2.13.0/schema.json",
+  "name": "payables",
+  "position": {
+    "x": 20,
+    "y": 370,
+    "z": 1,
+    "width": 1240,
+    "height": 330,
+    "tabOrder": 1
+  },
+  "visual": {
+    "visualType": "tableEx",
+    "query": {
+      "queryState": {
+        "Values": {
+          "projections": [
+            {
+              "field": {
+                "Column": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "DimVendor"
+                    }
+                  },
+                  "Property": "vendor_name"
+                }
+              },
+              "queryRef": "DimVendor.vendor_name",
+              "nativeQueryRef": "vendor_name"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactAPOpen"
+                    }
+                  },
+                  "Property": "AP Current"
+                }
+              },
+              "queryRef": "FactAPOpen.AP Current",
+              "nativeQueryRef": "AP Current"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactAPOpen"
+                    }
+                  },
+                  "Property": "AP 1 to 30"
+                }
+              },
+              "queryRef": "FactAPOpen.AP 1 to 30",
+              "nativeQueryRef": "AP 1 to 30"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactAPOpen"
+                    }
+                  },
+                  "Property": "AP 31 to 60"
+                }
+              },
+              "queryRef": "FactAPOpen.AP 31 to 60",
+              "nativeQueryRef": "AP 31 to 60"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactAPOpen"
+                    }
+                  },
+                  "Property": "AP 61 to 90"
+                }
+              },
+              "queryRef": "FactAPOpen.AP 61 to 90",
+              "nativeQueryRef": "AP 61 to 90"
+            },
+            {
+              "field": {
+                "Measure": {
+                  "Expression": {
+                    "SourceRef": {
+                      "Entity": "FactAPOpen"
+                    }
+                  },
+                  "Property": "AP Over 90"
+                }
+              },
+              "queryRef": "FactAPOpen.AP Over 90",
+              "nativeQueryRef": "AP Over 90"
+            }
+          ]
+        }
+      }
+    },
+    "visualContainerObjects": {
+      "title": [
+        {
+          "properties": {
+            "show": {
+              "expr": {
+                "Literal": {
+                  "Value": "true"
+                }
+              }
+            },
+            "text": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Open payables by age in cents'"
+                }
+              }
+            }
+          }
+        }
+      ],
+      "general": [
+        {
+          "properties": {
+            "altText": {
+              "expr": {
+                "Literal": {
+                  "Value": "'Table of vendors with open payables in cents in five age buckets by days past due at the last posting date.'"
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}
