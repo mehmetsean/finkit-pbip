@@ -19,6 +19,8 @@ def write_all() -> None:
     made = texts()
     refuse_link(FOLDER)
     FOLDER.mkdir(exist_ok=True)
+    for name in made:
+        refuse_link(FOLDER / name)
     for name, text in made.items():
         (FOLDER / name).write_text(text, encoding="utf-8", newline="\n")
         print(f"wrote {FOLDER / name}")

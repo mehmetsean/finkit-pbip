@@ -711,3 +711,26 @@ def test_a_field_column_difference_is_shown_to_its_end(tmp_path: Path) -> None:
     assert len(shown) == 1
     assert len(shown[0]) > 300
     assert shown[0].endswith("| metadata ParameterMetadata version 3 kind 2")
+
+
+def test_a_quoted_expression_name_is_refused() -> None:
+    line = "expression 'P' = 1 meta [IsParameterQuery=true]\n"
+    with pytest.raises(ValueError, match="quoted expression name"):
+        parse_expressions(line, "e.tmdl")
+
+
+@pytest.mark.parametrize("name", ["model.json", "dax_snapshot.json"])
+def test_the_script_does_not_write_through_a_linked_file(
+    tmp_path: Path, name: str
+) -> None:
+    made = script()
+    folder = tmp_path / "contract"
+    folder.mkdir()
+    target = tmp_path / "target.txt"
+    target.write_text("keep", encoding="utf-8")
+    (folder / name).symlink_to(target)
+    made.FOLDER = folder
+    with pytest.raises(ValueError, match="symbolic link"):
+        made.write_all()
+    assert target.read_text(encoding="utf-8") == "keep"
+    assert [x.name for x in folder.iterdir()] == [name]

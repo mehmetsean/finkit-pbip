@@ -10,6 +10,7 @@ from finkit import benchtext
 
 ROOT = Path(__file__).resolve().parent.parent
 STORED = ROOT / "benchmarks" / "results"
+USAGE = "usage: python scripts/reproduce_readme.py OUT_DIR [--check] [--timing]"
 
 
 def load_script(name: str) -> object:
@@ -26,7 +27,7 @@ def main(argv: list[str]) -> int:
     args = [a for a in argv[1:] if not a.startswith("--")]
     flags = {a for a in argv[1:] if a.startswith("--")}
     if len(args) != 1 or not flags <= {"--check", "--timing"}:
-        print(__doc__, file=sys.stderr)
+        print(USAGE, file=sys.stderr)
         return 2
     out = Path(args[0])
     out.mkdir(parents=True, exist_ok=True)

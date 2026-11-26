@@ -295,7 +295,9 @@ def test_the_table_text_for_a_small_result() -> None:
     )
 
 
-def test_the_reproduce_script_checks_the_docs(tmp_path: Path) -> None:
+def test_the_reproduce_script_checks_the_docs(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
     spec = importlib.util.spec_from_file_location(
         "reproduce", ROOT / "scripts" / "reproduce_readme.py"
     )
@@ -306,7 +308,9 @@ def test_the_reproduce_script_checks_the_docs(tmp_path: Path) -> None:
     assert (tmp_path / "out" / "mutations.json").read_text(encoding="utf-8") == (
         RESULTS / "mutations.json"
     ).read_text(encoding="utf-8")
+    capsys.readouterr()
     assert module.main(["x"]) == 2
+    assert "OUT_DIR [--check] [--timing]" in capsys.readouterr().err
     assert module.main(["x", str(tmp_path), "--other"]) == 2
 
 
