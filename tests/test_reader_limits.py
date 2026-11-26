@@ -114,6 +114,7 @@ def test_every_status_line_names_every_shipped_piece(page: str, start: str) -> N
         r"three (row level )?security roles",
         r"one calculation group",
         r"one field parameter table",
+        r"one report in pbir text",
     ):
         assert re.search(pattern, status), pattern
     assert len(MODEL.queries) == 5 and len(MODEL.roles) == 3

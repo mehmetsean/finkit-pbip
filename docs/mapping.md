@@ -1,6 +1,6 @@
 # Mapping guide
 
-Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, `finkit reference` (Python and DuckDB engines), the TMDL tables, the DAX measures (as text, not run on an engine), the contract, `finkit compare`, five shared M queries (as text, not run on an engine), three security roles (as text, not run on an engine), one calculation group (as text, not run on an engine) and one field parameter table (as text, not run on an engine) are built. Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements. Account mapping is your judgment.
+Status: the loader, the column map, the statement map, `finkit build-data`, the layout and bridge files, `finkit reference` (Python and DuckDB engines), the TMDL tables, the DAX measures (as text, not run on an engine), the contract, `finkit compare`, five shared M queries (as text, not run on an engine), three security roles (as text, not run on an engine), one calculation group (as text, not run on an engine), one field parameter table (as text, not run on an engine) and one report in PBIR text (not opened in Power BI) are built. Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements. Account mapping is your judgment.
 
 ## Source tables
 
@@ -357,6 +357,42 @@ What the reference (src/finkit/fieldview.py) states for a field parameter, a lab
 - When the identity behind Balance Check or Cash Tie Check is SKIP, that measure has an empty series: it is still reported as derived from the reference output, with no values.
 
 Tests: tests/test_fieldparam.py, tests/test_tmdlread_fields.py, tests/test_contract_fields.py and tests/test_fieldview.py.
+
+## Report
+
+Status: one report in PBIR text with three pages, a strict reader, contract lines and a Python view of its visuals is built. It was not opened in Power BI Desktop or the service (docs/limits.md, "The report was not opened in Power BI"). Reasons: docs/adr/0017-report-pages-as-checked-text.md.
+
+The folder model/FinKit.Report holds definition.pbir, NOTICE.txt and definition/ with version.json, report.json, pages/pages.json, one folder for each page with page.json, and one folder for each visual with visual.json. definition.pbir points to `../FinKit.SemanticModel`.
+
+| Page | Visual | Type | Fields |
+| --- | --- | --- | --- |
+| statements | periodSlicer | slicer | DimDate[period] |
+| statements | amounts | tableEx | DimStatementLine[label], DimStatementLine[Statement Amount] |
+| statements | budget | tableEx | DimStatementLine[label], DimStatementLine[Actual], DimStatementLine[Budget], DimStatementLine[Variance], DimStatementLine[Variance Percent] |
+| aging | receivables | tableEx | DimCustomer[customer_name], FactAROpen[AR Current], FactAROpen[AR 1 to 30], FactAROpen[AR 31 to 60], FactAROpen[AR 61 to 90], FactAROpen[AR Over 90] |
+| aging | payables | tableEx | DimVendor[vendor_name], FactAPOpen[AP Current], FactAPOpen[AP 1 to 30], FactAPOpen[AP 31 to 60], FactAPOpen[AP 61 to 90], FactAPOpen[AP Over 90] |
+| lineDetail | trend | clusteredColumnChart | DimDate[period], DimStatementLine[Statement Amount] |
+| lineDetail | history | tableEx | DimDate[period], DimStatementLine[Statement Amount], DimStatementLine[YTD], DimStatementLine[Prior Year] |
+
+The page lineDetail is a drillthrough page on DimStatementLine[label], hidden in view mode.
+
+The reader (src/finkit/pbirread.py) accepts these forms only. It refuses:
+
+- A file or folder it does not expect, in any letter case, a symbolic link, a file that is not a regular file, a file over 50000 bytes, more than 500000 bytes in total, more than 10 pages and more than 20 visuals on a page.
+- A JSON key it does not know or a missing one, a repeated key, a number that is not a whole number where one is expected, and another schema address or version.
+- A page or visual name that is not an ASCII letter followed by at most 49 letters, digits or underscores, a folder name that differs from the name, and a page name, visual name (over all pages), page title, filter name, binding name or parameter name that appears twice, without letter case.
+- A visual of another type, a visual without a title or alt text, a title over 80 characters or alt text over 250, and a title or alt text that is not printable ASCII or holds a quote or `|`.
+- A tab order that does not count from 0 from top to bottom and then left to right, a `z` value that differs from it, visuals that overlap and a visual that leaves the page.
+- A table role with more than 20 fields, a chart without exactly one category column or with more than 5 measures, a slicer without exactly one column and a field repeated in one role.
+- A table, column or measure that the model does not have (names are compared without letter case, as the model reader does), a hidden column or measure, and a field parameter or calculation group table.
+- A drillthrough page whose column no visual on another page uses, and an active page that is a drillthrough page.
+- A definition.pbir path that is not `../` and the name of the checked model folder.
+
+`finkit check model/FinKit.SemanticModel` reads the folder that has the same name with `.Report` in place of `.SemanticModel`; `--report DIR` names another folder. With `--contract`, contract/report.json must match: one line for the definition, the active page, each page, each visual, each alt text and each field. `python scripts/make_contract.py` writes it. The check fails when contract/report.json is there and the report folder is not.
+
+`python -m finkit.reportview tests/golden/seed-42.json` lists each visual with its fields. For a measure it prints the whole series of the reference output, stored or derived as for the field parameter, not filtered the way the visual filters. For a column it prints no values.
+
+Tests: tests/test_pbirread.py, tests/test_pbircontract.py, tests/test_reportview.py and tests/test_docs_report.py.
 
 ## reference
 

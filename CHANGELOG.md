@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- One report in PBIR text (model/FinKit.Report) with three pages, one of them a drillthrough page. `finkit check` reads it with a strict reader, fails on a name the model does not have and compares it with the new file contract/report.json; `--report DIR` names another folder. `python -m finkit.reportview` lists each visual with its fields. The report was not opened in Power BI Desktop or the service (docs/limits.md, docs/adr/0017-report-pages-as-checked-text.md).
+- The strict reader now reads a relationship end with a quoted name that holds a space, such as `'Dim Date'.Date`.
 - `finkit reference` and `finkit build-data` write a NOTICE.txt (license line and disclaimer) into the output folder and print the disclaimer once. The notice says that it covers finkit-pbip, its file layout and its sample data, and that data you supply stays yours. mapping/, model/FinKit.SemanticModel/, contract/, queries/, tests/golden/ and benchmarks/results/ carry a NOTICE.txt (`python scripts/make_notices.py` writes them).
 - With `--force`, a NOTICE.txt that the tool did not write is not replaced: the command stops with an error and writes nothing.
 - DATA.md says where the data comes from. The timing script reads the folder for its sample from `FINKIT_SCRATCH`.

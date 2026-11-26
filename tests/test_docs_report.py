@@ -1,0 +1,96 @@
+import json
+import re
+from pathlib import Path
+
+from finkit import pbirread
+from finkit.pbirread import read_report
+
+ROOT = Path(__file__).resolve().parent.parent
+REPORT = read_report(ROOT / "model" / "FinKit.Report")
+TITLE = "The report was not opened in Power BI"
+ADR = "docs/adr/0017-report-pages-as-checked-text.md"
+
+
+def text(name: str) -> str:
+    return (ROOT / name).read_text("utf-8")
+
+
+def section(page: str, title: str) -> str:
+    return page.split(f"\n## {title}\n", 1)[1].split("\n## ", 1)[0]
+
+
+def test_the_visual_table_in_the_guide_is_the_report() -> None:
+    page = section(text("docs/mapping.md"), "Report")
+    rows = [
+        [c.strip() for c in line.strip("|").split("|")]
+        for line in page.splitlines()
+        if line.startswith("| ")
+    ][2:]
+    assert rows == [
+        [
+            p.name,
+            v.name,
+            v.kind,
+            ", ".join(f"{f.table}[{f.name}]" for _, items in v.roles for f in items),
+        ]
+        for p in REPORT.pages
+        for v in p.visuals
+    ]
+    assert len(rows) == 7
+
+
+def test_the_limits_in_the_guide_are_the_code_ones() -> None:
+    page = section(text("docs/mapping.md"), "Report")
+    for phrase in (
+        f"a file over {pbirread.MAX_BYTES} bytes",
+        f"more than {pbirread.MAX_TOTAL} bytes in total",
+        f"more than {pbirread.MAX_PAGES} pages",
+        f"more than {pbirread.MAX_VISUALS} visuals on a page",
+        f"a title over {pbirread.MAX_TITLE} characters or alt text over "
+        f"{pbirread.MAX_ALT},",
+        f"more than {pbirread.ROLES['tableEx'][0][2]} fields",
+        f"more than {pbirread.ROLES['clusteredColumnChart'][1][2]} measures",
+    ):
+        assert phrase in page, phrase
+    design = section(text("docs/design.md"), "Report pages")
+    assert f"(at most {pbirread.MAX_TOTAL})" in design
+    assert f"v at most {pbirread.MAX_VISUALS}." in design
+
+
+def test_the_record_names_the_schema_versions_the_reader_pins() -> None:
+    record = text(ADR)
+    addresses = [
+        value for name, value in vars(pbirread).items() if name.endswith("_SCHEMA")
+    ]
+    assert len(addresses) == 6
+    for address in addresses:
+        kind, version = address.split("/")[-3:-1]
+        assert f"{kind} {version}" in record
+    types = ", ".join(f"`{x}`" for x in list(pbirread.ROLES)[:-1])
+    assert f"{types} and `{list(pbirread.ROLES)[-1]}`" in record
+
+
+def test_every_page_says_the_report_was_not_opened() -> None:
+    for name in ("README.md", "docs/limits.md", ADR, "docs/mapping.md"):
+        assert "not opened in Power BI Desktop or the service" in text(name), name
+    assert (
+        pbirread.NOTE == "The report was not opened in Power BI Desktop or the service"
+    )
+    for name in ("README.md", "docs/mapping.md", ADR):
+        assert f'docs/limits.md, "{TITLE}"' in text(name), name
+    assert f"\n## {TITLE}\n" in text("docs/limits.md")
+    for name in ("README.md", "docs/spec.md"):
+        assert ADR in text(name)
+
+
+def test_the_semantic_model_has_no_pbism_file_as_the_docs_say() -> None:
+    assert not (ROOT / "model" / "FinKit.SemanticModel" / "definition.pbism").exists()
+    assert "has no definition.pbism file" in text("docs/limits.md")
+
+
+def test_the_report_has_no_bookmark_and_no_field_parameter() -> None:
+    files = list((ROOT / "model" / "FinKit.Report").rglob("*.json"))
+    assert len(files) > 10
+    for path in files:
+        body = json.dumps(json.loads(path.read_text("utf-8")))
+        assert not re.search("bookmark|MetricSelector|fieldParameters", body)
