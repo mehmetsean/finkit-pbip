@@ -484,3 +484,28 @@ def test_a_damaged_table_reads_or_gives_a_clean_error(
     except ValueError as e:
         event("refused")
         assert str(e).isascii()
+
+
+def test_blank_lines_are_accepted_exactly_where_the_record_says() -> None:
+    lines = SHIPPED.rstrip("\n").split("\n")
+    metadata = lines.index("\t\textendedProperty ParameterMetadata =")
+    source = lines.index("\t\tsource =")
+    inside_metadata = range(metadata, lines.index("\t\t\t\t}", metadata))
+    inside_rows = range(source, len(lines) - 1)
+    under_related = lines.index("\t\trelatedColumnDetails")
+    refused_after = {under_related, *inside_metadata, *inside_rows}
+    for place in range(len(lines)):
+        text = "\n".join([*lines[: place + 1], "", *lines[place + 1 :]])
+        if place in refused_after:
+            with pytest.raises(ValueError, match="^f"):
+                parse_table(text, "f")
+        else:
+            parse_table(text, "f")
+    described = SHIPPED.replace(
+        "\tcolumn MetricSelector\n", "\t/// a\n\n\tcolumn MetricSelector\n"
+    )
+    assert described != SHIPPED
+    with fails(
+        "f: line 3: a /// line is accepted only directly before a column, measure or partition"
+    ):
+        parse_table(described, "f")
