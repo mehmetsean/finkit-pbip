@@ -13,7 +13,7 @@ from finkit.io import load_bridge, load_inputs, load_layout, load_statement_map
 from finkit.layout import Edge, LayoutLine, build_layout, leaf_factors
 from finkit.model import Inputs, Invoice, MapRow, Settlement
 from finkit.notice import NAME as NOTICE_NAME
-from finkit.notice import OWN_START
+from finkit.notice import OWN_START, SAMPLE_TEXT
 from finkit.notice import TEXT as NOTICE_TEXT
 from finkit.readfile import kind_of, open_regular, plain
 from finkit.statements import check_map
@@ -235,6 +235,14 @@ def _own_notice(path: Path) -> bool:
             return f.read(len(start)) == start
     except OSError:
         return False
+
+
+def write_sample_notice(folder: Path) -> None:
+    path = folder / NOTICE_NAME
+    if kind_of(path) != "missing":
+        if kind_of(path) != "file" or not _own_notice(path):
+            raise ValueError(f"{NOTICE_NAME} there was not written by this tool")
+    path.write_text(SAMPLE_TEXT, encoding="utf-8", newline="\n")
 
 
 def _clean(folder: Path) -> None:

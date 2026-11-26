@@ -14,7 +14,15 @@ ACRONYM = "bp" + "a"
 TOPIC = re.compile(
     rf"analyzer|best practice|tabular editor|\b{ACRONYM}\b", re.IGNORECASE
 )
-ALLOWED = ("No model hygiene analyzer is run in CI", "analyzer is not run in CI")
+ALLOWED = (
+    "No model hygiene analyzer is run in CI",
+    "analyzer is not run in CI",
+)
+LINK_FILE = "performance.md"
+LINK = (
+    "[Performance Analyzer](https://learn.microsoft.com/en-us/power-bi/"
+    "create-reports/performance-analyzer)"
+)
 README_SENTENCE = "- No model hygiene analyzer is run in CI."
 CONTRACT_LINE = re.compile(
     r"^\s+- run: finkit check model/FinKit\.SemanticModel --contract contract\s*$",
@@ -95,15 +103,17 @@ def tool_free(ci: str) -> bool:
     return not any(word in lowered for word in BANNED_WORDS)
 
 
-def leftover(line: str) -> str:
+def leftover(line: str, name: str) -> str:
+    if name == LINK_FILE:
+        line = line.replace(LINK, "")
     for phrase in ALLOWED:
         line = line.replace(phrase, "")
     return line
 
 
-def unallowed_lines(text: str) -> list[str]:
+def unallowed_lines(text: str, name: str = "") -> list[str]:
     lines = [x for x in text.splitlines() if TOPIC.search(x)]
-    return [x for x in lines if TOPIC.search(leftover(x))]
+    return [x for x in lines if TOPIC.search(leftover(x, name))]
 
 
 def test_contract_step_in_the_test_job() -> None:
@@ -191,7 +201,9 @@ def test_no_doc_mentions_the_analyzer_without_an_allowed_phrase() -> None:
     for path in DOCS:
         if path.name in DECISION_FILES:
             continue
-        assert unallowed_lines(path.read_text(encoding="utf-8")) == [], path.name
+        assert unallowed_lines(path.read_text(encoding="utf-8"), path.name) == [], (
+            path.name
+        )
 
 
 def test_readme_has_the_exact_sentence_and_the_guide_link() -> None:
@@ -218,3 +230,17 @@ def test_claim_lines_are_caught() -> None:
     assert unallowed_lines("- No model hygiene analyzer is run in CI.") == []
     assert unallowed_lines("The analyzer is not run in CI.") == []
     assert unallowed_lines("A line about something else.") == []
+
+
+def test_the_performance_link_is_allowed_in_one_file_only() -> None:
+    line = "Select " + LINK + "."
+    assert unallowed_lines(line, LINK_FILE) == []
+    for name in ("README.md", "limits.md", ""):
+        assert unallowed_lines(line, name) == [line]
+    for other in (
+        "Select Performance Analyzer.",
+        "[Performance Analyzer](https://example.com/performance-analyzer)",
+        LINK.replace("create-reports", "other"),
+        line + " The analyzer runs in CI.",
+    ):
+        assert unallowed_lines(other, LINK_FILE) == [other]

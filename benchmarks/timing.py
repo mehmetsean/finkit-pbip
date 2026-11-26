@@ -20,9 +20,13 @@ import pandas as pd
 from synthbiz.generate import Params, generate
 from synthbiz.io import write_dataset
 
+from finkit.build import write_sample_notice
 from finkit.io import load_bridge, load_inputs, load_layout, load_statement_map
 from finkit.layout import Edge, LayoutLine, build_layout
 from finkit.model import Inputs, JournalLine, MapRow
+from finkit.notice import SAMPLE_TEXT
+from finkit.pipe import guarded
+from finkit.readfile import plain, reason
 from finkit.reference import reference
 from finkit.sqlref import sql_reference_tables
 from finkit.statements import check_map
@@ -131,6 +135,12 @@ def main(argv: list[str]) -> int:
     if "FINKIT_SCRATCH" not in os.environ:
         print("set FINKIT_SCRATCH to a folder with free space", file=sys.stderr)
         return 2
+    out = Path(argv[1])
+    try:
+        write_sample_notice(out.parent)
+    except (OSError, ValueError) as e:
+        print(f"Error: cannot write to {plain(argv[1])}: {reason(e)}", file=sys.stderr)
+        return 1
     load_start = round(os.getloadavg()[0], 1)
     real_connect = duckdb.connect
 
@@ -172,9 +182,14 @@ def main(argv: list[str]) -> int:
         "runs": RUNS,
         "rows": results,
     }
-    Path(argv[1]).write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    try:
+        out.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
+    except OSError as e:
+        print(f"Error: cannot write to {plain(argv[1])}: {reason(e)}", file=sys.stderr)
+        return 1
+    print(SAMPLE_TEXT, end="")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv))
+    sys.exit(guarded(lambda: main(sys.argv)))

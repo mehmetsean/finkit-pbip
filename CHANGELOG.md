@@ -2,9 +2,11 @@
 
 ## Unreleased
 
+- `scripts/reproduce_readme.py`, `scripts/reproduce_performance.py`, `benchmarks/mutations.py` and `benchmarks/timing.py` write a NOTICE.txt with the synthetic data line next to their output, replace only a NOTICE.txt that this tool wrote, and print one line instead of a traceback when the output cannot be written.
+- Performance notes (docs/performance.md): storage mode, incremental refresh, date relationships, cardinality counts from `python scripts/reproduce_performance.py OUT_DIR --check`, DAX cost points read from the measure text and untried steps to measure on Windows. Nothing was measured on a Power BI engine.
 - `finkit check` and `finkit compare` print at most 100 problem or difference lines and then the number of the rest.
 - The layout check refuses two lines with one label, without letter case and outer spaces, because the report groups statement lines by label.
-- `finkit` and `python -m finkit.reportview` end with status 1 and no traceback when the reader of their output closes the pipe early, for example `head`.
+- `finkit` and `python -m finkit.reportview` end with status 1 and no traceback when the reader of their output closes the pipe early, for example `head`. This also holds when the error output goes to the same closed pipe (`2>&1`).
 - A name or message that an error cuts short ends in ` ...`, with no full stop after the mark. The strict model reader names a file by its path inside the definition folder, such as `tables/DimDate.tmdl`.
 - One report in PBIR text (model/FinKit.Report) with three pages, one of them a drillthrough page. With `--contract` or `--report DIR`, `finkit check` reads it with a strict reader, fails on a name the model does not have and, with a contract, compares it with the new file contract/report.json; with neither option it prints `report: not checked`. `python -m finkit.reportview tests/golden/seed-42.json` lists each visual with its fields. The model folder has a new definition.pbism file. The report was not opened in Power BI Desktop or the service (docs/limits.md, docs/adr/0017-report-pages-as-checked-text.md).
 - The strict reader now reads a relationship end with a quoted name that holds a space, such as `'Dim Date'.Date`.

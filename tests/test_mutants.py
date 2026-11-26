@@ -28,6 +28,7 @@ from finkit.mutants import (
     results_text,
     run_mutant,
 )
+from finkit.notice import SAMPLE_TEXT
 from finkit.refout import run_reference
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -319,7 +320,9 @@ def test_the_reproduce_script_checks_the_docs(
     assert (tmp_path / "out" / "mutations.json").read_text(encoding="utf-8") == (
         RESULTS / "mutations.json"
     ).read_text(encoding="utf-8")
-    capsys.readouterr()
+    notice = (tmp_path / "out" / "NOTICE.txt").read_text(encoding="utf-8")
+    assert notice == SAMPLE_TEXT
+    assert SAMPLE_TEXT in capsys.readouterr().out
     assert module.main(["x"]) == 2
     assert "OUT_DIR [--check] [--timing]" in capsys.readouterr().err
     assert module.main(["x", str(tmp_path), "--other"]) == 2
