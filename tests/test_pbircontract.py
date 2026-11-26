@@ -1,5 +1,6 @@
 import importlib.util
 import json
+import os
 import re
 import shutil
 from pathlib import Path
@@ -239,3 +240,14 @@ def test_the_contract_script_writes_the_report_file() -> None:
     made = module.texts()
     assert sorted(made) == ["dax_snapshot.json", "model.json", "report.json"]
     assert made["report.json"] == (CONTRACT / "report.json").read_text("utf-8")
+
+
+def test_a_parent_that_cannot_be_compared_is_refused(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def broken(*args: object) -> bool:
+        raise PermissionError(13, "Permission denied")
+
+    monkeypatch.setattr(os.path, "samefile", broken)
+    with pytest.raises(ValueError, match="does not point to the checked model"):
+        check_report(MODEL, None, CONTRACT)

@@ -734,3 +734,86 @@ def test_a_drillthrough_nobody_can_reach_is_refused() -> None:
     )
     with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
         check_bindings(made, MODEL)
+
+
+def test_the_page_and_visual_limits_are_reached_exactly(folder: Path) -> None:
+    pages = folder / PAGES
+    base = json.loads((folder / SLICER).read_text("utf-8"))
+    names = [f"p{n}" for n in range(MAX_PAGES)]
+    shutil.rmtree(pages)
+    for name in names:
+        for number in range(MAX_VISUALS):
+            made = pages / name / "visuals" / f"{name}v{number}"
+            made.mkdir(parents=True)
+            base["name"] = made.name
+            base["position"] = {
+                "x": number * 50,
+                "y": 0,
+                "z": number,
+                "width": 50,
+                "height": 50,
+                "tabOrder": number,
+            }
+            (made / "visual.json").write_text(json.dumps(base), encoding="utf-8")
+        page = {
+            "$schema": pbirread.PAGE_SCHEMA,
+            "name": name,
+            "displayName": name.ljust(MAX_TITLE, "x"),
+            "displayOption": "FitToPage",
+            "height": 720,
+            "width": 1280,
+        }
+        (pages / name / "page.json").write_text(json.dumps(page), encoding="utf-8")
+    meta = {
+        "$schema": pbirread.PAGES_SCHEMA,
+        "pageOrder": names,
+        "activePageName": names[0],
+    }
+    (pages / "pages.json").write_text(json.dumps(meta), encoding="utf-8")
+    report = read_report(folder)
+    assert sum(len(p.visuals) for p in report.pages) == MAX_PAGES * MAX_VISUALS
+    (pages / "p99").mkdir()
+    refused(folder, f"pages: more than {MAX_PAGES + 1} entries")
+
+
+def test_the_longest_alt_text_and_title_are_read(folder: Path) -> None:
+    edit(folder, AMOUNTS, put(*ALT, value="'" + "a" * MAX_ALT + "'"))
+    edit(folder, AMOUNTS, put(*TITLE, value="'" + "t" * MAX_TITLE + "'"))
+    visual = read_report(folder).pages[0].visuals[1]
+    assert (len(visual.alt), len(visual.title)) == (MAX_ALT, MAX_TITLE)
+
+
+@pytest.mark.parametrize(
+    ("file", "role", "most"),
+    [
+        (AMOUNTS, "Values", 20),
+        (f"{PAGES}/lineDetail/visuals/trend/visual.json", "Y", 5),
+    ],
+)
+def test_the_field_limit_of_a_role(
+    folder: Path, file: str, role: str, most: int
+) -> None:
+    def many(count: int) -> Change:
+        made = [
+            {
+                "field": {
+                    "Measure": {
+                        "Expression": {"SourceRef": {"Entity": "T"}},
+                        "Property": f"m{n}",
+                    }
+                },
+                "queryRef": f"T.m{n}",
+                "nativeQueryRef": f"m{n}",
+            }
+            for n in range(count)
+        ]
+        return put("visual", "query", "queryState", role, "projections", value=made)
+
+    edit(folder, file, many(most))
+    read_report(folder)
+    edit(folder, file, many(most + 1))
+    with pytest.raises(
+        ValueError,
+        match=re.escape(f"role {role}: must be a list of 1 to {most} items. {NOTE}"),
+    ):
+        read_report(folder)
