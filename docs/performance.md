@@ -2,7 +2,7 @@
 
 These notes are for a reader who knows Power BI. Nothing here was measured on a Power BI engine: no DAX, Power Query or visual of this model has been run. The only timings in the repo are of the Python, DuckDB and pandas reference (docs/benchmark.md), and they say nothing about engine speed. Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance or that the statements are correct for your business. Statements are an analysis of your ledger, not audited, reviewed or compiled financial statements. Synthetic data only.
 
-Facts about Power BI below come from the Microsoft Learn pages linked next to them, read on 2026-11-25. Facts about the model come from its text, and `pytest --no-cov tests/test_docs_performance.py tests/test_cardinality.py` checks the ones about modes, relationships, parameters, unused columns and measures.
+Facts about Power BI below come from the Microsoft Learn pages linked next to them, read on 2026-11-25. Facts about the model come from its text. `pytest --no-cov tests/test_docs_performance.py tests/test_cardinality.py` builds sentences about modes, relationships, the date table, parameters, unused columns, as-of columns and measure patterns from the model and the code, and fails if this note does not hold them word for word or if a measure list below differs. Not every sentence of this note has such a test.
 
 ## Storage mode
 
@@ -41,9 +41,9 @@ To report by due date as well, Microsoft's [active and inactive relationship gui
 
 ## Cardinality
 
-The two tables below come from synthbiz seed 42, 12 months, with budget and cash flow data, run through the `build-data` functions with the shipped mapping. The script adds fiscal_year, fiscal_month and period_start by the rule of the M text at FiscalStartMonth 1; no M engine ran. Check: `python scripts/reproduce_performance.py out --check`. TimeCalc and MetricSelector have no CSV and are not counted; each is written with four rows in TMDL.
+The two tables below come from synthbiz seed 42, 12 months, with budget and cash flow data, run through the `build-data` functions with the shipped mapping. The script adds fiscal_year, fiscal_month and period_start by the rule of the M text at FiscalStartMonth 1; no M engine ran. Check: `python scripts/reproduce_performance.py out --check`, which writes cardinality.md and NOTICE.txt into out and stops if out holds a NOTICE.txt that this tool did not write. TimeCalc and MetricSelector have no CSV and are not counted; each is written with four rows in TMDL.
 
-Reading of the counts: line_id has one value per FactGL row. No measure, query file, role filter, relationship or report visual uses FactGL line_id, je_id, period, debit_cents or credit_cents. Removing unused columns is a [data reduction step for Import models](https://learn.microsoft.com/en-us/power-bi/guidance/import-modeling-data-reduction). They are kept, because a report author may want journal detail, and the contract pins them. No size was measured. DimDate runs to the end of the last year that any date in the input reaches, due dates included.
+Reading of the counts: line_id has one value per FactGL row. No measure, query file, role filter, calculation item, field parameter row, relationship or report visual uses FactGL line_id, je_id, period, debit_cents or credit_cents. Removing unused columns is a [data reduction step for Import models](https://learn.microsoft.com/en-us/power-bi/guidance/import-modeling-data-reduction). They are kept, because a report author may want journal detail, and the contract pins them. No size was measured. DimDate runs to the end of the last year that any date in the input reaches, due dates included (tests/test_build_model_files.py).
 
 | Table | Rows | Distinct values per column |
 | --- | --- | --- |
@@ -93,15 +93,23 @@ The calculation item YoYPercent writes the `SAMEPERIODLASTYEAR` expression twice
 Not done here. The steps have not been tried on Windows.
 
 1. Install Power BI Desktop, Python and Git.
-2. In the repo folder, install the project as in the README "Quick start", with the Windows form of the virtual environment commands.
-3. Run `mkdir C:\finkit`.
-4. Run `synthbiz generate --seed 42 --months 12 --budget-and-cash-flow --out sample`.
-5. Run `finkit build-data sample --map mapping/statement_map.csv --layout mapping/layout.csv --bridge mapping/bridge.csv --out C:\finkit\model-data`. This is the committed DataFolder value.
-6. In Power BI Desktop, open model\FinKit.Report\definition.pbir. Desktop can [open that file with its model](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report). Whether it opens this one is not known.
-7. Select Refresh.
-8. Select the Optimize ribbon, then [Performance Analyzer](https://learn.microsoft.com/en-us/power-bi/create-reports/performance-analyzer).
-9. Select Start recording, then Refresh visuals. Do this on each of the three pages.
-10. Select Stop, then Export. The JSON file holds the durations, split into parts such as DAX query, visual display and other.
-11. For a slow visual, select Copy query or Run in DAX query view.
-12. To run a query file, open [DAX query view](https://learn.microsoft.com/en-us/power-bi/transform-model/dax-query-view), paste the text of queries/statement_amount.dax and select Run. Check the numbers with `finkit compare` (docs/mapping.md) before you trust a timing.
-13. Write down the Desktop version, the machine and the row counts next to every duration. The sample is small, so repeat with your own larger ledger before you draw a conclusion.
+2. Open Command Prompt. Run `git clone https://github.com/mehmetsean/finkit-pbip`.
+3. Run `cd finkit-pbip`. This is the repo folder. Run every command below in it.
+4. Run `python -m venv .venv`.
+5. Run `.venv\Scripts\activate`.
+6. Run `pip install -e ".[dev]"`.
+7. Run `mkdir C:\finkit`.
+8. Run `synthbiz generate --seed 42 --months 12 --budget-and-cash-flow --out sample`.
+9. Run `finkit build-data sample --map mapping/statement_map.csv --layout mapping/layout.csv --bridge mapping/bridge.csv --out C:\finkit\model-data`. This is the committed DataFolder value.
+10. In Power BI Desktop, open model\FinKit.Report\definition.pbir. Desktop can [open that file with its model](https://learn.microsoft.com/en-us/power-bi/developer/projects/projects-report). Whether it opens this one is not known.
+11. Select Refresh.
+12. Select the Optimize ribbon, then [Performance Analyzer](https://learn.microsoft.com/en-us/power-bi/create-reports/performance-analyzer).
+13. Select Start recording, then Refresh visuals. Do this on each of the three pages.
+14. Select Stop, then Export. The JSON file holds the durations, split into parts such as DAX query, visual display and other.
+15. For a slow visual, select Copy query or Run in DAX query view.
+16. To run a query file, open [DAX query view](https://learn.microsoft.com/en-us/power-bi/transform-model/dax-query-view), paste the text of queries/statement_amount.dax and select Run.
+17. Copy all result rows without the header row and paste them into Notepad. Replace each tab with a comma (copy one tab into the "Find what" box). The columns must be in the order measure, key, period, value, and each value a whole number without thousands separators.
+18. Add `measure,key,period,value` as the first line. Save the file as dax-results.csv in the repo folder, with the encoding UTF-8.
+19. Run `finkit reference sample --map mapping/statement_map.csv --layout mapping/layout.csv --bridge mapping/bridge.csv --out reference-out`.
+20. Run `finkit compare reference-out dax-results.csv --allow-partial`. The option skips the measures you did not run. Look for `compare: PASS` before you trust a timing. If you changed FiscalStartMonth, see docs/mapping.md, "Query files and compare".
+21. Write down the Desktop version, the machine and the row counts next to every duration. The sample is small, so repeat with your own larger ledger before you draw a conclusion.

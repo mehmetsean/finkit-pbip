@@ -7,7 +7,10 @@ import tempfile
 from pathlib import Path
 
 from finkit import benchtext
+from finkit.build import write_sample_notice
+from finkit.notice import SAMPLE_TEXT
 from finkit.pipe import guarded
+from finkit.readfile import plain, reason
 
 ROOT = Path(__file__).resolve().parent.parent
 STORED = ROOT / "benchmarks" / "results"
@@ -24,6 +27,11 @@ def load_script(name: str) -> object:
     return module
 
 
+def cannot_write(path: str, error: Exception) -> int:
+    print(f"Error: cannot write to {plain(path)}: {reason(error)}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str]) -> int:
     args = [a for a in argv[1:] if not a.startswith("--")]
     flags = {a for a in argv[1:] if a.startswith("--")}
@@ -31,23 +39,32 @@ def main(argv: list[str]) -> int:
         print(USAGE, file=sys.stderr)
         return 2
     out = Path(args[0])
-    out.mkdir(parents=True, exist_ok=True)
+    try:
+        out.mkdir(parents=True, exist_ok=True)
+        write_sample_notice(out)
+    except (OSError, ValueError) as e:
+        return cannot_write(args[0], e)
     script = load_script("mutations")
     with tempfile.TemporaryDirectory() as folder:
         outcomes = script.run_all(Path(folder))  # type: ignore[attr-defined]
     from finkit.mutants import results_text
 
-    (out / "mutations.json").write_text(results_text(outcomes), encoding="utf-8")
+    try:
+        (out / "mutations.json").write_text(results_text(outcomes), encoding="utf-8")
+    except OSError as e:
+        return cannot_write(args[0], e)
     if "--timing" in flags:
-        subprocess.run(
+        done = subprocess.run(
             [
                 sys.executable,
                 str(ROOT / "benchmarks" / "timing.py"),
                 str(out / "timing.json"),
             ],
-            check=True,
+            check=False,
             timeout=7200,
         )
+        if done.returncode != 0:
+            return 1
         print(f"timing rerun written to {out / 'timing.json'}, not compared (noise)")
     timing_path = STORED / "timing.json"
     data = benchtext.load(out / "mutations.json")
@@ -57,6 +74,7 @@ def main(argv: list[str]) -> int:
     print(benchtext.mutation_table(data))
     print(benchtext.timing_table(timing))
     print(benchtext.machine_line(timing))
+    print(SAMPLE_TEXT, end="")
     if "--check" not in flags:
         return 0
     problems = []

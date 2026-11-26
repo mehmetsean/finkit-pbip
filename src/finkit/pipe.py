@@ -14,6 +14,7 @@ def _discard(stream: TextIO | None) -> None:
     except BrokenPipeError:
         devnull = os.open(os.devnull, os.O_WRONLY)
         os.dup2(devnull, stream.fileno())
+        os.close(devnull)
 
 
 def guarded(run: Callable[[], int]) -> int:

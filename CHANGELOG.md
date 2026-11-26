@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `scripts/reproduce_readme.py`, `scripts/reproduce_performance.py`, `benchmarks/mutations.py` and `benchmarks/timing.py` write a NOTICE.txt with the synthetic data line next to their output, replace only a NOTICE.txt that this tool wrote, and print one line instead of a traceback when the output cannot be written.
 - Performance notes (docs/performance.md): storage mode, incremental refresh, date relationships, cardinality counts from `python scripts/reproduce_performance.py OUT_DIR --check`, DAX cost points read from the measure text and untried steps to measure on Windows. Nothing was measured on a Power BI engine.
 - `finkit check` and `finkit compare` print at most 100 problem or difference lines and then the number of the rest.
 - The layout check refuses two lines with one label, without letter case and outer spaces, because the report groups statement lines by label.

@@ -7,9 +7,11 @@ from pathlib import Path
 from synthbiz.generate import Params, generate
 from synthbiz.io import write_dataset
 
+from finkit.build import write_sample_notice
 from finkit.mutants import Outcome, catalogue, results_text, run_mutant
+from finkit.notice import SAMPLE_TEXT
 from finkit.pipe import guarded
-from finkit.readfile import cut
+from finkit.readfile import cut, plain, reason
 
 ROOT = Path(__file__).resolve().parent.parent
 SEED = 42
@@ -40,11 +42,22 @@ def main(argv: list[str]) -> int:
     if len(argv) != 2:
         print("usage: python benchmarks/mutations.py OUT.json", file=sys.stderr)
         return 2
+    out = Path(argv[1])
+    try:
+        write_sample_notice(out.parent)
+    except (OSError, ValueError) as e:
+        print(f"Error: cannot write to {plain(argv[1])}: {reason(e)}", file=sys.stderr)
+        return 1
     with tempfile.TemporaryDirectory() as folder:
         outcomes = run_all(Path(folder))
     for o in outcomes:
         print(f"{o.mutant_id}: {o.layer or 'NOT CAUGHT'}: {cut(o.detail, 90)}")
-    Path(argv[1]).write_text(results_text(outcomes), encoding="utf-8")
+    try:
+        out.write_text(results_text(outcomes), encoding="utf-8")
+    except OSError as e:
+        print(f"Error: cannot write to {plain(argv[1])}: {reason(e)}", file=sys.stderr)
+        return 1
+    print(SAMPLE_TEXT, end="")
     return 0
 
 

@@ -123,3 +123,24 @@ def test_a_closed_pipe_with_no_standard_output_is_status_1(
 
     monkeypatch.setattr(sys, "stdout", None)
     assert guarded(broken) == 1
+
+
+def test_the_null_device_is_closed_again(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    opened: list[int] = []
+    real = os.open
+
+    def seen(path: str, flags: int) -> int:
+        opened.append(real(path, flags))
+        return opened[-1]
+
+    with (tmp_path / "out.txt").open("w", encoding="utf-8") as out:
+        monkeypatch.setattr(sys, "stdout", ClosedOut(out.fileno()))
+        monkeypatch.setattr(os, "open", seen)
+        assert guarded(lambda: 0) == 1
+        monkeypatch.undo()
+        assert opened and out.fileno() not in opened
+        for number in opened:
+            with pytest.raises(OSError):
+                os.fstat(number)

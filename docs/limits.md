@@ -12,13 +12,13 @@ Check: `git ls-files | grep -i dax-results` prints nothing, and `grep -ci dax .g
 
 No refresh, query or visual of this model was timed on a Power BI engine. docs/performance.md is a reading of the model text, counts on synthetic data and steps that were not tried. The timings in docs/benchmark.md are of the Python, DuckDB and pandas reference.
 
-Check: `grep -n "run:" .github/workflows/ci.yml` lists every command the workflow runs, and none of them times an engine. benchmarks/results/timing.json holds Python, DuckDB and pandas times only.
+Check: `cat .github/workflows/ci.yml` shows every command the workflow runs, on `run:` lines and in the blocks under `run: |`, and none of them times an engine. benchmarks/results/timing.json holds Python, DuckDB and pandas times only.
 
 ## The workflow runs no DAX
 
 The workflow in .github/workflows/ci.yml has no step that runs DAX. DAX correctness rests on three things: the shared statement layout that the references and the measures both use, the snapshot gate below, and a manual run of the queries in queries/ on an engine you have, followed by `finkit compare`.
 
-Check: `grep -n "run:" .github/workflows/ci.yml` lists every command the workflow runs. None of them evaluates a DAX query.
+Check: `cat .github/workflows/ci.yml` shows every command the workflow runs, on `run:` lines and in the blocks under `run: |`. None of them evaluates a DAX query.
 
 ## What the snapshot gate means
 
@@ -125,7 +125,7 @@ Check: `pytest --no-cov tests/test_pbirread.py tests/test_pbircontract.py tests/
 
 No model hygiene analyzer is run in CI. The manual steps, which use your own install, are in docs/best-practice-rules.md, and the reasons are in docs/adr/0010-best-practice-rules-manual.md. No result from one is claimed.
 
-Check: `grep -n "run:" .github/workflows/ci.yml` lists every command the workflow runs: ruff, ruff format, mypy, pytest, `finkit site`, `finkit check` and the TMDL round trip when the tmdl job is enabled. None of them is a hygiene tool.
+Check: `cat .github/workflows/ci.yml` shows every command the workflow runs, on `run:` lines and in the blocks under `run: |`: the Python setup, ruff, ruff format, mypy, pytest, `finkit site`, `finkit check`, the TMDL round trip when the tmdl job is enabled and the test of the job results. None of them is a hygiene tool.
 
 ## The serializer package may lag Power BI Desktop
 

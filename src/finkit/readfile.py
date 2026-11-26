@@ -18,6 +18,10 @@ def plain(text: str) -> str:
     return "".join(keep)
 
 
+def reason(error: Exception) -> str:
+    return getattr(error, "strerror", None) or str(error)
+
+
 def cut(text: str, limit: int = 80) -> str:
     if len(text) <= limit:
         return text
