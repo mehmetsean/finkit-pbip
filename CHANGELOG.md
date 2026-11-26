@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Performance notes (docs/performance.md): storage mode, incremental refresh, date relationships, cardinality counts from `python scripts/reproduce_performance.py OUT_DIR --check`, DAX cost points read from the measure text and untried steps to measure on Windows. Nothing was measured on a Power BI engine.
 - `finkit check` and `finkit compare` print at most 100 problem or difference lines and then the number of the rest.
 - The layout check refuses two lines with one label, without letter case and outer spaces, because the report groups statement lines by label.
 - `finkit` and `python -m finkit.reportview` end with status 1 and no traceback when the reader of their output closes the pipe early, for example `head`. This also holds when the error output goes to the same closed pipe (`2>&1`).

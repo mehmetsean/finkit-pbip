@@ -8,6 +8,12 @@ The model was written as TMDL text. Its 24 measures were not run on a DAX engine
 
 Check: `git ls-files | grep -i dax-results` prints nothing, and `grep -ci dax .github/workflows/ci.yml` prints 0. tests/test_compare.py tests `finkit compare` on results built from the stored golden files, not from an engine.
 
+## Engine performance was not measured
+
+No refresh, query or visual of this model was timed on a Power BI engine. docs/performance.md is a reading of the model text, counts on synthetic data and steps that were not tried. The timings in docs/benchmark.md are of the Python, DuckDB and pandas reference.
+
+Check: `grep -n "run:" .github/workflows/ci.yml` lists every command the workflow runs, and none of them times an engine. benchmarks/results/timing.json holds Python, DuckDB and pandas times only.
+
 ## The workflow runs no DAX
 
 The workflow in .github/workflows/ci.yml has no step that runs DAX. DAX correctness rests on three things: the shared statement layout that the references and the measures both use, the snapshot gate below, and a manual run of the queries in queries/ on an engine you have, followed by `finkit compare`.

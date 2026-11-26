@@ -14,7 +14,12 @@ ACRONYM = "bp" + "a"
 TOPIC = re.compile(
     rf"analyzer|best practice|tabular editor|\b{ACRONYM}\b", re.IGNORECASE
 )
-ALLOWED = ("No model hygiene analyzer is run in CI", "analyzer is not run in CI")
+ALLOWED = (
+    "No model hygiene analyzer is run in CI",
+    "analyzer is not run in CI",
+    "[Performance Analyzer](https://learn.microsoft.com/en-us/power-bi/"
+    "create-reports/performance-analyzer)",
+)
 README_SENTENCE = "- No model hygiene analyzer is run in CI."
 CONTRACT_LINE = re.compile(
     r"^\s+- run: finkit check model/FinKit\.SemanticModel --contract contract\s*$",
