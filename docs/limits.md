@@ -137,5 +137,6 @@ Check: `python scripts/reproduce_readme.py out --check` reruns the mutation suit
 
 The shipped statement map, layout and bridge fit the synthbiz 0.3.0 chart of accounts only. Another chart needs its own map (docs/mapping.md, "Mapping a real export"). Balance sheet lines are cumulative from the first journal period, with no opening balances and no closing entries. The local check page runs the Python reference only and was tried in Chromium only. The README "Limits" section lists more.
 
+The strict reader accepts a table name in single quotes that does not need them, for example `table 'FactGL'`. Whether the Microsoft serializer reads that form is not checked by a script in this repo. To check it, copy the folders model, scripts and tools into an empty folder, change the first line of model/FinKit.SemanticModel/definition/tables/FactGL.tmdl in the copy to `table 'FactGL'` and run `bash scripts/tmdl_check_docker.sh` in the copy (needs Docker). The round trip fails if the serializer cannot read the line or writes it back in another form.
+
 Check: `pytest --no-cov tests/test_localcheck.py tests/test_carry_over.py` runs the tests of the reference rules, and `pytest --no-cov tests/test_synthbiz.py` builds a synthbiz sample with the shipped map.
-- The strict reader accepts a table name in single quotes that does not need them, for example `table 'FactGL'`. The Microsoft serializer was observed once to fail on such a line, not reproduced by a script in this repo. The Docker round trip is the check for the form.
