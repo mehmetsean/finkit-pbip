@@ -3,16 +3,22 @@
 from pathlib import Path
 
 from finkit.contract import contract_texts
+from finkit.pbircontract import REPORT_FILE, report_text
+from finkit.pbirread import check_bindings, read_report
 from finkit.readfile import refuse_link
 from finkit.tmdlread import read_model
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFINITION = ROOT / "model" / "FinKit.SemanticModel" / "definition"
+REPORT = ROOT / "model" / "FinKit.Report"
 FOLDER = ROOT / "contract"
 
 
 def texts() -> dict[str, str]:
-    return contract_texts(read_model(DEFINITION))
+    model = read_model(DEFINITION)
+    report = read_report(REPORT)
+    check_bindings(report, model)
+    return {**contract_texts(model), REPORT_FILE: report_text(report)}
 
 
 def write_all() -> None:

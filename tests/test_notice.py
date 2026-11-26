@@ -79,7 +79,7 @@ def test_shipped_notice_files_are_tracked() -> None:
         check=True,
         timeout=60,
     ).stdout.split()
-    assert len(tracked) == 6
+    assert len(tracked) == 7
     assert sorted(tracked) == sorted(f"{f}/{NAME}" for f in (*PLAIN, *SAMPLE))
 
 

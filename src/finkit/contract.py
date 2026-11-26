@@ -316,7 +316,7 @@ def parse_snapshot(text: str, name: str) -> dict[str, dict[str, str]]:
     return result
 
 
-def _read(path: Path) -> str:
+def read_contract_file(path: Path) -> str:
     name = plain(path.name)
     try:
         raw = read_limited(find_file(path, True) or path, MAX_BYTES)
@@ -332,8 +332,8 @@ def _read(path: Path) -> str:
 def check_contract(definition: Path, folder: Path) -> list[str]:
     model = read_model(definition)
     refuse_link(folder)
-    contract = parse_contract(_read(folder / MODEL_FILE), MODEL_FILE)
-    snapshot = parse_snapshot(_read(folder / SNAPSHOT_FILE), SNAPSHOT_FILE)
+    contract = parse_contract(read_contract_file(folder / MODEL_FILE), MODEL_FILE)
+    snapshot = parse_snapshot(read_contract_file(folder / SNAPSHOT_FILE), SNAPSHOT_FILE)
     problems = []
     found = contract_of(model)
     for section in SECTIONS:

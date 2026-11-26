@@ -624,9 +624,18 @@ def test_check_contract_unreadable_file(
 def test_cli_check_with_the_contract(capsys: pytest.CaptureFixture[str]) -> None:
     root = ROOT / "model" / "FinKit.SemanticModel"
     assert main(["check", str(root), "--contract", str(FOLDER)]) == 0
-    assert capsys.readouterr().out.splitlines() == ["files: PASS", "contract: PASS"]
+    passed = "report: PASS"
+    closing = "The report was not opened in Power BI Desktop or the service"
+    assert capsys.readouterr().out.splitlines() == [
+        "files: PASS",
+        "contract: PASS",
+        f"{passed}. {closing}",
+    ]
     assert main(["check", str(root)]) == 0
-    assert capsys.readouterr().out.splitlines() == ["files: PASS"]
+    assert capsys.readouterr().out.splitlines() == [
+        "files: PASS",
+        f"{passed} (no contract). {closing}",
+    ]
 
 
 def test_cli_check_prints_one_line_per_problem(
