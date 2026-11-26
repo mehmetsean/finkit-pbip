@@ -354,6 +354,7 @@ What the reference (src/finkit/fieldview.py) states for a field parameter, a lab
 - The label, written exactly as in the row, resolves to one table and measure of the model.
 - A series keyed by (key, period), as in "Query files and compare". Statement amounts, budget values, cash flow and aging are stored in the reference output. YTD, Prior Year, Balance Check and Cash Tie Check are derived from it the way `finkit compare` derives them, with the fiscal start month you pass.
 - A measure that `finkit compare` has no expected values for, such as a hidden helper, has no series, and the answer says: the Python reference has no value for this measure.
+- When the identity behind Balance Check or Cash Tie Check is SKIP, that measure has an empty series: it is still reported as derived from the reference output, with no values.
 
 Tests: tests/test_fieldparam.py, tests/test_tmdlread_fields.py, tests/test_contract_fields.py and tests/test_fieldview.py.
 
