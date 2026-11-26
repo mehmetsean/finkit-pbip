@@ -1,7 +1,7 @@
-"""Relationship diagram as SVG text."""
+"""Relationship diagram."""
 
 from finkit.sitefmt import esc
-from finkit.tmdlread import Relationship
+from finkit.tmdlread import Relationship, split_end
 
 BOX_W = 170
 BOX_H = 40
@@ -21,6 +21,7 @@ BOXES = {
     "BridgeStatementLine": (640, 230),
     "BridgeLeaf": (770, 380),
     "TimeCalc": (640, 470),
+    "MetricSelector": (770, 515),
 }
 
 
@@ -59,8 +60,8 @@ def relationship_svg(relationships: tuple[Relationship, ...], tables: list[str])
         "table on the one side. The same list is in the table below.</desc>",
     ]
     for rel in relationships:
-        source = rel.from_column.split(".")[0]
-        target = rel.to_column.split(".")[0]
+        source = split_end(rel.from_column)[0]
+        target = split_end(rel.to_column)[0]
         start = _edge(source, _center(target))
         end = _edge(target, _center(source))
         parts.append(

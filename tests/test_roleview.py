@@ -22,6 +22,7 @@ from finkit.tmdlread import (
     Relationship,
     Role,
     Table,
+    is_field,
     read_model,
 )
 from helpers import LAYOUT_EDGES, LAYOUT_LINES
@@ -68,7 +69,9 @@ LINES = {x.line_id for x in LAYOUT_LINES}
 
 def test_the_fixture_has_the_eleven_model_tables(small: Small) -> None:
     tables = small_tables(small)
-    assert sorted(tables) == sorted(t.name for t in MODEL.tables if t.group is None)
+    data = [t for t in MODEL.tables if t.group is None and not is_field(t)]
+    assert sorted(tables) == sorted(t.name for t in data)
+    assert len(data) == 11
     assert len(tables["FactGL"][1]) == 12
     assert len(tables["DimAccount"][1]) == 5
     assert [r.name for r in MODEL.roles] == list(ALL_ROLES)
@@ -79,6 +82,34 @@ def test_the_calculation_group_is_not_a_data_table(small: Small) -> None:
     assert "TimeCalc" not in reach(MODEL, "Payables")
     seen = visible(MODEL, small_tables(small), ("Payables",))
     assert "TimeCalc" not in seen and "FactGL" in seen
+
+
+def test_the_field_parameter_is_not_a_data_table(small: Small) -> None:
+    assert "MetricSelector" in [t.name for t in MODEL.tables]
+    assert "MetricSelector" not in reach(MODEL, "Payables")
+    seen = visible(MODEL, small_tables(small), ("Payables",))
+    assert "MetricSelector" not in seen and "FactGL" in seen
+
+
+def test_both_entry_points_run_the_field_parameter_checks(small: Small) -> None:
+    link = Relationship(
+        "MetricSelector.MetricSelector",
+        "DimDate.date",
+        "many",
+        "one",
+        "oneDirection",
+        True,
+    )
+    model = replace(MODEL, relationships=(*MODEL.relationships, link))
+    message = (
+        "relationship 'MetricSelector.MetricSelector -> DimDate.date': a field "
+        "parameter table cannot have a relationship. The field parameter was not "
+        "run on an engine"
+    )
+    with fails(message):
+        visible(model, small_tables(small), ("Payables",))
+    with fails(message):
+        reach(model, "Payables")
 
 
 def test_extra_data_entries_are_left_out(small: Small) -> None:

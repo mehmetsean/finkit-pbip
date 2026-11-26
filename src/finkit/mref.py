@@ -1,4 +1,4 @@
-"""M table steps."""
+"""M steps."""
 
 from collections.abc import Sequence
 from dataclasses import dataclass

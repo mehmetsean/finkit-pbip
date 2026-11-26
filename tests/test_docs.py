@@ -21,7 +21,7 @@ from finkit.refout import REFERENCE_FILES, reference_tables
 from finkit.sitedata import SEEDS
 from finkit.sitelocal import PYODIDE_VERSION
 from finkit.tables import BRIDGE_SPEC, LAYOUT_SPEC, MAP_SPEC, TABLES
-from finkit.tmdlread import read_model
+from finkit.tmdlread import is_field, read_model
 from helpers import LAYOUT_EDGES, LAYOUT_LINES
 
 Small = tuple[Inputs, tuple[MapRow, ...], Layout]
@@ -130,7 +130,7 @@ def test_counts_in_the_docs_match_the_model() -> None:
     model = read_model(ROOT / "model" / "FinKit.SemanticModel" / "definition")
     measures = [m for t in model.tables for m in t.measures]
     public = [m for m in measures if not m.hidden]
-    data_tables = [t for t in model.tables if t.group is None]
+    data_tables = [t for t in model.tables if t.group is None and not is_field(t)]
     assert (len(measures), len(public), len(QUERIES), len(data_tables)) == (
         24,
         20,
@@ -138,13 +138,15 @@ def test_counts_in_the_docs_match_the_model() -> None:
         11,
     )
     assert [t.name for t in model.tables if t.group is not None] == ["TimeCalc"]
+    assert [t.name for t in model.tables if is_field(t)] == ["MetricSelector"]
     readme = (ROOT / "README.md").read_text("utf-8")
     assert "24 DAX measures (20 public, 4 hidden helpers)" in readme
     assert "24 measures: 20 public and 4 hidden helpers" in MAPPING
     assert "eleven tables" in readme and "24 measures" in readme
     assert (
-        "eleven data tables and the calculation group table TimeCalc (described "
-        "below). The data tables are FactGL," in readme
+        "eleven data tables, the calculation group table TimeCalc and the field "
+        "parameter table MetricSelector (both described below). The data tables "
+        "are FactGL," in readme
     )
     queries = sorted(p.name for p in (ROOT / "queries").glob("*.dax"))
     assert len(queries) == len(public)

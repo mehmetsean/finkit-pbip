@@ -28,6 +28,7 @@ TABLES = (
     "DimVendor",
 )
 GROUP = "TimeCalc"
+SELECTOR = "MetricSelector"
 
 ADDED = {
     "DimDate": ("fiscal_year", "fiscal_month"),
@@ -120,7 +121,8 @@ def tables() -> dict[str, Table]:
 def test_files_of_the_model_folder() -> None:
     found = sorted(p.relative_to(DEFINITION).as_posix() for p in DEFINITION.rglob("*"))
     wanted = ["database.tmdl", "expressions.tmdl", "model.tmdl", "relationships.tmdl"]
-    wanted += ["tables"] + [f"tables/{name}.tmdl" for name in (*TABLES, GROUP)]
+    names = (*TABLES, GROUP, SELECTOR)
+    wanted += ["tables"] + [f"tables/{name}.tmdl" for name in names]
     roles = ("Payables", "ProfitAndLoss", "Receivables")
     wanted += ["roles"] + [f"roles/{name}.tmdl" for name in roles]
     assert found == sorted(wanted)
@@ -131,7 +133,7 @@ def test_model_lists_every_role_file() -> None:
     refs = re.findall(r"^ref role (\w+)$", text, re.M)
     assert refs == ["Payables", "ProfitAndLoss", "Receivables"]
     assert text.endswith(
-        f"ref table {GROUP}\n\nref role Payables\n"
+        f"ref table {GROUP}\nref table {SELECTOR}\n\nref role Payables\n"
         + "".join(f"ref role {name}\n" for name in refs[1:])
         + "\n"
     )
@@ -139,7 +141,7 @@ def test_model_lists_every_role_file() -> None:
 
 def test_model_lists_every_table_file() -> None:
     refs = re.findall(r"^ref table (\w+)$", read_text(DEFINITION / "model.tmdl"), re.M)
-    assert refs == [*TABLES, GROUP]
+    assert refs == [*TABLES, GROUP, SELECTOR]
 
 
 def test_one_csv_per_table_and_all_csv_files_are_used(data: Path) -> None:

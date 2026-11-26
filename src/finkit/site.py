@@ -1,4 +1,4 @@
-"""Static site builder."""
+"""Site builder."""
 
 import json
 import os

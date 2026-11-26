@@ -1,4 +1,4 @@
-"""Notice text for output folders."""
+"""Notice text."""
 
 NAME = "NOTICE.txt"
 

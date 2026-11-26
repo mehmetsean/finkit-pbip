@@ -70,7 +70,7 @@ def test_the_files_are_what_the_script_writes() -> None:
 
 def test_contract_facts_by_hand() -> None:
     data = json.loads((FOLDER / "model.json").read_text(encoding="utf-8"))
-    assert len(data["tables"]) == 12
+    assert len(data["tables"]) == 13
     assert "model discourageImplicitMeasures" in data["settings"]
     assert data["calcGroups"] == [
         "TimeCalc | precedence 10",
@@ -79,14 +79,14 @@ def test_contract_facts_by_hand() -> None:
         "TimeCalc.YTD | position 1 | measure format",
         "TimeCalc.YoYPercent | position 3 | own format",
     ]
-    gl = "FactGL.amount_cents | int64 | format 0 | summarize none"
+    gl = "FactGL.amount_cents | type int64 | format 0 | summarize none"
     assert f"{gl} | source amount_cents | visible | not key" in data["columns"]
-    date_key = "DimDate.date | dateTime | format yyyy-mm-dd | summarize none"
+    date_key = "DimDate.date | type dateTime | format yyyy-mm-dd | summarize none"
     assert f"{date_key} | source date | visible | key" in data["columns"]
     assert "table DimDate dataCategory: Time" in data["settings"]
     assert "model culture: en-US" in data["settings"]
     assert "database compatibilityLevel: 1600" in data["settings"]
-    assert len(data["partitions"]) == 11
+    assert len(data["partitions"]) == 12
     assert any(
         x.startswith("FactGL.FactGL | m | import | ") for x in data["partitions"]
     )
@@ -103,6 +103,8 @@ def test_contract_facts_by_hand() -> None:
     assert len(snap["measures"]) == 24
     assert len(snap["calc_items"]) == 4
     assert list(snap["calc_formats"]) == ["TimeCalc.YoYPercent"]
+    rows = ["Actual", "Budget", "Prior year", "Variance percent"]
+    assert list(snap["field_rows"]) == [f"MetricSelector.{x}" for x in rows]
 
 
 def test_hash_by_hand() -> None:
@@ -351,12 +353,12 @@ def test_contract_text_with_a_control_character_is_escaped(
 ) -> None:
     model, folder = work
     edit(
-        model / "tables" / "DimVendor.tmdl",
-        "column vendor_name",
-        "column vendor\x1bname",
+        model / "tables" / "DimStatementLine.tmdl",
+        "\t\tformatString: 0\n",
+        "\t\tformatString: a\x1bb\n",
     )
     problems = check_contract(model, folder)
-    assert any("vendor\\x1bname" in p for p in problems)
+    assert any("a\\x1bb" in p for p in problems)
     assert all(p.isascii() and p.isprintable() for p in problems)
 
 
@@ -372,6 +374,7 @@ def good_contract() -> dict[str, list[str]]:
         "roles": [],
         "queries": [],
         "calcGroups": [],
+        "fieldParameters": [],
     }
 
 
@@ -399,15 +402,15 @@ def test_parse_contract_accepts_the_good_shape() -> None:
         ),
         (
             json.dumps({**good_contract(), "tables": [1]}),
-            "c.json: tables must hold non-empty text of at most 300 characters",
+            "c.json: tables must hold non-empty text of at most 2000 characters",
         ),
         (
             json.dumps({**good_contract(), "tables": [" "]}),
-            "c.json: tables must hold non-empty text of at most 300 characters",
+            "c.json: tables must hold non-empty text of at most 2000 characters",
         ),
         (
-            json.dumps({**good_contract(), "tables": ["x" * 301]}),
-            "c.json: tables must hold non-empty text of at most 300 characters",
+            json.dumps({**good_contract(), "tables": ["x" * 2001]}),
+            "c.json: tables must hold non-empty text of at most 2000 characters",
         ),
         (
             json.dumps({**good_contract(), "tables": ["A", "A"]}),
@@ -432,10 +435,12 @@ def snap(
     filters: str = "{}",
     items: str = "{}",
     formats: str = "{}",
+    rows: str = "{}",
 ) -> str:
     return (
         f'{{"measures": {measures}, "role_filters": {filters}, '
-        f'"calc_items": {items}, "calc_formats": {formats}}}'
+        f'"calc_items": {items}, "calc_formats": {formats}, '
+        f'"field_rows": {rows}}}'
     )
 
 
@@ -461,6 +466,13 @@ NEEDS = "needs a 64 digit lowercase hex hash"
             '{"measures": {}, "role_filters": {}, "calc_items": {}}',
             "s.json: missing key 'calc_formats'",
         ),
+        (
+            '{"measures": {}, "role_filters": {}, "calc_items": {}, '
+            '"calc_formats": {}}',
+            "s.json: missing key 'field_rows'",
+        ),
+        (snap(rows="[]"), "s.json: field_rows must be an object"),
+        (snap(rows='{"T.A": 1}'), f"s.json: field parameter row 'T.A' {NEEDS}"),
         (snap(items='{"T.A": 1}'), f"s.json: calculation item 'T.A' {NEEDS}"),
         (
             snap(formats='{"T.A": 1}'),
@@ -503,6 +515,7 @@ def test_parse_snapshot_accepts_the_good_shape() -> None:
         "role_filters": {"R on T": "b" * 64},
         "calc_items": {},
         "calc_formats": {},
+        "field_rows": {},
     }
 
 
@@ -513,6 +526,7 @@ def test_parse_snapshot_accepts_the_good_shape() -> None:
         (snap(filters='{"A": "' + HASH + '"}'), "role_filters"),
         (snap(items='{"A": "' + HASH + '"}'), "calc_items"),
         (snap(formats='{"A": "' + HASH + '"}'), "calc_formats"),
+        (snap(rows='{"A": "' + HASH + '"}'), "field_rows"),
     ],
 )
 def test_parse_snapshot_item_cap(
@@ -553,6 +567,8 @@ JSON_VALUES = st.recursive(
                     "calcGroups",
                     "calc_items",
                     "calc_formats",
+                    "fieldParameters",
+                    "field_rows",
                     "a",
                 ]
             ),
@@ -649,16 +665,12 @@ def test_cli_check_does_not_read_the_contract_after_a_file_problem(
 
 def test_a_long_problem_line_is_cut(work: tuple[Path, Path]) -> None:
     model, folder = work
-    long_name = "Z" * 400
-    path = model / "tables" / "DimVendor.tmdl"
-    path.write_text(
-        path.read_text(encoding="utf-8").replace("vendor_id", long_name),
-        encoding="utf-8",
-    )
-    problems = check_contract(model, folder)
-    assert len(problems) > 0
-    assert all(len(p) <= 300 for p in problems)
-    assert any(len(p) == 300 for p in problems)
+    path = folder / "model.json"
+    data = json.loads(path.read_text(encoding="utf-8"))
+    data["settings"].append("\u00e9" * 1500)
+    path.write_text(json.dumps(data), encoding="utf-8")
+    (problem,) = check_contract(model, folder)
+    assert len(problem) == 4000 and problem.endswith(" ...")
 
 
 def test_contract_of_is_sorted_and_snapshot_is_sorted() -> None:

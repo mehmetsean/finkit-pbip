@@ -46,5 +46,11 @@
  },
  "calc_formats": {
   "TimeCalc.YoYPercent": "d19903f17ff84eeafa8195208d2fc7513588bf1e388a5f1ace90c004c4a47cd1"
+ },
+ "field_rows": {
+  "MetricSelector.Actual": "cf88ee9840ac29aa1b170d721e79f80289f5f4afd824338de4df0b8e4ef19fcc",
+  "MetricSelector.Budget": "26f1b0e3c99572086207bee94ddf778c377589d8dd9759ec0cabc650a2f628ed",
+  "MetricSelector.Prior year": "139151d021f65adf94ccab1c48cd81768b8372e9dc280436b95fa62b7606c2ce",
+  "MetricSelector.Variance percent": "ff04371038240f1a7557c237c22f0516bcd0497b079d08e48f0355a35e54ede6"
  }
 }

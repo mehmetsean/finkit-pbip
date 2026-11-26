@@ -1,4 +1,4 @@
-"""Time the reference. Usage: python benchmarks/timing.py OUT.json"""
+"""Timing run."""
 
 import json
 import os

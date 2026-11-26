@@ -1,4 +1,4 @@
-"""Planted defects and the layers that catch them."""
+"""Planted defects."""
 
 import csv
 import json

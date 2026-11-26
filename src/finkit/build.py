@@ -1,4 +1,4 @@
-"""Model CSV files."""
+"""Model files."""
 
 import csv
 import os

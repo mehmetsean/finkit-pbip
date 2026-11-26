@@ -1,4 +1,4 @@
-"""Budget against actual."""
+"""Budget comparison."""
 
 from dataclasses import dataclass
 

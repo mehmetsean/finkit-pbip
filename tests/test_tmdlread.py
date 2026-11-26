@@ -274,7 +274,7 @@ def test_read_model_rejects_a_folder_named_like_a_table(tmp_path: Path) -> None:
 
 
 def test_long_names_are_cut_in_messages() -> None:
-    name = "N" * 200
+    name = "N" * 100
     with fails(f"measure '{'N' * 80}' is empty"):
         parse_table(f"table T\n\n\tmeasure {name} =\n\t\tformatString: 0\n", "x.tmdl")
 

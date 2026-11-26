@@ -291,7 +291,10 @@ def test_the_model_page_lists_the_tables_and_relationships(
     contract = json.loads((ROOT / "contract" / "model.json").read_text("utf-8"))
     page = pages["model.html"]
     rows = cells(page, "Model tables")
-    note = "TimeCalc is a calculation group with no relationship, and it was not"
+    note = (
+        "TimeCalc is a calculation group and MetricSelector is a field parameter "
+        "table. Neither has a relationship, and neither was run on an engine."
+    )
     assert note in (site / "model.html").read_text(encoding="utf-8")
     assert [r[0]["text"] for r in rows] == sorted(contract["tables"])
     rels = cells(page, "Relationships")
@@ -303,7 +306,7 @@ def test_the_model_page_lists_the_tables_and_relationships(
     assert pairs == want
     html = (site / "model.html").read_text(encoding="utf-8")
     assert html.count('<g class="rel" ') == 11
-    assert html.count('<g class="box ') == 12
+    assert html.count('<g class="box ') == 13
     for table in contract["tables"]:
         assert f'data-table="{table}"' in html
     for want in contract["relationships"]:
@@ -939,3 +942,14 @@ def test_the_limits_page_says_that_no_browser_test_runs() -> None:
     ).stdout.splitlines()
     assert len(tracked) > 100
     assert [x for x in tracked if x.endswith(".mjs")] == []
+
+
+def test_the_diagram_boxes_do_not_overlap() -> None:
+    from finkit.sitesvg import BOX_H, BOX_W, BOXES, HEIGHT, WIDTH
+
+    spots = sorted(BOXES.items())
+    assert len(spots) == 13
+    for i, (name, (x, y)) in enumerate(spots):
+        assert 0 <= x <= WIDTH - BOX_W and 0 <= y <= HEIGHT - BOX_H, name
+        for other, (a, b) in spots[i + 1 :]:
+            assert abs(x - a) >= BOX_W or abs(y - b) >= BOX_H, (name, other)

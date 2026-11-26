@@ -1,6 +1,6 @@
 using Microsoft.AnalysisServices.Tabular;
 
-// usage: tmdlcheck <folder> [out-folder]
+// usage
 try
 {
     var db = TmdlSerializer.DeserializeDatabaseFromFolder(args[0]);

@@ -248,13 +248,28 @@ def test_a_repeated_head_line_is_refused(
 ) -> None:
     text = f"model Model\n\t{first}\n\t{second}\n"
     key = key or "discourageImplicitMeasures"
-    with fails(f"model.tmdl: line 3: {key} appears twice"):
+    with fails(f"model.tmdl: line 3: '{key}' appears twice"):
+        parse_head(text, "model.tmdl", "model")
+
+
+@pytest.mark.parametrize(
+    ("key", "shown"),
+    [
+        ("k" * 100, "k" * 80),
+        ("\u00e9" * 100, "\\xe9" * 80),
+    ],
+)
+def test_a_long_or_non_ascii_repeated_key_is_cut_and_escaped(
+    key: str, shown: str
+) -> None:
+    text = f"model Model\n\t{key}: a\n\t{key}: b\n"
+    with fails(f"model.tmdl: line 3: '{shown}' appears twice"):
         parse_head(text, "model.tmdl", "model")
 
 
 def test_a_repeated_database_line_is_refused() -> None:
     text = "database D\n\tcompatibilityLevel: 1600\n\tcompatibilityLevel: 1500\n"
-    with fails("database.tmdl: line 3: compatibilityLevel appears twice"):
+    with fails("database.tmdl: line 3: 'compatibilityLevel' appears twice"):
         parse_head(text, "database.tmdl", "database")
 
 
@@ -267,7 +282,7 @@ def test_a_repeated_database_line_is_refused() -> None:
 )
 def test_a_repeated_line_stops_the_reader(tmp_path: Path, line: str, key: str) -> None:
     target = copy_model(tmp_path, "model.tmdl", line, line + line)
-    with pytest.raises(ValueError, match=f"^model.tmdl: line [0-9]+: {key} appears"):
+    with pytest.raises(ValueError, match=f"^model.tmdl: line [0-9]+: '{key}' appears"):
         read_model(target)
 
 

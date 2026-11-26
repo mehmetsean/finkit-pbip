@@ -34,6 +34,11 @@ def kind_of(path: Path, follow: bool = False) -> str:
     return "other"
 
 
+def refuse_link(path: Path) -> None:
+    if kind_of(path) == "link":
+        raise ValueError(f"{plain(path.name[:80])}: is a symbolic link, not read")
+
+
 def find_file(path: Path, required: bool) -> Path | None:
     shown = plain(path.name)
     kind = kind_of(path)
