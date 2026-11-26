@@ -219,7 +219,7 @@ The contract check reads the model files with a strict reader (src/finkit/tmdlre
 - `//` comment lines. A `///` description line is read and ignored only directly before a column, measure or partition line of a table file (or before another `///` line that is). Anywhere else it is refused.
 - A partition of a kind other than `m` or `calculated`, in lower case, and a partition without a `mode` line before its `source` line.
 - Except on the first line of model.tmdl and database.tmdl: a name with a dot, equals sign, colon, single quote or white space that is not in single quotes (the quoting rule of the TMDL overview, https://learn.microsoft.com/en-us/analysis-services/tmdl/tmdl-overview, read 2026-11-25), and any name that is not printable ASCII, holds `|`, has a space at either end or is longer than 100 characters. A quoted name that holds a single quote, and a quoted expression name, are refused too.
-- A relationship end that is not exactly a table name, a dot and a column name.
+- A relationship end that is not exactly a table name, a dot and a column name. Either name can be in single quotes, so `'Dim Date'.Date` is read; a space outside the quotes is refused (tests/test_tmdlread.py).
 - A dataType, formatString, summarizeBy, sourceColumn, dataCategory, partition mode, model or database value or model or database key over 100 characters, a parameter meta text over 300 characters, and `|` in a dataType, formatString, summarizeBy or sourceColumn value.
 - More than 20000000 bytes over all files of the definition folder.
 - A blank line inside a multi-line measure expression.

@@ -49,6 +49,7 @@ TABLE_PROP_RE = re.compile(r"\t(dataCategory): (\S+)")
 PROPERTY_RE = re.compile(r"\t\t(\w+)(?:: (.+))?")
 RELATION_RE = re.compile(r"relationship (\S+)")
 PROP_RE = re.compile(r"\t(\w+): (\S+)")
+END_PROP_RE = re.compile(r"\t(\w+): ((?:'[^'\t]*'|[^\s'])+)")
 HEAD_RE = re.compile(r"(model|database) (\S+)")
 GROUP_LINE = "\tcalculationGroup"
 PRECEDENCE_RE = re.compile(r"\t\tprecedence: (0|[1-9][0-9]{0,3})")
@@ -595,7 +596,7 @@ def parse_relationships(text: str, file: str) -> tuple[Relationship, ...]:
                 result.append(_close(props, file, number))
             props = {}
             continue
-        found = PROP_RE.fullmatch(line)
+        found = PROP_RE.fullmatch(line) or END_PROP_RE.fullmatch(line)
         if found is None or props is None or found.group(1) not in ALLOWED:
             raise _fail(file, number, "unexpected text")
         key, value = found.group(1), found.group(2)

@@ -19,6 +19,7 @@ from finkit.tmdlread import (
     parse_relationships,
     parse_table,
     read_model,
+    split_end,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -503,3 +504,24 @@ def test_a_bom_in_a_file_is_refused_with_a_line_number(tmp_path: Path) -> None:
 def test_a_table_description_line_is_accepted_and_ignored() -> None:
     table = parse_table(HEAD + "\t/// note\n\tcolumn a\n", "x.tmdl")
     assert [c.name for c in table.columns] == ["a"]
+
+
+@pytest.mark.parametrize(
+    "end", ["'Dim Date'.Date", "Fact.'Posting Date'", "'Dim Date'.'The Date'"]
+)
+def test_a_quoted_relationship_end_with_a_space_is_accepted(end: str) -> None:
+    text = f"relationship a\n\tfromColumn: {end}\n\ttoColumn: T.c\n"
+    found = parse_relationships(text, "relationships.tmdl")
+    assert found[0].from_column == end
+    table, column = split_end(end)
+    assert " " in table + column
+
+
+@pytest.mark.parametrize(
+    "value", ["Dim Date.Date", "'Dim Date.Date", "'Dim Date'.Date ", "T.c extra"]
+)
+def test_a_space_outside_quotes_in_an_end_is_refused(value: str) -> None:
+    text = f"relationship a\n\tfromColumn: {value}\n\ttoColumn: T.c\n"
+    message = "relationships.tmdl: line 2: unexpected text"
+    with pytest.raises(ValueError, match=f"^{re.escape(message)}$"):
+        parse_relationships(text, "relationships.tmdl")
