@@ -381,15 +381,14 @@ def test_the_top_listing_stops_early(
 
     wrapped: object = scan
     assert isinstance(scan(model), AbstractContextManager)
+    total = len(list(model.iterdir()))
     monkeypatch.setattr(os, "scandir", wrapped)
-    with pytest.raises(
-        ValueError,
-        match="^"
-        + re.escape("x13: not an expected file or folder of the model definition")
-        + "$",
-    ):
+    with pytest.raises(ValueError) as caught:
         read_model(model)
-    assert len(taken) == 7
+    first = sorted(name for name in taken if name.startswith("x"))[0]
+    expected = f"{first}: not an expected file or folder of the model definition"
+    assert str(caught.value) == expected
+    assert len(taken) == 7 < total
 
 
 def test_a_linked_contract_folder_is_refused(
