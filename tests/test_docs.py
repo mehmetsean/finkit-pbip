@@ -211,6 +211,7 @@ def test_every_number_in_the_readme_prose_has_a_source() -> None:
         str(len(hidden)),
         str(mutations["mutants"]),
         str(mutations["baseline"]),
+        str(len(mutations["classes"])),
         version("synthbiz"),
         __version__,
         PYODIDE_VERSION,
@@ -434,10 +435,12 @@ def test_readme_lists_the_real_build_data_files() -> None:
     assert "NOTICE.txt" in bullet
 
 
-def test_readme_opens_with_three_short_lines() -> None:
+def test_readme_opens_with_problem_measured_and_result() -> None:
     readme = (ROOT / "README.md").read_text("utf-8")
-    first = readme.split("\n## ", 1)[0].split("\n\n")[1:]
-    assert len(first) == 3
-    assert all(len(x.split()) <= 25 for x in first)
+    first = readme.split("\n## ", 1)[0].split("\n\n")[1:4]
+    heads = ["**Problem.**", "**What was measured.**", "**Result.**"]
+    assert all(x.startswith(h) for x, h in zip(first, heads, strict=True))
+    assert all(len(x.split()) <= 70 for x in first)
     assert "45 of 45" in first[2] and "10 of 45" in first[2]
     assert "python scripts/reproduce_readme.py out --check" in first[2]
+    assert "synthetic" in first[1]

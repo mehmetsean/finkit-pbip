@@ -1,10 +1,12 @@
 # finkit-pbip
 
+**Problem.** A Power BI model kept as text can parse cleanly and still be wrong: a relationship points the wrong way, an account maps to the wrong statement line, or a DAX measure changes and nobody notices. A parse check says the text is valid. It does not say the balance sheet balances.
+
+**What was measured.** 45 planted defects, 5 in each of 9 classes, were run through four check layers (file rules, a strict TMDL reader, a model contract with a DAX snapshot, and a Python reference compared with golden numbers) and through a baseline of file rules and parsing only. The data is synthetic (synthbiz seed 42, 12 months). Method and table: [docs/benchmark.md](docs/benchmark.md).
+
+**Result.** The pipeline caught 45 of 45 planted defects and the baseline caught 10 of 45. Check: `python scripts/reproduce_readme.py out --check`. No DAX was run on an engine, so a changed measure is caught as changed, not proven wrong.
+
 A finance semantic model written as TMDL text, with a Python and a DuckDB reference that compute the numbers the model is expected to give.
-
-A parse check says the text is valid. It does not say the balance sheet balances.
-
-The pipeline caught 45 of 45 planted defects and the baseline caught 10 of 45. Check: `python scripts/reproduce_readme.py out --check`.
 
 ## Status
 
