@@ -79,14 +79,18 @@ def _rows(timing: dict[str, object]) -> list[dict[str, float]]:
     return rows
 
 
-def method_line(data: dict[str, object]) -> str:
+def defect_words(data: dict[str, object]) -> str:
     classes = data["classes"]
     assert isinstance(classes, dict)
     per = {row["total"] for row in classes.values()}
     return (
-        f"applies {data['mutants']} planted defects, "
-        f"{per.pop() if len(per) == 1 else '?'} in each of {len(classes)} classes."
+        f"{data['mutants']} planted defects, "
+        f"{per.pop() if len(per) == 1 else '?'} in each of {len(classes)} classes"
     )
+
+
+def method_line(data: dict[str, object]) -> str:
+    return f"applies {defect_words(data)}."
 
 
 def _ratios(timing: dict[str, object]) -> list[float]:

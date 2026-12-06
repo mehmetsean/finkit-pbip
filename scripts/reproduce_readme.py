@@ -89,6 +89,7 @@ def main(argv: list[str]) -> int:
         (doc, "docs/benchmark.md", benchtext.machine_line(timing)),
         (doc, "docs/benchmark.md", benchtext.headline(data)),
         (readme, "README.md", benchtext.headline(data)),
+        (readme, "README.md", benchtext.defect_words(data)),
     ]
     for part in benchtext.prose_parts(data, timing, before):
         wanted.append((doc, "docs/benchmark.md", part))
