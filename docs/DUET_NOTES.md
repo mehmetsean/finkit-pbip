@@ -7,5 +7,5 @@ One dated line per judgment call made while working on this repo.
 - 2026-12-09: README and docs/limits.md said the TMDL round trip never ran on Linux x64 and only runs once the repo is public. The repo is public and the tmdl job passed on main, so #20 corrects those lines.
 - 2026-12-09: benchtext.py was the module with the lowest coverage (96 percent), so #21 adds tests for its three untested problem messages.
 - 2026-12-09: Every command in the README was checked against cli.py, the scripts and the pinned synthbiz CLI, and matched, so no readme-fix branch was opened. pip install was not run here.
-- 2026-12-09: Added a CI badge under the README title. No test reads the first lines of the README, and the badge line has no number for the README number check.
+- 2026-12-09: No CI badge in the README: test_readme_opens_with_problem_measured_and_result needs the three blocks after the title to be Problem, What was measured and Result, so a badge line there fails it (seen in CI on #22, then taken out).
 - 2026-12-09: Added SECURITY.md (private advisory, latest main only) and CONTRIBUTING.md to match the other repos. LICENSE is unchanged.

@@ -1,7 +1,5 @@
 # finkit-pbip
 
-[![ci](https://github.com/mehmetsean/finkit-pbip/actions/workflows/ci.yml/badge.svg)](https://github.com/mehmetsean/finkit-pbip/actions/workflows/ci.yml)
-
 **Problem.** A Power BI model kept as text can parse cleanly and still be wrong, and a parse check does not say the balance sheet balances.
 
 **What was measured.** 45 planted defects, 5 in each of 9 classes, were checked in order by up to four layers and by a baseline of file checks and parsing only, on synthetic data (synthbiz seed 42, 12 months). No DAX ran on an engine. Method: [docs/benchmark.md](docs/benchmark.md).
