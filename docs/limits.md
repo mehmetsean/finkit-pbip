@@ -131,7 +131,7 @@ Check: `cat .github/workflows/ci.yml` shows every command the workflow runs, on 
 
 The TMDL round trip reads and writes the model with the Microsoft package pinned in tools/tmdlcheck/tmdlcheck.csproj and tools/tmdlcheck/packages.lock.json. The package version may lag the TMDL format that the current Power BI Desktop writes, so a model saved by Desktop may not read with it. A passing round trip shows that this package version reads the files. It does not show that Power BI Desktop loads the model or that the CSV partitions refresh.
 
-Check: `grep -n Version tools/tmdlcheck/tmdlcheck.csproj` shows the pinned version. The round trip needs Docker: `bash scripts/tmdl_check_docker.sh`. It was run on Linux aarch64 only (docs/spike.md).
+Check: `grep -n Version tools/tmdlcheck/tmdlcheck.csproj` shows the pinned version. The round trip runs in Docker with `bash scripts/tmdl_check_docker.sh` (run locally on Linux aarch64, docs/spike.md), and the tmdl job in .github/workflows/ci.yml runs `bash scripts/tmdl_check.sh` on the ubuntu-latest runner (Linux x64) with that image's .NET SDK.
 
 ## Synthetic data only
 
